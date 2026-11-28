@@ -9,22 +9,22 @@ import { db } from "../firebase";
 import { SUPPORTED_LANGUAGES } from "../translation/supportedLanguages";
 
 const categories = [
-  { id: "all", icon: "🛍️", label: "{t("marketplaceAllListings")}" },
-  { id: "products", icon: "📦", label: "{t("marketplaceProducts")}" },
-  { id: "accessibility", icon: "♿", label: "{t("marketplaceAccessibilityEquipment")}" },
-  { id: "creators", icon: "🎨", label: "{t("marketplaceCreatorStores")}" },
-  { id: "services", icon: "🤝", label: "{t("marketplaceServices")}" },
+  { id: "all", icon: "🛍️", label: t("marketplaceAllListings")marketplaceAllListings")}" },
+  { id: "products", icon: "📦", label: t("marketplaceProducts")marketplaceProducts")}" },
+  { id: "accessibility", icon: "♿", label: t("marketplaceAccessibilityEquipment")marketplaceAccessibilityEquipment")}" },
+  { id: "creators", icon: "🎨", label: t("marketplaceCreatorStores")marketplaceCreatorStores")}" },
+  { id: "services", icon: "🤝", label: t("marketplaceServices")marketplaceServices")}" },
 ];
 
 // These are browse categories, not claims that products are currently in stock.
 const accessibilityEquipmentTypes = [
-  { id: "mobility", icon: "♿", title: "Mobility aids", description: "Manual and powered wheelchairs, walking frames, crutches, canes, rollators and mobility scooters.", keywords: ["wheelchair", "powered chair", "mobility scooter", "walking frame", "walker", "rollator", "crutch", "cane", "mobility aid"] },
-  { id: "hearing", icon: "🦻", title: "Hearing support", description: "Hearing aids, cochlear accessories, assistive listening devices, amplified phones and alert systems.", keywords: ["hearing aid", "cochlear", "hearing loop", "listening device", "amplified phone", "alert system", "hearing support"] },
-  { id: "vision", icon: "👁️", title: "Vision and Braille", description: "Braille displays, refreshable Braille devices, magnifiers, talking watches, screen-reading tools and accessible reading aids.", keywords: ["braille", "screen reader", "magnifier", "talking watch", "video magnifier", "blind", "low vision", "vision aid"] },
-  { id: "communication", icon: "💬", title: "Communication aids", description: "AAC devices, speech-generating tools, communication boards, switches and text-to-speech devices.", keywords: ["aac", "communication board", "speech generating", "speech device", "switch access", "text to speech", "communication aid"] },
-  { id: "technology", icon: "⌨️", title: "Accessible technology", description: "Adaptive keyboards, trackballs, alternative mice, switch interfaces, accessible phones and computer controls.", keywords: ["adaptive keyboard", "large key", "trackball", "alternative mouse", "switch interface", "accessible phone", "assistive technology", "computer access"] },
-  { id: "daily-living", icon: "🏠", title: "Daily-living aids", description: "Dressing aids, reachers, adapted utensils, shower chairs, transfer benches and other independent-living equipment.", keywords: ["dressing aid", "reacher", "adapted utensil", "shower chair", "transfer bench", "daily living", "independent living", "bathroom aid"] },
-  { id: "learning", icon: "📚", title: "Learning and sensory support", description: "Sensory tools, accessible learning materials, adapted writing aids and classroom support equipment.", keywords: ["sensory", "adapted writing", "learning aid", "accessible learning", "classroom support", "tactile"] },
+  { id: "mobility", icon: "♿", title: t("marketplaceMobilityTitle"), description: t("marketplaceMobilityDescription"), keywords: ["wheelchair", "powered chair", "mobility scooter", "walking frame", "walker", "rollator", "crutch", "cane", "mobility aid"] },
+  { id: "hearing", icon: "🦻", title: t("marketplaceHearingTitle"), description: t("marketplaceHearingDescription"), keywords: ["hearing aid", "cochlear", "hearing loop", "listening device", "amplified phone", "alert system", "hearing support"] },
+  { id: "vision", icon: "👁️", title: t("marketplaceVisionTitle"), description: t("marketplaceVisionDescription"), keywords: ["braille", "screen reader", "magnifier", "talking watch", "video magnifier", "blind", "low vision", "vision aid"] },
+  { id: "communication", icon: "💬", title: t("marketplaceCommunicationTitle"), description: t("marketplaceCommunicationDescription"), keywords: ["aac", "communication board", "speech generating", "speech device", "switch access", "text to speech", "communication aid"] },
+  { id: "technology", icon: "⌨️", title: t("marketplaceTechnologyTitle"), description: t("marketplaceTechnologyDescription"), keywords: ["adaptive keyboard", "large key", "trackball", "alternative mouse", "switch interface", "accessible phone", "assistive technology", "computer access"] },
+  { id: "daily-living", icon: "🏠", title: t("marketplaceDailyLivingTitle"), description: t("marketplaceDailyLivingDescription"), keywords: ["dressing aid", "reacher", "adapted utensil", "shower chair", "transfer bench", "daily living", "independent living", "bathroom aid"] },
+  { id: "learning", icon: "📚", title: t("marketplaceLearningTitle"), description: t("marketplaceLearningDescription"), keywords: ["sensory", "adapted writing", "learning aid", "accessible learning", "classroom support", "tactile"] },
 ];
 
 function listingText(value) {
@@ -172,13 +172,13 @@ function {t("marketplaceTitle")}() {
 
         <div style={toolbar}>
           <label htmlFor="marketplace-search" style={srOnly}>{t("marketplaceSearchLabel")}</label>
-          <input id="marketplace-search" type="search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="{t("marketplaceSearchPlaceholder")}" style={searchInput} autoComplete="off" />
-          <button type="button" onClick={loadListings} disabled={loading} style={button} aria-label="{t("marketplaceRefresh")}">
-            {loading ? "{t("loading")}" : "{t("marketplaceRefreshButton")}"}
+          <input id="marketplace-search" type="search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder={t("marketplaceSearchPlaceholder")} style={searchInput} autoComplete="off" />
+          <button type="button" onClick={loadListings} disabled={loading} style={button} aria-label={t("marketplaceRefresh")}>
+            {loading ? t("loading") : t("marketplaceRefreshButton")}}
           </button>
         </div>
 
-        <nav style={categoryGrid} aria-label="{t("marketplaceTitle")} categories">
+        <nav style={categoryGrid} aria-label={`${t("marketplaceTitle")} ${t("marketplaceCategories")}`}>
           {categories.map((category) => (
             <button key={category.id} type="button" onClick={() => { setActiveCategory(category.id); setSelectedEquipmentType(""); }} aria-pressed={activeCategory === category.id} style={{ ...categoryCard, ...(activeCategory === category.id ? selectedCategory : {}) }}>
               <span aria-hidden="true" style={{ fontSize: 24 }}>{category.icon}</span>
@@ -220,15 +220,15 @@ function {t("marketplaceTitle")}() {
 
         {!loading && !error && visibleListings.length === 0 && (
           <div style={empty} role="status">
-            <h2>{listings.length ? "{t("marketplaceNoMatching")}" : "{t("marketplaceNoListings")}"}</h2>
+            <h2>{listings.length ? t("marketplaceNoMatching") : t("marketplaceNoListings")}</h2>
             <p style={muted}>
               {selectedEquipmentType
                 ? "There are no published seller listings matching this equipment type yet. Try another equipment type or check back as sellers add products."
                 : listings.length
-                  ? "{t("marketplaceTryAnother")}"
+                  ? t("marketplaceTryAnother")
                   : activeCategory === "accessibility"
-                    ? "{t("marketplaceGuideNoListings")}"
-                    : "{t("marketplacePublishedHere")}"}
+                    ? t("marketplaceGuideNoListings")
+                    : t("marketplacePublishedHere")}
             </p>
             {(search || activeCategory !== "all" || selectedEquipmentType) && <button type="button" style={secondaryButton} onClick={() => { setSearch(""); setActiveCategory("all"); setSelectedEquipmentType(""); }}>{t("clearFilters")}</button>}
           </div>
@@ -245,7 +245,7 @@ function {t("marketplaceTitle")}() {
               setTranslationErrors({});
             }}
             style={languageSelect}
-            aria-label="{t("marketplaceChooseLanguage")}"
+            aria-label={t("marketplaceChooseLanguage")}
           >
             {SUPPORTED_LANGUAGES.map((language) => (
               <option key={language.code} value={language.code}>
@@ -256,7 +256,7 @@ function {t("marketplaceTitle")}() {
           <p style={translationHelp}>{t("marketplaceTranslationHelp")}</p>
         </div>
 
-        <section style={grid} aria-label="{t("marketplaceTitle")} listings" aria-live="polite">
+        <section style={grid} aria-label={`${t("marketplaceTitle")} ${t("marketplaceListings")}`} aria-live="polite">
           {visibleListings.map((item) => {
             const originalTitle = String(item.title || item.name || t("marketplaceUntitled"));
             const originalDescription = String(item.description || t("marketplaceNoDescription"));
@@ -275,19 +275,19 @@ function {t("marketplaceTitle")}() {
                 {item.imageUrl ? (
                   <img src={item.imageUrl} alt={item.imageAlt || `${originalTitle}. ${originalDescription}`} loading="lazy" style={image} />
                 ) : (
-                  <div role="img" aria-label="{t("marketplaceNoImage")}" style={imagePlaceholder}>No image provided</div>
+                  <div role="img" aria-label={t("marketplaceNoImage")} style={imagePlaceholder}>{t("marketplaceNoImage")}</div>
                 )}
 
                 <h2 id={`${listingId}-title`} style={{ fontSize: "1.15em", margin: "8px 0" }}>{title}</h2>
                 <p id={`${listingId}-description`} style={muted}>{description}</p>
-                {translated && <p role="status" style={translatedNotice}>Translated into {targetLanguage}. Product details and prices should be confirmed with the seller.</p>}
+                {translated && <p role="status" style={translatedNotice}>{t("marketplaceTranslatedNotice", { language: targetLanguage })}</p>}
 
-                <div style={{ fontWeight: 800 }} aria-label={item.price != null ? `Price ${item.currency || "Naira"} ${Number(item.price).toLocaleString()}` : "{t("marketplacePriceNotSpecified")}"}>
+                <div style={{ fontWeight: 800 }} aria-label={item.price != null ? `Price ${item.currency || "Naira"} ${Number(item.price).toLocaleString()}` : t("marketplacePriceNotSpecified")}>
                   {item.price != null ? (item.currency || "₦") + Number(item.price).toLocaleString() : "{t("marketplacePriceNotSpecified")}"}
                 </div>
-                <div style={status} aria-label={`{t("marketplaceStatus")} ${item.status || "published"}`}>{item.status || "published"}</div>
+                <div style={status} aria-label={`${t("marketplaceStatus")} ${item.status || t("marketplacePublished")}`}>{item.status || "published"}</div>
 
-                <section style={accessibilityPanel} aria-label={`{t("marketplaceAccessibilityInfo")} for ${originalTitle}`}>
+                <section style={accessibilityPanel} aria-label={`${t("marketplaceAccessibilityInfo")} for ${originalTitle}`}>
                   <h3 style={accessibilityHeading}>♿ {t("marketplaceAccessibilityInfo")}</h3>
                   {accessibilityDetails ? (
                     <p style={muted}>{accessibilityDetails}</p>
@@ -298,7 +298,7 @@ function {t("marketplaceTitle")}() {
 
                 <div style={actions}>
                   <button type="button" onClick={() => translated ? setTranslations((current) => ({ ...current, [item.id]: null })) : translateListing(item)} disabled={Boolean(translating[item.id])} aria-describedby={`${listingId}-description`} style={secondaryButton}>
-                    {translating[item.id] ? "{t("marketplaceTranslating")}" : translated ? "{t("marketplaceShowOriginal")}" : `Translate listing to ${SUPPORTED_LANGUAGES.find((language) => language.code === targetLanguage)?.nativeName || targetLanguage}`}
+                    {translating[item.id] ? t("marketplaceTranslating") : translated ? t("marketplaceShowOriginal") : `${t("marketplaceTranslateListingTo")} ${SUPPORTED_LANGUAGES.find((language) => language.code === targetLanguage)?.nativeName || targetLanguage}`}
                   </button>
                   {sellerId && <button type="button" onClick={() => contactSeller(item)} style={contactButton}>💬 {t("marketplaceContactSeller")}</button>}
                 </div>
