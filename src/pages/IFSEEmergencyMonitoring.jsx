@@ -6,11 +6,12 @@ import {
 } from "firebase/firestore";
 
 import { auth, db } from "../firebase";
+import { useTranslation } from "react-i18next";
 
 const SOS_BACKEND_URL = (import.meta.env.VITE_AI_BACKEND_URL || "https://inclura-ai-backend.onrender.com").replace(/\/+$/, "");
 
 function formatDate(value) {
-  if (!value) return "Unavailable";
+  if (!value) return t("ifseUnavailable");
 
   const date =
     typeof value?.toDate === "function"
@@ -20,19 +21,19 @@ function formatDate(value) {
         : null;
 
   if (!date || Number.isNaN(date.getTime())) {
-    return "Unavailable";
+    return t("ifseUnavailable");
   }
 
   return date.toLocaleString();
 }
 
-function displayValue(value, fallback = "Unavailable") {
+function displayValue(value, fallback = t("ifseUnavailable")) {
   if (value === null || value === undefined || value === "") {
     return fallback;
   }
 
   if (typeof value === "boolean") {
-    return value ? "Yes" : "No";
+    return value ? t("ifseYes") : t("ifseNo");
   }
 
   if (typeof value === "object") {
@@ -43,6 +44,7 @@ function displayValue(value, fallback = "Unavailable") {
 }
 
 function IFSEEmergencyMonitoring() {
+  const { t } = useTranslation();
   const [events, setEvents] = useState([]);
   const [monitoringError, setMonitoringError] = useState("");
   const [loading, setLoading] = useState(true);
@@ -66,7 +68,7 @@ function IFSEEmergencyMonitoring() {
 
         if (!currentUser) {
           throw new Error(
-            "Sign in with an authorized administrator account to access emergency monitoring."
+            t("ifseAdminSignIn")
           );
         }
 
@@ -94,7 +96,7 @@ function IFSEEmergencyMonitoring() {
           if (!activationResponse.ok || activationResult.success !== true) {
             throw new Error(
               activationResult.detail ||
-              "Read-only SOS notification access has not been configured for this account."
+              t("ifseReadOnlyNotConfigured")
             );
           }
 
@@ -107,7 +109,7 @@ function IFSEEmergencyMonitoring() {
           tokenResult.claims.sosNotificationOnly !== true
         ) {
           throw new Error(
-            "Read-only SOS notification permission could not be verified. Please sign in again."
+            t("ifsePermissionUnverified")
           );
         }
 
@@ -146,8 +148,8 @@ function IFSEEmergencyMonitoring() {
           if (!cancelled) {
             setReadinessError(
               diagnosticError.name === "AbortError"
-                ? "The backend did not answer within 15 seconds. Check whether the Render service has deployed the latest backend commit."
-                : (diagnosticError.message || "Responder readiness is unavailable.")
+                ? t("ifseBackendTimeout")
+                : (diagnosticError.message || t("ifseReadinessUnavailable"))
             );
           }
         } finally {
@@ -192,8 +194,8 @@ function IFSEEmergencyMonitoring() {
 
             setMonitoringError(
               error?.code === "permission-denied"
-                ? "Firebase denied access. Check administrator claims and Firestore security rules."
-                : "Emergency monitoring data is unavailable. Check the connection and try again."
+                ? t("ifseFirebaseDenied")
+                : t("ifseMonitoringUnavailable")
             );
 
             setLoading(false);
@@ -208,7 +210,7 @@ function IFSEEmergencyMonitoring() {
         if (!cancelled) {
           setMonitoringError(
             error?.message ||
-              "Unable to authorize emergency monitoring."
+              t("ifseAuthorizeFailed")
           );
           setLoading(false);
         }
@@ -225,7 +227,7 @@ function IFSEEmergencyMonitoring() {
 
   return (
     <main style={page}>
-      <h1>🛡️ IFSE SOS Emergency Monitoring</h1>
+      <h1>🛡️ {t("ifseTitle")}</h1>
 
       <p>
         Recent IFSE-generated SOS security and emergency-dispatch
@@ -239,13 +241,13 @@ function IFSEEmergencyMonitoring() {
 
       {loading && (
         <p role="status">
-          Verifying administrator access and connecting to monitoring…
+          {t("ifseVerifying")}
         </p>
       )}
 
       {!loading && monitoringError && (
         <div role="alert" style={errorBox}>
-          <strong>Monitoring unavailable</strong>
+          <strong>{t("ifseUnavailableTitle")}</strong>
           <p>{monitoringError}</p>
 
           <button
@@ -260,54 +262,54 @@ function IFSEEmergencyMonitoring() {
 
       {!loading && !monitoringError && authorized && (
         <section style={summaryCard}>
-          <h2>Monitoring Summary</h2>
+          <h2>{t("ifseSummary")}</h2>
 
           <p>
-            <strong>Events loaded:</strong> {events.length}
+            <strong>{t("ifseEventsLoaded")}:</strong> {events.length}
           </p>
 
           <p>
             <strong>Latest event:</strong>{" "}
             {events.length > 0
               ? formatDate(events[0].createdAt)
-              : "No events returned"}
+              : t("ifseNoEventsReturned")}
           </p>
 
           <p>
-            <strong>Monitoring scope:</strong> SOS audit logs
+            <strong>{t("ifseMonitoringScope")}:</strong> {t("ifseSosAuditLogs")}
           </p>
 
-          <h3>Responder readiness (read-only)</h3>
-          <p>This checks the same agency collections used by automatic dispatch. It cannot approve, stop, or control dispatch.</p>
-          {readinessLoading && <p role="status">Checking the live dispatch agency collections…</p>}
+          <h3>{t("ifseResponderReadiness")}</h3>
+          <p>{t("ifseReadinessHelp")}</p>
+          {readinessLoading && <p role="status">{t("ifseCheckingReadiness")}</p>}
           {readinessError && <p role="alert">{readinessError}</p>}
           {readiness && readiness.agencies.map((agency) => (
             <div key={agency.ruleId} style={{ background: "#0f172a", padding: "12px", borderRadius: "8px", marginTop: "10px" }}>
-              <strong>{agency.primaryAgency || "Agency not resolved"}</strong>
-              <p>Response rule: {agency.ruleId}</p>
-              <p>Responder collection: {agency.responderCollection || "Not configured"}</p>
-              <p>Responder records: {agency.responderRecords}</p>
-              <p>Eligible responders: {agency.eligibleResponders}</p>
-              <p>Status: {agency.status}</p>
-              {agency.reason && <p role="status">Reason: {agency.reason}</p>}
+              <strong>{agency.primaryAgency || t("ifseAgencyNotResolved")}</strong>
+              <p>{t("ifseResponseRule")}: {agency.ruleId}</p>
+              <p>{t("ifseResponderCollection")}: {agency.responderCollection || t("ifseNotConfigured")}</p>
+              <p>{t("ifseResponderRecords")}: {agency.responderRecords}</p>
+              <p>{t("ifseEligibleResponders")}: {agency.eligibleResponders}</p>
+              <p>{t("ifseStatus")}: {agency.status}</p>
+              {agency.reason && <p role="status">{t("ifseReason")}: {agency.reason}</p>}
             </div>
           ))}
-          {readiness && readiness.agencies.length === 0 && <p>No active emergency response rules were found.</p>}
+          {readiness && readiness.agencies.length === 0 && <p>{t("ifseNoActiveRules")}</p>}
 
           <p>
-            <strong>Last successful snapshot:</strong>{" "}
+            <strong>{t("ifseLastSnapshot")}:</strong>{" "}
             {lastUpdate
               ? lastUpdate.toLocaleString()
-              : "Not yet received"}
+              : t("ifseNotYetReceived")}
           </p>
 
           <p>
-            <strong>Connection state:</strong>{" "}
-            {lastUpdate ? "Snapshot received" : "Awaiting first snapshot"}
+            <strong>{t("ifseConnectionState")}:</strong>{" "}
+            {lastUpdate ? t("ifseSnapshotReceived") : t("ifseAwaitingSnapshot")}
           </p>
 
           <p>
-            <strong>Monitoring limitation:</strong>{" "}
+            <strong>{t("ifseMonitoringLimitation")}:</strong>{" "}
             A successful snapshot confirms that Firestore returned data;
             it does not independently confirm that dispatch, responders,
             or external notifications are operational.
@@ -320,8 +322,8 @@ function IFSEEmergencyMonitoring() {
         authorized &&
         events.length === 0 && (
           <p>
-            No matching IFSE-generated SOS audit events were returned.
-            This does not prove that no emergency activity exists elsewhere.
+            {t("ifseNoMatchingEvents")}
+            {t("ifseNoActivityProof")}
           </p>
         )}
 
@@ -338,22 +340,22 @@ function IFSEEmergencyMonitoring() {
             </h2>
 
             <p>
-              <strong>Module:</strong>{" "}
+              <strong>{t("ifseModule")}:</strong>{" "}
               {displayValue(event.module, "SOS")}
             </p>
 
             <p>
-              <strong>Emergency ID:</strong>{" "}
+              <strong>{t("ifseEmergencyId")}:</strong>{" "}
               {displayValue(event.emergencyId)}
             </p>
 
             <p>
-              <strong>Actor:</strong>{" "}
+              <strong>{t("ifseActor")}:</strong>{" "}
               {displayValue(event.actor, "IFSE System")}
             </p>
 
             <p>
-              <strong>Description:</strong>{" "}
+              <strong>{t("ifseDescription")}:</strong>{" "}
               {displayValue(
                 event.description,
                 "No description recorded"
@@ -361,7 +363,7 @@ function IFSEEmergencyMonitoring() {
             </p>
 
             <p>
-              <strong>Assigned agency:</strong>{" "}
+              <strong>{t("ifseAssignedAgency")}:</strong>{" "}
               {displayValue(
                 event.assignedAgency,
                 "Awaiting assignment"
@@ -369,7 +371,7 @@ function IFSEEmergencyMonitoring() {
             </p>
 
             <p>
-              <strong>Responder:</strong>{" "}
+              <strong>{t("ifseResponder")}:</strong>{" "}
               {displayValue(
                 event.responderName,
                 "Awaiting responder"
@@ -377,130 +379,130 @@ function IFSEEmergencyMonitoring() {
             </p>
 
             <p>
-              <strong>Escalation level:</strong>{" "}
+              <strong>{t("ifseEscalationLevel")}:</strong>{" "}
               {displayValue(event.escalationLevel, "0")}
             </p>
 
             <p>
-              <strong>Escalation status:</strong>{" "}
+              <strong>{t("ifseEscalationStatus")}:</strong>{" "}
               {displayValue(event.escalationStatus, "Not recorded")}
             </p>
 
             <p>
-              <strong>Satellite backup:</strong>{" "}
+              <strong>{t("ifseSatelliteBackup")}:</strong>{" "}
               {event.satelliteActivated === true
-                ? "Reported active"
+                ? t("ifseReportedActive")
                 : event.satelliteActivated === false
-                  ? "Not reported active"
-                  : "Unknown"}
+                  ? t("ifseNotReportedActive")
+                  : t("ifseUnknown")}
             </p>
 
-            <h3>Location information</h3>
+            <h3>{t("ifseLocationInfo")}</h3>
 
             <p>
-              <strong>GPS latitude:</strong>{" "}
+              <strong>{t("ifseGpsLatitude")}:</strong>{" "}
               {displayValue(event.gpsLatitude)}
             </p>
 
             <p>
-              <strong>GPS longitude:</strong>{" "}
+              <strong>{t("ifseGpsLongitude")}:</strong>{" "}
               {displayValue(event.gpsLongitude)}
             </p>
 
             <p>
-              <strong>GPS accuracy:</strong>{" "}
+              <strong>{t("ifseGpsAccuracy")}:</strong>{" "}
               {event.gpsAccuracy != null &&
               typeof event.gpsAccuracy === "number"
                 ? `${event.gpsAccuracy} m`
-                : "Unavailable"}
+                : t("ifseUnavailable")}
             </p>
 
-            <h3>Notification routing</h3>
+            <h3>{t("ifseNotificationRouting")}</h3>
 
             <p>
-              <strong>Routing:</strong>{" "}
+              <strong>{t("ifseRouting")}:</strong>{" "}
               {displayValue(event.notificationRouting)}
             </p>
 
             <p>
-              <strong>Trusted contacts:</strong>{" "}
+              <strong>{t("ifseTrustedContacts")}:</strong>{" "}
               {event.trustedContactsNotified === true
-                ? "Reported queued"
+                ? t("ifseReportedQueued")
                 : event.trustedContactsNotified === false
-                  ? "Not reported queued"
-                  : "Unknown"}
+                  ? t("ifseNotReportedQueued")
+                  : t("ifseUnknown")}
             </p>
 
             <p>
-              <strong>Family network:</strong>{" "}
+              <strong>{t("ifseFamilyNetwork")}:</strong>{" "}
               {event.familyNetworkNotified === true
-                ? "Reported queued"
+                ? t("ifseReportedQueued")
                 : event.familyNetworkNotified === false
-                  ? "Not reported queued"
-                  : "Unknown"}
+                  ? t("ifseNotReportedQueued")
+                  : t("ifseUnknown")}
             </p>
 
             <p>
-              <strong>Government alert:</strong>{" "}
+              <strong>{t("ifseGovernmentAlert")}:</strong>{" "}
               {event.governmentAlert === true
-                ? "Reported queued"
+                ? t("ifseReportedQueued")
                 : event.governmentAlert === false
-                  ? "Not reported queued"
-                  : "Unknown"}
+                  ? t("ifseNotReportedQueued")
+                  : t("ifseUnknown")}
             </p>
 
-            <h3>Healthcare routing</h3>
+            <h3>{t("ifseHealthcareRouting")}</h3>
 
             <p>
-              <strong>Healthcare routing:</strong>{" "}
+              <strong>{t("ifseHealthcareRoutingLabel")}:</strong>{" "}
               {displayValue(event.healthcareRouting)}
             </p>
 
             <p>
-              <strong>Healthcare recipient:</strong>{" "}
+              <strong>{t("ifseHealthcareRecipient")}:</strong>{" "}
               {displayValue(event.healthcareRecipient)}
             </p>
 
             <p>
-              <strong>Healthcare alert:</strong>{" "}
+              <strong>{t("ifseHealthcareAlert")}:</strong>{" "}
               {event.healthcareAlert === true
-                ? "Reported queued"
+                ? t("ifseReportedQueued")
                 : event.healthcareAlert === false
-                  ? "Not reported queued"
-                  : "Unknown"}
+                  ? t("ifseNotReportedQueued")
+                  : t("ifseUnknown")}
             </p>
 
-            <h3>Audit information</h3>
+            <h3>{t("ifseAuditInfo")}</h3>
 
             <p>
-              <strong>Event status:</strong>{" "}
+              <strong>{t("ifseEventStatus")}:</strong>{" "}
               {displayValue(event.status, "Not recorded")}
             </p>
 
             <p>
-              <strong>Audit status:</strong>{" "}
+              <strong>{t("ifseAuditStatus")}:</strong>{" "}
               {displayValue(event.auditStatus, "Not recorded")}
             </p>
 
             <p>
-              <strong>Event time:</strong>{" "}
+              <strong>{t("ifseEventTime")}:</strong>{" "}
               {formatDate(event.createdAt)}
             </p>
 
             <p>
-              <strong>IFSE generated:</strong>{" "}
+              <strong>{t("ifseGenerated")}:</strong>{" "}
               {event.ifseGenerated === true
-                ? "Yes"
-                : "No"}
+                ? t("ifseYes")
+                : t("ifseNo")}
             </p>
 
             <p>
-              <strong>Automatic alert:</strong>{" "}
+              <strong>{t("ifseAutomaticAlert")}:</strong>{" "}
               {event.automaticAlert === true
-                ? "Reported enabled"
+                ? t("ifseReportedEnabled")
                 : event.automaticAlert === false
-                  ? "Reported disabled"
-                  : "Unknown"}
+                  ? t("ifseReportedDisabled")
+                  : t("ifseUnknown")}
             </p>
 
             <p>
