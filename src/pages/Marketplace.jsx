@@ -61,8 +61,8 @@ function {t("marketplaceTitle")}() {
       const snap = await getDocs(collection(db, "marketplaceListings"));
       setListings(snap.docs.map((d) => ({ id: d.id, ...d.data() })));
     } catch (e) {
-      console.error("{t("marketplaceTitle")} listings load failed:", e);
-      setError("{t("marketplaceTitle")} listings could not be loaded. Please try again.");
+      console.error(t("marketplaceLoadFailed"), e);
+      setError(t("marketplaceLoadError"));
     } finally {
       setLoading(false);
     }
@@ -101,7 +101,7 @@ function {t("marketplaceTitle")}() {
 
   async function translateListing(item) {
     const title = String(item.title || item.name || "Untitled listing");
-    const description = String(item.description || "No description provided.");
+    const description = String(item.description || t("marketplaceNoDescription"));
     const accessibilityDetails = listingText(item.accessibilityFeatures || item.accessibilityInfo || item.accessibilityNotes || item.accessibilityNeeds);
     setTranslating((current) => ({ ...current, [item.id]: true }));
     setTranslationErrors((current) => ({ ...current, [item.id]: "" }));
@@ -141,10 +141,10 @@ function {t("marketplaceTitle")}() {
         },
       }));
     } catch (translationError) {
-      console.error("{t("marketplaceTitle")} listing translation failed:", translationError);
+      console.error(t("marketplaceTranslationFailed"), translationError);
       setTranslationErrors((current) => ({
         ...current,
-        [item.id]: "{t("marketplaceTranslationUnavailable")}",
+        [item.id]: t("marketplaceTranslationUnavailable"),
       }));
     } finally {
       setTranslating((current) => ({ ...current, [item.id]: false }));
@@ -159,7 +159,7 @@ function {t("marketplaceTitle")}() {
       state: {
         recipientId: sellerId,
         listingId: item.id,
-        listingTitle: item.title || item.name || "{t("marketplaceTitle")} listing",
+        listingTitle: item.title || item.name || t("marketplaceTitle"),
       },
     });
   }
@@ -283,7 +283,7 @@ function {t("marketplaceTitle")}() {
                 {translated && <p role="status" style={translatedNotice}>{t("marketplaceTranslatedNotice", { language: targetLanguage })}</p>}
 
                 <div style={{ fontWeight: 800 }} aria-label={item.price != null ? `Price ${item.currency || "Naira"} ${Number(item.price).toLocaleString()}` : t("marketplacePriceNotSpecified")}>
-                  {item.price != null ? (item.currency || "₦") + Number(item.price).toLocaleString() : "{t("marketplacePriceNotSpecified")}"}
+                  {item.price != null ? (item.currency || "₦") + Number(item.price).toLocaleString() : t("marketplacePriceNotSpecified")}
                 </div>
                 <div style={status} aria-label={`${t("marketplaceStatus")} ${item.status || t("marketplacePublished")}`}>{item.status || "published"}</div>
 
