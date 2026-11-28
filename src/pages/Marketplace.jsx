@@ -33,7 +33,7 @@ function listingText(value) {
   return "";
 }
 
-function {t("marketplaceTitle")}() {
+function Marketplace() {
   const navigate = useNavigate();
   const { t, i18n } = useTranslation();
   const { highContrast = false, reducedMotion = false } = useAccessibility();
@@ -174,7 +174,7 @@ function {t("marketplaceTitle")}() {
           <label htmlFor="marketplace-search" style={srOnly}>{t("marketplaceSearchLabel")}</label>
           <input id="marketplace-search" type="search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder={t("marketplaceSearchPlaceholder")} style={searchInput} autoComplete="off" />
           <button type="button" onClick={loadListings} disabled={loading} style={button} aria-label={t("marketplaceRefresh")}>
-            {loading ? t("loading") : t("marketplaceRefreshButton")}}
+            {loading ? t("loading") : t("marketplaceRefreshButton")}
           </button>
         </div>
 
@@ -310,7 +310,7 @@ function {t("marketplaceTitle")}() {
           })}
         </section>
 
-        <p style={footnote}>Purchases and checkout are not enabled yet. No payment will be requested from these listings. {t("marketplaceContactSeller")}s to ask questions before any transaction.</p>
+        <p style={footnote}>{t("marketplaceCheckoutDisabled")}</p>
       </main>
 
       <style>{`
@@ -375,4 +375,4 @@ const sellerLanguageHint = { color: "#94a3b8", fontSize: 12, marginBottom: 0 };
 const footnote = { color: "#cbd5e1", fontSize: 13, marginTop: 20, lineHeight: 1.6 };
 const srOnly = { position: "absolute", width: 1, height: 1, padding: 0, margin: -1, overflow: "hidden", clip: "rect(0,0,0,0)", whiteSpace: "nowrap", border: 0 };
 const highContrastPage = { color: "#ffffff" };
-export default {t("marketplaceTitle")};
+export default Marketplace;
