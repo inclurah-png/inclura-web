@@ -31,20 +31,20 @@ export default function CommunityAlerts() {
 
   async function registerDevice() {
     setBusy(true);
-    setStatus("{t("communityAlertPreparing")}");
+    setStatus(t("communityAlertPreparing"));
     try {
       const cleanArea = area.trim().replace(/\s+/g, " ");
       if (cleanArea.length < 3 || cleanArea.length > 100) {
-        throw new Error("{t("communityAlertAreaError")}");
+        throw new Error(t("communityAlertAreaError"));
       }
-      if (!consent) throw new Error("{t("communityAlertConsentError")}");
-      if (!VAPID_KEY) throw new Error("{t("communityAlertPushSetupError")}");
+      if (!consent) throw new Error(t("communityAlertConsentError"));
+      if (!VAPID_KEY) throw new Error(t("communityAlertPushSetupError"));
       if (!("Notification" in window) || !("serviceWorker" in navigator)) {
-        throw new Error("{t("communityAlertBrowserUnsupported")}");
+        throw new Error(t("communityAlertBrowserUnsupported"));
       }
-      if (!(await isSupported())) throw new Error("{t("communityAlertMessagingUnsupported")}");
+      if (!(await isSupported())) throw new Error(t("communityAlertMessagingUnsupported"));
       const permission = await Notification.requestPermission();
-      if (permission !== "granted") throw new Error("{t("communityAlertPermissionDenied")}");
+      if (permission !== "granted") throw new Error(t("communityAlertPermissionDenied"));
 
       let guest = communityAuth.currentUser;
       if (!guest) {
@@ -58,7 +58,7 @@ export default function CommunityAlerts() {
         vapidKey: VAPID_KEY,
         serviceWorkerRegistration: registration,
       });
-      if (!token) throw new Error("{t("communityAlertTokenError")}");
+      if (!token) throw new Error(t("communityAlertTokenError"));
 
       const deviceRef = doc(communityDb, "communityAlertDevices", guest.uid);
       const existingDevice = await getDoc(deviceRef);
@@ -78,7 +78,7 @@ export default function CommunityAlerts() {
       setStatus(`${t("communityAlertRegisteredPrefix")} ${cleanArea}. ${t("communityAlertInternetHint")}`);
     } catch (error) {
       console.error(t("communityAlertRegistrationFailedLog"), error);
-      setStatus(error?.message || "{t("communityAlertRegistrationError")}");
+      setStatus(error?.message || t("communityAlertRegistrationError"));
     } finally {
       setBusy(false);
     }
@@ -98,9 +98,9 @@ export default function CommunityAlerts() {
         }
         await signOut(communityAuth);
       }
-      setStatus("{t("communityAlertUnsubscribed")}");
+      setStatus(t("communityAlertUnsubscribed"));
     } catch (error) {
-      setStatus(error?.message || "{t("communityAlertUnsubscribeError")}");
+      setStatus(error?.message || t("communityAlertUnsubscribeError"));
     } finally {
       setBusy(false);
     }
@@ -115,13 +115,13 @@ export default function CommunityAlerts() {
           {t("communityAlertIntro")}
         </p>
         <label htmlFor="community-alert-area" style={{ display: "block", marginTop: 22, marginBottom: 8, fontWeight: 700 }}>{t("communityAlertAreaLabel")}</label>
-        <input id="community-alert-area" value={area} onChange={(event) => setArea(event.target.value)} maxLength={100} placeholder="{t("communityAlertAreaPlaceholder")}" style={{ width: "100%", boxSizing: "border-box", padding: 13, borderRadius: 10, border: "1px solid #64748b", background: "#fff", color: "#0f172a", fontSize: 16 }} />
+        <input id="community-alert-area" value={area} onChange={(event) => setArea(event.target.value)} maxLength={100} placeholder={t("communityAlertAreaPlaceholder")} style={{ width: "100%", boxSizing: "border-box", padding: 13, borderRadius: 10, border: "1px solid #64748b", background: "#fff", color: "#0f172a", fontSize: 16 }} />
         <label style={{ display: "flex", gap: 10, alignItems: "flex-start", marginTop: 18, color: "#e2e8f0", lineHeight: 1.5 }}>
           <input type="checkbox" checked={consent} onChange={(event) => setConsent(event.target.checked)} style={{ marginTop: 4 }} />
           <span>{t("communityAlertConsent")}</span>
         </label>
         <button type="button" onClick={registerDevice} disabled={busy} style={{ width: "100%", marginTop: 22, padding: 14, border: 0, borderRadius: 10, background: "#d7b65d", color: "#10231f", fontWeight: 800, fontSize: 16, opacity: busy ? 0.7 : 1 }}>
-          {busy ? "{t("communityAlertRegistering")}" : "{t("communityAlertEnable")}"}
+          {busy ? t("communityAlertRegistering") : t("communityAlertEnable")}}
         </button>
         <button type="button" onClick={unsubscribe} disabled={busy} style={{ width: "100%", marginTop: 10, padding: 12, border: "1px solid #94a3b8", borderRadius: 10, background: "transparent", color: "#e2e8f0", fontWeight: 700 }}>
           {t("communityAlertUnsubscribe")}
