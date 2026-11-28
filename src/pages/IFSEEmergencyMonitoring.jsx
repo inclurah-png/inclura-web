@@ -170,7 +170,7 @@ function IFSEEmergencyMonitoring() {
                 ...eventDoc.data(),
                 id: eventDoc.id,
               }))
-              .filter((event) => event.module === "SOS" && event.ifseGenerated === true)
+              .filter((event) => event.module === t("ifseSos") && event.ifseGenerated === true)
               .sort((a, b) => {
                 const aTime = typeof a.createdAt?.toMillis === "function" ? a.createdAt.toMillis() : 0;
                 const bTime = typeof b.createdAt?.toMillis === "function" ? b.createdAt.toMillis() : 0;
@@ -335,13 +335,13 @@ function IFSEEmergencyMonitoring() {
             <h2>
               {displayValue(
                 event.action,
-                "IFSE Emergency Event"
+                t("ifseEmergencyEvent")
               )}
             </h2>
 
             <p>
               <strong>{t("ifseModule")}:</strong>{" "}
-              {displayValue(event.module, "SOS")}
+              {displayValue(event.module, t("ifseSos"))}
             </p>
 
             <p>
@@ -351,14 +351,14 @@ function IFSEEmergencyMonitoring() {
 
             <p>
               <strong>{t("ifseActor")}:</strong>{" "}
-              {displayValue(event.actor, "IFSE System")}
+              {displayValue(event.actor, t("ifseSystem"))}
             </p>
 
             <p>
               <strong>{t("ifseDescription")}:</strong>{" "}
               {displayValue(
                 event.description,
-                "No description recorded"
+                t("ifseNoDescription")
               )}
             </p>
 
@@ -366,7 +366,7 @@ function IFSEEmergencyMonitoring() {
               <strong>{t("ifseAssignedAgency")}:</strong>{" "}
               {displayValue(
                 event.assignedAgency,
-                "Awaiting assignment"
+                t("ifseAwaitingAssignment")
               )}
             </p>
 
@@ -374,7 +374,7 @@ function IFSEEmergencyMonitoring() {
               <strong>{t("ifseResponder")}:</strong>{" "}
               {displayValue(
                 event.responderName,
-                "Awaiting responder"
+                t("ifseAwaitingResponder")
               )}
             </p>
 
@@ -385,7 +385,7 @@ function IFSEEmergencyMonitoring() {
 
             <p>
               <strong>{t("ifseEscalationStatus")}:</strong>{" "}
-              {displayValue(event.escalationStatus, "Not recorded")}
+              {displayValue(event.escalationStatus, t("ifseNotRecorded"))}
             </p>
 
             <p>
@@ -476,12 +476,12 @@ function IFSEEmergencyMonitoring() {
 
             <p>
               <strong>{t("ifseEventStatus")}:</strong>{" "}
-              {displayValue(event.status, "Not recorded")}
+              {displayValue(event.status, t("ifseNotRecorded"))}
             </p>
 
             <p>
               <strong>{t("ifseAuditStatus")}:</strong>{" "}
-              {displayValue(event.auditStatus, "Not recorded")}
+              {displayValue(event.auditStatus, t("ifseNotRecorded"))}
             </p>
 
             <p>
