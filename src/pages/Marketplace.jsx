@@ -9,11 +9,11 @@ import { db } from "../firebase";
 import { SUPPORTED_LANGUAGES } from "../translation/supportedLanguages";
 
 const categories = [
-  { id: "all", icon: "🛍️", label: "All listings" },
-  { id: "products", icon: "📦", label: "Products" },
-  { id: "accessibility", icon: "♿", label: "Accessibility equipment" },
-  { id: "creators", icon: "🎨", label: "Creator stores" },
-  { id: "services", icon: "🤝", label: "Services" },
+  { id: "all", icon: "🛍️", label: "{t("marketplaceAllListings")}" },
+  { id: "products", icon: "📦", label: "{t("marketplaceProducts")}" },
+  { id: "accessibility", icon: "♿", label: "{t("marketplaceAccessibilityEquipment")}" },
+  { id: "creators", icon: "🎨", label: "{t("marketplaceCreatorStores")}" },
+  { id: "services", icon: "🤝", label: "{t("marketplaceServices")}" },
 ];
 
 // These are browse categories, not claims that products are currently in stock.
@@ -33,9 +33,9 @@ function listingText(value) {
   return "";
 }
 
-function Marketplace() {
+function {t("marketplaceTitle")}() {
   const navigate = useNavigate();
-  const { i18n } = useTranslation();
+  const { t, i18n } = useTranslation();
   const { highContrast = false, reducedMotion = false } = useAccessibility();
   const [listings, setListings] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -61,8 +61,8 @@ function Marketplace() {
       const snap = await getDocs(collection(db, "marketplaceListings"));
       setListings(snap.docs.map((d) => ({ id: d.id, ...d.data() })));
     } catch (e) {
-      console.error("Marketplace listings load failed:", e);
-      setError("Marketplace listings could not be loaded. Please try again.");
+      console.error("{t("marketplaceTitle")} listings load failed:", e);
+      setError("{t("marketplaceTitle")} listings could not be loaded. Please try again.");
     } finally {
       setLoading(false);
     }
@@ -129,7 +129,7 @@ function Marketplace() {
           : Promise.resolve(null),
       ]);
       if (!translatedTitle?.translatedText || !translatedDescription?.translatedText) {
-        throw new Error("The translation service returned an incomplete listing translation.");
+        throw new Error(t("marketplaceIncompleteTranslation"));
       }
       setTranslations((current) => ({
         ...current,
@@ -141,10 +141,10 @@ function Marketplace() {
         },
       }));
     } catch (translationError) {
-      console.error("Marketplace listing translation failed:", translationError);
+      console.error("{t("marketplaceTitle")} listing translation failed:", translationError);
       setTranslationErrors((current) => ({
         ...current,
-        [item.id]: "Translation is unavailable right now. The original listing is still shown.",
+        [item.id]: "{t("marketplaceTranslationUnavailable")}",
       }));
     } finally {
       setTranslating((current) => ({ ...current, [item.id]: false }));
@@ -159,7 +159,7 @@ function Marketplace() {
       state: {
         recipientId: sellerId,
         listingId: item.id,
-        listingTitle: item.title || item.name || "Marketplace listing",
+        listingTitle: item.title || item.name || "{t("marketplaceTitle")} listing",
       },
     });
   }
@@ -167,18 +167,18 @@ function Marketplace() {
   return (
     <DashboardLayout>
       <main className={`inclura-marketplace${highContrast ? " high-contrast" : ""}${reducedMotion ? " reduced-motion" : ""}`} style={{ ...page, ...(highContrast ? highContrastPage : {}) }}>
-        <h1 id="marketplace-heading">🛒 Marketplace</h1>
-        <p style={muted}>Browse Inclura listings. Search and filter listings, translate descriptions, review accessibility information and contact sellers.</p>
+        <h1 id="marketplace-heading">🛒 {t("marketplaceTitle")}</h1>
+        <p style={muted}>{t("marketplaceIntro")}</p>
 
         <div style={toolbar}>
-          <label htmlFor="marketplace-search" style={srOnly}>Search marketplace listings</label>
-          <input id="marketplace-search" type="search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search products, equipment, stores or services..." style={searchInput} autoComplete="off" />
-          <button type="button" onClick={loadListings} disabled={loading} style={button} aria-label="Refresh marketplace listings">
-            {loading ? "Loading..." : "↻ Refresh"}
+          <label htmlFor="marketplace-search" style={srOnly}>{t("marketplaceSearchLabel")}</label>
+          <input id="marketplace-search" type="search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="{t("marketplaceSearchPlaceholder")}" style={searchInput} autoComplete="off" />
+          <button type="button" onClick={loadListings} disabled={loading} style={button} aria-label="{t("marketplaceRefresh")}">
+            {loading ? "{t("loading")}" : "{t("marketplaceRefreshButton")}"}
           </button>
         </div>
 
-        <nav style={categoryGrid} aria-label="Marketplace categories">
+        <nav style={categoryGrid} aria-label="{t("marketplaceTitle")} categories">
           {categories.map((category) => (
             <button key={category.id} type="button" onClick={() => { setActiveCategory(category.id); setSelectedEquipmentType(""); }} aria-pressed={activeCategory === category.id} style={{ ...categoryCard, ...(activeCategory === category.id ? selectedCategory : {}) }}>
               <span aria-hidden="true" style={{ fontSize: 24 }}>{category.icon}</span>
@@ -189,8 +189,8 @@ function Marketplace() {
 
         {activeCategory === "accessibility" && (
           <section style={equipmentDirectory} aria-labelledby="accessibility-equipment-heading">
-            <h2 id="accessibility-equipment-heading" style={equipmentHeading}>Browse accessibility equipment</h2>
-            <p style={muted}>Choose an equipment type to find matching seller listings. These categories are a guide; products only appear below when a seller has published a matching listing.</p>
+            <h2 id="accessibility-equipment-heading" style={equipmentHeading}>{t("marketplaceBrowseEquipment")}</h2>
+            <p style={muted}>{t("marketplaceEquipmentIntro")}</p>
             <div style={equipmentGrid}>
               {accessibilityEquipmentTypes.map((equipment) => (
                 <button
@@ -203,39 +203,39 @@ function Marketplace() {
                   <span aria-hidden="true" style={{ fontSize: 25 }}>{equipment.icon}</span>
                   <strong>{equipment.title}</strong>
                   <span style={equipmentDescription}>{equipment.description}</span>
-                  <span style={equipmentBrowse}>Browse matching listings →</span>
+                  <span style={equipmentBrowse}>{t("marketplaceBrowseMatching")}</span>
                 </button>
               ))}
             </div>
             {selectedEquipmentType && (
               <button type="button" style={clearEquipmentButton} onClick={() => setSelectedEquipmentType("")}>
-                Show all accessibility equipment
+                {t("marketplaceShowAllEquipment")}
               </button>
             )}
           </section>
         )}
 
         {error && <div role="alert" style={errorStyle}>{error}</div>}
-        {loading && <p role="status" aria-live="polite" style={muted}>Loading marketplace listings...</p>}
+        {loading && <p role="status" aria-live="polite" style={muted}>{t("marketplaceLoading")}</p>}
 
         {!loading && !error && visibleListings.length === 0 && (
           <div style={empty} role="status">
-            <h2>{listings.length ? "No matching listings yet" : "No seller listings yet"}</h2>
+            <h2>{listings.length ? "{t("marketplaceNoMatching")}" : "{t("marketplaceNoListings")}"}</h2>
             <p style={muted}>
               {selectedEquipmentType
                 ? "There are no published seller listings matching this equipment type yet. Try another equipment type or check back as sellers add products."
                 : listings.length
-                  ? "Try another category or search term."
+                  ? "{t("marketplaceTryAnother")}"
                   : activeCategory === "accessibility"
-                    ? "The equipment guide above is ready to browse, but sellers have not published matching equipment listings yet."
-                    : "Published marketplace items will appear here."}
+                    ? "{t("marketplaceGuideNoListings")}"
+                    : "{t("marketplacePublishedHere")}"}
             </p>
-            {(search || activeCategory !== "all" || selectedEquipmentType) && <button type="button" style={secondaryButton} onClick={() => { setSearch(""); setActiveCategory("all"); setSelectedEquipmentType(""); }}>Clear filters</button>}
+            {(search || activeCategory !== "all" || selectedEquipmentType) && <button type="button" style={secondaryButton} onClick={() => { setSearch(""); setActiveCategory("all"); setSelectedEquipmentType(""); }}>{t("clearFilters")}</button>}
           </div>
         )}
 
         <div style={translationToolbar}>
-          <label htmlFor="marketplace-translate-language" style={translationLabel}>Translate listings to</label>
+          <label htmlFor="marketplace-translate-language" style={translationLabel}>{t("marketplaceTranslateTo")}</label>
           <select
             id="marketplace-translate-language"
             value={targetLanguage}
@@ -245,7 +245,7 @@ function Marketplace() {
               setTranslationErrors({});
             }}
             style={languageSelect}
-            aria-label="Choose the language for marketplace listing translations"
+            aria-label="{t("marketplaceChooseLanguage")}"
           >
             {SUPPORTED_LANGUAGES.map((language) => (
               <option key={language.code} value={language.code}>
@@ -253,13 +253,13 @@ function Marketplace() {
               </option>
             ))}
           </select>
-          <p style={translationHelp}>Choose a language, then tap “Translate listing” on any listing.</p>
+          <p style={translationHelp}>{t("marketplaceTranslationHelp")}</p>
         </div>
 
-        <section style={grid} aria-label="Marketplace listings" aria-live="polite">
+        <section style={grid} aria-label="{t("marketplaceTitle")} listings" aria-live="polite">
           {visibleListings.map((item) => {
-            const originalTitle = String(item.title || item.name || "Untitled listing");
-            const originalDescription = String(item.description || "No description provided.");
+            const originalTitle = String(item.title || item.name || t("marketplaceUntitled"));
+            const originalDescription = String(item.description || t("marketplaceNoDescription"));
             const savedTranslation = translations[item.id];
             const translated = savedTranslation?.language === targetLanguage ? savedTranslation : null;
             const title = translated?.title || originalTitle;
@@ -275,42 +275,42 @@ function Marketplace() {
                 {item.imageUrl ? (
                   <img src={item.imageUrl} alt={item.imageAlt || `${originalTitle}. ${originalDescription}`} loading="lazy" style={image} />
                 ) : (
-                  <div role="img" aria-label="No listing image provided" style={imagePlaceholder}>No image provided</div>
+                  <div role="img" aria-label="{t("marketplaceNoImage")}" style={imagePlaceholder}>No image provided</div>
                 )}
 
                 <h2 id={`${listingId}-title`} style={{ fontSize: "1.15em", margin: "8px 0" }}>{title}</h2>
                 <p id={`${listingId}-description`} style={muted}>{description}</p>
                 {translated && <p role="status" style={translatedNotice}>Translated into {targetLanguage}. Product details and prices should be confirmed with the seller.</p>}
 
-                <div style={{ fontWeight: 800 }} aria-label={item.price != null ? `Price ${item.currency || "Naira"} ${Number(item.price).toLocaleString()}` : "Price not specified"}>
-                  {item.price != null ? (item.currency || "₦") + Number(item.price).toLocaleString() : "Price not specified"}
+                <div style={{ fontWeight: 800 }} aria-label={item.price != null ? `Price ${item.currency || "Naira"} ${Number(item.price).toLocaleString()}` : "{t("marketplacePriceNotSpecified")}"}>
+                  {item.price != null ? (item.currency || "₦") + Number(item.price).toLocaleString() : "{t("marketplacePriceNotSpecified")}"}
                 </div>
-                <div style={status} aria-label={`Listing status: ${item.status || "published"}`}>{item.status || "published"}</div>
+                <div style={status} aria-label={`{t("marketplaceStatus")} ${item.status || "published"}`}>{item.status || "published"}</div>
 
-                <section style={accessibilityPanel} aria-label={`Accessibility information for ${originalTitle}`}>
-                  <h3 style={accessibilityHeading}>♿ Accessibility information</h3>
+                <section style={accessibilityPanel} aria-label={`{t("marketplaceAccessibilityInfo")} for ${originalTitle}`}>
+                  <h3 style={accessibilityHeading}>♿ {t("marketplaceAccessibilityInfo")}</h3>
                   {accessibilityDetails ? (
                     <p style={muted}>{accessibilityDetails}</p>
                   ) : (
-                    <p style={muted}>The seller has not provided accessibility details for this listing yet. Contact the seller to ask about access needs, compatibility and support.</p>
+                    <p style={muted}>{t("marketplaceNoAccessibility")}</p>
                   )}
                 </section>
 
                 <div style={actions}>
                   <button type="button" onClick={() => translated ? setTranslations((current) => ({ ...current, [item.id]: null })) : translateListing(item)} disabled={Boolean(translating[item.id])} aria-describedby={`${listingId}-description`} style={secondaryButton}>
-                    {translating[item.id] ? "Translating..." : translated ? "Show original" : `Translate listing to ${SUPPORTED_LANGUAGES.find((language) => language.code === targetLanguage)?.nativeName || targetLanguage}`}
+                    {translating[item.id] ? "{t("marketplaceTranslating")}" : translated ? "{t("marketplaceShowOriginal")}" : `Translate listing to ${SUPPORTED_LANGUAGES.find((language) => language.code === targetLanguage)?.nativeName || targetLanguage}`}
                   </button>
-                  {sellerId && <button type="button" onClick={() => contactSeller(item)} style={contactButton}>💬 Contact seller</button>}
+                  {sellerId && <button type="button" onClick={() => contactSeller(item)} style={contactButton}>💬 {t("marketplaceContactSeller")}</button>}
                 </div>
 
                 {translationErrors[item.id] && <p role="status" style={translationError}>{translationErrors[item.id]}</p>}
-                {sellerId && <p style={sellerLanguageHint}>Messages support translation into your selected Inclura language.</p>}
+                {sellerId && <p style={sellerLanguageHint}>{t("marketplaceMessageLanguageHint")}</p>}
               </article>
             );
           })}
         </section>
 
-        <p style={footnote}>Purchases and checkout are not enabled yet. No payment will be requested from these listings. Contact sellers to ask questions before any transaction.</p>
+        <p style={footnote}>Purchases and checkout are not enabled yet. No payment will be requested from these listings. {t("marketplaceContactSeller")}s to ask questions before any transaction.</p>
       </main>
 
       <style>{`
@@ -375,4 +375,4 @@ const sellerLanguageHint = { color: "#94a3b8", fontSize: 12, marginBottom: 0 };
 const footnote = { color: "#cbd5e1", fontSize: 13, marginTop: 20, lineHeight: 1.6 };
 const srOnly = { position: "absolute", width: 1, height: 1, padding: 0, margin: -1, overflow: "hidden", clip: "rect(0,0,0,0)", whiteSpace: "nowrap", border: 0 };
 const highContrastPage = { color: "#ffffff" };
-export default Marketplace;
+export default {t("marketplaceTitle")};
