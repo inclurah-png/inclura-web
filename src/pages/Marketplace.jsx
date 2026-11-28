@@ -9,11 +9,11 @@ import { db } from "../firebase";
 import { SUPPORTED_LANGUAGES } from "../translation/supportedLanguages";
 
 const categories = [
-  { id: "all", icon: "🛍️", label: "marketplaceAllListings"marketplaceAllListings")}" },
-  { id: "products", icon: "📦", label: "marketplaceProducts"marketplaceProducts")}" },
-  { id: "accessibility", icon: "♿", label: "marketplaceAccessibilityEquipment"marketplaceAccessibilityEquipment")}" },
-  { id: "creators", icon: "🎨", label: "marketplaceCreatorStores"marketplaceCreatorStores")}" },
-  { id: "services", icon: "🤝", label: "marketplaceServices"marketplaceServices")}" },
+  { id: "all", icon: "🛍️", label: "marketplaceAllListings" },
+  { id: "products", icon: "📦", label: "marketplaceProducts" },
+  { id: "accessibility", icon: "♿", label: "marketplaceAccessibilityEquipment" },
+  { id: "creators", icon: "🎨", label: "marketplaceCreatorStores" },
+  { id: "services", icon: "🤝", label: "marketplaceServices" },
 ];
 
 // These are browse categories, not claims that products are currently in stock.
