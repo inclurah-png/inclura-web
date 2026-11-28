@@ -121,7 +121,7 @@ export default function CommunityAlerts() {
           <span>{t("communityAlertConsent")}</span>
         </label>
         <button type="button" onClick={registerDevice} disabled={busy} style={{ width: "100%", marginTop: 22, padding: 14, border: 0, borderRadius: 10, background: "#d7b65d", color: "#10231f", fontWeight: 800, fontSize: 16, opacity: busy ? 0.7 : 1 }}>
-          {busy ? t("communityAlertRegistering") : t("communityAlertEnable")}}
+          {busy ? t("communityAlertRegistering") : t("communityAlertEnable")}
         </button>
         <button type="button" onClick={unsubscribe} disabled={busy} style={{ width: "100%", marginTop: 10, padding: 12, border: "1px solid #94a3b8", borderRadius: 10, background: "transparent", color: "#e2e8f0", fontWeight: 700 }}>
           {t("communityAlertUnsubscribe")}
