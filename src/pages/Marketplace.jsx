@@ -9,22 +9,22 @@ import { db } from "../firebase";
 import { SUPPORTED_LANGUAGES } from "../translation/supportedLanguages";
 
 const categories = [
-  { id: "all", icon: "🛍️", label: t("marketplaceAllListings")marketplaceAllListings")}" },
-  { id: "products", icon: "📦", label: t("marketplaceProducts")marketplaceProducts")}" },
-  { id: "accessibility", icon: "♿", label: t("marketplaceAccessibilityEquipment")marketplaceAccessibilityEquipment")}" },
-  { id: "creators", icon: "🎨", label: t("marketplaceCreatorStores")marketplaceCreatorStores")}" },
-  { id: "services", icon: "🤝", label: t("marketplaceServices")marketplaceServices")}" },
+  { id: "all", icon: "🛍️", label: "marketplaceAllListings"marketplaceAllListings")}" },
+  { id: "products", icon: "📦", label: "marketplaceProducts"marketplaceProducts")}" },
+  { id: "accessibility", icon: "♿", label: "marketplaceAccessibilityEquipment"marketplaceAccessibilityEquipment")}" },
+  { id: "creators", icon: "🎨", label: "marketplaceCreatorStores"marketplaceCreatorStores")}" },
+  { id: "services", icon: "🤝", label: "marketplaceServices"marketplaceServices")}" },
 ];
 
 // These are browse categories, not claims that products are currently in stock.
 const accessibilityEquipmentTypes = [
-  { id: "mobility", icon: "♿", title: t("marketplaceMobilityTitle"), description: t("marketplaceMobilityDescription"), keywords: ["wheelchair", "powered chair", "mobility scooter", "walking frame", "walker", "rollator", "crutch", "cane", "mobility aid"] },
-  { id: "hearing", icon: "🦻", title: t("marketplaceHearingTitle"), description: t("marketplaceHearingDescription"), keywords: ["hearing aid", "cochlear", "hearing loop", "listening device", "amplified phone", "alert system", "hearing support"] },
-  { id: "vision", icon: "👁️", title: t("marketplaceVisionTitle"), description: t("marketplaceVisionDescription"), keywords: ["braille", "screen reader", "magnifier", "talking watch", "video magnifier", "blind", "low vision", "vision aid"] },
-  { id: "communication", icon: "💬", title: t("marketplaceCommunicationTitle"), description: t("marketplaceCommunicationDescription"), keywords: ["aac", "communication board", "speech generating", "speech device", "switch access", "text to speech", "communication aid"] },
-  { id: "technology", icon: "⌨️", title: t("marketplaceTechnologyTitle"), description: t("marketplaceTechnologyDescription"), keywords: ["adaptive keyboard", "large key", "trackball", "alternative mouse", "switch interface", "accessible phone", "assistive technology", "computer access"] },
-  { id: "daily-living", icon: "🏠", title: t("marketplaceDailyLivingTitle"), description: t("marketplaceDailyLivingDescription"), keywords: ["dressing aid", "reacher", "adapted utensil", "shower chair", "transfer bench", "daily living", "independent living", "bathroom aid"] },
-  { id: "learning", icon: "📚", title: t("marketplaceLearningTitle"), description: t("marketplaceLearningDescription"), keywords: ["sensory", "adapted writing", "learning aid", "accessible learning", "classroom support", "tactile"] },
+  { id: "mobility", icon: "♿", title: "marketplaceMobilityTitle", description: "marketplaceMobilityDescription", keywords: ["wheelchair", "powered chair", "mobility scooter", "walking frame", "walker", "rollator", "crutch", "cane", "mobility aid"] },
+  { id: "hearing", icon: "🦻", title: "marketplaceHearingTitle", description: "marketplaceHearingDescription", keywords: ["hearing aid", "cochlear", "hearing loop", "listening device", "amplified phone", "alert system", "hearing support"] },
+  { id: "vision", icon: "👁️", title: "marketplaceVisionTitle", description: "marketplaceVisionDescription", keywords: ["braille", "screen reader", "magnifier", "talking watch", "video magnifier", "blind", "low vision", "vision aid"] },
+  { id: "communication", icon: "💬", title: "marketplaceCommunicationTitle", description: "marketplaceCommunicationDescription", keywords: ["aac", "communication board", "speech generating", "speech device", "switch access", "text to speech", "communication aid"] },
+  { id: "technology", icon: "⌨️", title: "marketplaceTechnologyTitle", description: "marketplaceTechnologyDescription", keywords: ["adaptive keyboard", "large key", "trackball", "alternative mouse", "switch interface", "accessible phone", "assistive technology", "computer access"] },
+  { id: "daily-living", icon: "🏠", title: "marketplaceDailyLivingTitle", description: "marketplaceDailyLivingDescription", keywords: ["dressing aid", "reacher", "adapted utensil", "shower chair", "transfer bench", "daily living", "independent living", "bathroom aid"] },
+  { id: "learning", icon: "📚", title: "marketplaceLearningTitle", description: "marketplaceLearningDescription", keywords: ["sensory", "adapted writing", "learning aid", "accessible learning", "classroom support", "tactile"] },
 ];
 
 function listingText(value) {
@@ -182,7 +182,7 @@ function {t("marketplaceTitle")}() {
           {categories.map((category) => (
             <button key={category.id} type="button" onClick={() => { setActiveCategory(category.id); setSelectedEquipmentType(""); }} aria-pressed={activeCategory === category.id} style={{ ...categoryCard, ...(activeCategory === category.id ? selectedCategory : {}) }}>
               <span aria-hidden="true" style={{ fontSize: 24 }}>{category.icon}</span>
-              <strong>{category.label}</strong>
+              <strong>{t(category.label)}</strong>
             </button>
           ))}
         </nav>
@@ -201,8 +201,8 @@ function {t("marketplaceTitle")}() {
                   style={{ ...equipmentCard, ...(selectedEquipmentType === equipment.id ? selectedEquipmentCard : {}) }}
                 >
                   <span aria-hidden="true" style={{ fontSize: 25 }}>{equipment.icon}</span>
-                  <strong>{equipment.title}</strong>
-                  <span style={equipmentDescription}>{equipment.description}</span>
+                  <strong>{t(equipment.title)}</strong>
+                  <span style={equipmentDescription}>{t(equipment.description)}</span>
                   <span style={equipmentBrowse}>{t("marketplaceBrowseMatching")}</span>
                 </button>
               ))}
