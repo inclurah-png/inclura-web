@@ -246,12 +246,12 @@ function EmergencyResponders() {
               </p>
 
               <p>
-                Duty status: {responder.onDuty ? t(responder.onDuty ? "responderOnDuty" : "responderOffDuty")}
+                Duty status: {responder.onDuty ? t("responderOnDuty") : t("responderOffDuty")}
               </p>
 
               <p>
                 {t("responderIdentityVerification")}:{" "}
-                {responder.verified ? t(responder.verified ? "verified" : "notVerified")}
+                {responder.verified ? t("verified") : t("notVerified")}
               </p>
 
               <p>
@@ -261,7 +261,7 @@ function EmergencyResponders() {
 
               <p>
                 {t("responderAccountStatus")}:{" "}
-                {responder.suspended ? t(responder.suspended ? "suspended" : "notSuspended")}
+                {responder.suspended ? t("suspended") : t("notSuspended")}
               </p>
 
               <p>
