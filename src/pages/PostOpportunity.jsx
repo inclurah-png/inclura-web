@@ -324,29 +324,17 @@ function PostOpportunity() {
           }
           style={inputStyle}
         >
-          <option>
-            Full Time
-          </option>
+          <option value="Full Time">{t("postOpportunity.fullTime", { defaultValue: "Full Time" })}</option>
 
-          <option>
-            Part Time
-          </option>
+          <option value="Part Time">{t("postOpportunity.partTime", { defaultValue: "Part Time" })}</option>
 
-          <option>
-            Contract
-          </option>
+          <option value="Contract">{t("postOpportunity.contract", { defaultValue: "Contract" })}</option>
 
-          <option>
-            Internship
-          </option>
+          <option value="Internship">{t("postOpportunity.internship", { defaultValue: "Internship" })}</option>
 
-          <option>
-            Volunteer
-          </option>
+          <option value="Volunteer">{t("postOpportunity.volunteer", { defaultValue: "Volunteer" })}</option>
 
-          <option>
-            Remote
-          </option>
+          <option value="Remote">{t("postOpportunity.remote", { defaultValue: "Remote" })}</option>
         </select>
 
         <input
