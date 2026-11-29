@@ -294,7 +294,7 @@ function PostOpportunity() {
         />
 
         <input
-          placeholder=t("postOpportunity.companyLabel", { defaultValue: "Company / Organization" })}
+          placeholder={t("postOpportunity.companyLabel", { defaultValue: "Company / Organization" })}
           value={company}
           onChange={(e) =>
             setCompany(
@@ -305,7 +305,7 @@ function PostOpportunity() {
         />
 
         <input
-          placeholder=t("postOpportunity.locationLabel", { defaultValue: "Location" })}
+          placeholder={t("postOpportunity.locationLabel", { defaultValue: "Location" })}
           value={location}
           onChange={(e) =>
             setLocation(
@@ -350,7 +350,7 @@ function PostOpportunity() {
         </select>
 
         <input
-          placeholder=t("postOpportunity.salaryLabel", { defaultValue: "Salary" })}
+          placeholder={t("postOpportunity.salaryLabel", { defaultValue: "Salary" })}
           value={salary}
           onChange={(e) =>
             setSalary(
@@ -360,7 +360,7 @@ function PostOpportunity() {
           style={inputStyle}
         />
         <textarea
-          placeholder=t("postOpportunity.descriptionLabel", { defaultValue: "Opportunity Description" })}
+          placeholder={t("postOpportunity.descriptionLabel", { defaultValue: "Opportunity Description" })}
           value={description}
           onChange={(e) =>
             setDescription(
@@ -372,7 +372,7 @@ function PostOpportunity() {
         />
 
         <textarea
-          placeholder=t("postOpportunity.requirementsLabel", { defaultValue: "Requirements" })}
+          placeholder={t("postOpportunity.requirementsLabel", { defaultValue: "Requirements" })}
           value={requirements}
           onChange={(e) =>
             setRequirements(
