@@ -223,7 +223,7 @@ function Marketplace() {
             <h2>{listings.length ? t("marketplaceNoMatching") : t("marketplaceNoListings")}</h2>
             <p style={muted}>
               {selectedEquipmentType
-                ? "There are no published seller listings matching this equipment type yet. Try another equipment type or check back as sellers add products."
+                ? t("marketplaceNoEquipmentMatches")
                 : listings.length
                   ? t("marketplaceTryAnother")
                   : activeCategory === "accessibility"
