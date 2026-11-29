@@ -9387,7 +9387,7 @@ returnHome: "Rudi Nyumbani",
     sosMeters: "meters",
     sosGpsSafety: "If GPS is unavailable or permission is denied, you can still submit an SOS using the written location. A web app cannot guarantee GPS tracking while closed or restricted by Android background settings.",
     sosTestFirebaseWarning: "Firebase acceptance does not guarantee that the notification appeared on the device.",
-    sosDispatchSafety: "Your SOS is processed through the IFSE emergency dispatch workflow. Do not submit false emergency reports.",,
+    sosDispatchSafety: "Your SOS is processed through the IFSE emergency dispatch workflow. Do not submit false emergency reports.",
   },
 },
 };
