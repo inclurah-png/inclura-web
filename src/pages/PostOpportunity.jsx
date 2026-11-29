@@ -270,9 +270,7 @@ function PostOpportunity() {
           color: "white",
         }}
       >
-        <h1>
-          Post Opportunity
-        </h1>
+        <h1>{t("postOpportunity.heading", { defaultValue: "Post Opportunity" })}</h1>
 
         <p
           style={{
@@ -281,14 +279,11 @@ function PostOpportunity() {
               "25px",
           }}
         >
-          Create a new
-          opportunity for
-          qualified
-          applicants.
+          {t("postOpportunity.intro", { defaultValue: "Create a new opportunity for qualified applicants." })}
         </p>
 
         <input
-          placeholder=t("postOpportunity.titleLabel", { defaultValue: "Opportunity Title" })
+          placeholder={t("postOpportunity.titleLabel", { defaultValue: "Opportunity Title" })}
           value={title}
           onChange={(e) =>
             setTitle(
@@ -299,7 +294,7 @@ function PostOpportunity() {
         />
 
         <input
-          placeholder=t("postOpportunity.companyLabel", { defaultValue: "Company / Organization" })
+          placeholder=t("postOpportunity.companyLabel", { defaultValue: "Company / Organization" })}
           value={company}
           onChange={(e) =>
             setCompany(
@@ -310,7 +305,7 @@ function PostOpportunity() {
         />
 
         <input
-          placeholder=t("postOpportunity.locationLabel", { defaultValue: "Location" })
+          placeholder=t("postOpportunity.locationLabel", { defaultValue: "Location" })}
           value={location}
           onChange={(e) =>
             setLocation(
@@ -355,7 +350,7 @@ function PostOpportunity() {
         </select>
 
         <input
-          placeholder=t("postOpportunity.salaryLabel", { defaultValue: "Salary" })
+          placeholder=t("postOpportunity.salaryLabel", { defaultValue: "Salary" })}
           value={salary}
           onChange={(e) =>
             setSalary(
@@ -365,7 +360,7 @@ function PostOpportunity() {
           style={inputStyle}
         />
         <textarea
-          placeholder=t("postOpportunity.descriptionLabel", { defaultValue: "Opportunity Description" })
+          placeholder=t("postOpportunity.descriptionLabel", { defaultValue: "Opportunity Description" })}
           value={description}
           onChange={(e) =>
             setDescription(
@@ -377,7 +372,7 @@ function PostOpportunity() {
         />
 
         <textarea
-          placeholder=t("postOpportunity.requirementsLabel", { defaultValue: "Requirements" })
+          placeholder=t("postOpportunity.requirementsLabel", { defaultValue: "Requirements" })}
           value={requirements}
           onChange={(e) =>
             setRequirements(
@@ -393,7 +388,7 @@ function PostOpportunity() {
             color: "#94a3b8",
           }}
         >
-          Application Deadline
+          {t("postOpportunity.deadlineLabel", { defaultValue: "Application Deadline" })}
         </label>
 
         <input
@@ -416,7 +411,7 @@ function PostOpportunity() {
           }}
         >
           <h3>
-            Recruiter Posting Rules
+            {t("postOpportunity.rulesTitle", { defaultValue: "Recruiter Posting Rules" })}
           </h3>
 
           <ul
@@ -426,33 +421,23 @@ function PostOpportunity() {
             }}
           >
             <li>
-              Starter Recruiter:
-              Maximum 5 active
-              opportunities.
+              {t("postOpportunity.starterRule", { defaultValue: "Starter plan: maximum 5 active opportunities." })}
             </li>
 
             <li>
-              Business Recruiter:
-              Maximum 15 active
-              opportunities.
+              {t("postOpportunity.businessRule", { defaultValue: "Business plan: maximum 15 active opportunities." })}
             </li>
 
             <li>
-              Enterprise Recruiter:
-              Unlimited active
-              opportunities.
+              {t("postOpportunity.enterpriseRule", { defaultValue: "Enterprise plan: unlimited active opportunities." })}
             </li>
 
             <li>
-              Expired subscriptions
-              cannot post new
-              opportunities.
+              {t("postOpportunity.expiredRule", { defaultValue: "Expired subscriptions cannot publish new opportunities." })}
             </li>
 
             <li>
-              Opportunities are
-              reviewed automatically
-              by Inclura moderation.
+              {t("postOpportunity.moderationRule", { defaultValue: "Opportunities are reviewed automatically by Inclura moderation." })}
             </li>
           </ul>
         </div>
