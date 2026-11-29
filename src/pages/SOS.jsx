@@ -77,7 +77,7 @@ function SOS() {
     police: 0,
   });
 
-  const [locationReadiness, setLocationReadiness] = useState("Checking readiness…");
+  const [locationReadiness, setLocationReadiness] = useState(t("sosCheckingReadiness"));
   const [isPreparingLocation, setIsPreparingLocation] = useState(false);
 
   useEffect(() => {
@@ -85,7 +85,7 @@ function SOS() {
     async function loadLocationReadiness() {
       const user = auth.currentUser;
       if (!user) {
-        if (active) setLocationReadiness("Sign in to prepare emergency location.");
+        if (active) setLocationReadiness(t("sosSignInLocation"));
         return;
       }
       try {
@@ -98,17 +98,17 @@ function SOS() {
         }
         if (!active) return;
         if (permission === "granted") {
-          setLocationReadiness("Location permission is already allowed on this device. Complete a test fix below to verify GPS.");
+          setLocationReadiness(t("sosPermissionGranted"));
         } else if (permission === "denied") {
-          setLocationReadiness("Location is blocked by your browser/device. Change this in Android site permissions, then run the readiness check again.");
+          setLocationReadiness(t("sosPermissionBlocked"));
         } else if (saved.exists() && saved.data().locationVerified === true) {
-          setLocationReadiness("A previous readiness check was completed. Browser permission may have changed; verify again before relying on SOS.");
+          setLocationReadiness(t("sosPreviousReadiness"));
         } else {
-          setLocationReadiness("Not prepared yet. Enable location now, during normal use—not during an emergency.");
+          setLocationReadiness(t("sosNotPrepared"));
         }
       } catch (error) {
         console.error("SOS readiness load failed:", error);
-        if (active) setLocationReadiness("Readiness status could not be checked. You can still send an SOS.");
+        if (active) setLocationReadiness(t("sosReadinessUnavailable"));
       }
     }
     loadLocationReadiness();
@@ -122,11 +122,11 @@ function SOS() {
       return;
     }
     if (!navigator.geolocation) {
-      setLocationReadiness("This browser does not provide GPS location. SOS can still be sent with a written location.");
+      setLocationReadiness(t("sosBrowserNoGps"));
       return;
     }
     setIsPreparingLocation(true);
-    setLocationReadiness("Requesting location permission and checking GPS…");
+    setLocationReadiness(t("sosCheckingGps"));
     navigator.geolocation.getCurrentPosition(async (position) => {
       try {
         await setDoc(doc(db, "sosReadiness", user.uid), {
@@ -142,18 +142,18 @@ function SOS() {
           longitude: String(position.coords.longitude),
           accuracy: String(position.coords.accuracy)
         }));
-        setLocationReadiness("READY: location permission is granted and GPS was verified. The coordinates shown are a readiness test, not a live tracking guarantee. Refresh this check when you change device or browser settings.");
+        setLocationReadiness(t("sosGpsReady"));
       } catch (error) {
         console.error("SOS readiness save failed:", error);
-        setLocationReadiness("GPS works, but readiness could not be saved. SOS remains available.");
+        setLocationReadiness(t("sosGpsSaveFailed"));
       } finally {
         setIsPreparingLocation(false);
       }
     }, async (error) => {
       const denied = error.code === 1;
       setLocationReadiness(denied
-        ? "Location permission was denied. Enable location for this site in Android/browser settings, then try again. SOS will still work with a written location."
-        : "GPS could not obtain a fix. Check device location settings and try again. SOS will still work with a written location.");
+        ? t("sosPermissionDenied")
+        : t("sosGpsNoFix"));
       try {
         await setDoc(doc(db, "sosReadiness", user.uid), {
           userId: user.uid,
@@ -166,7 +166,7 @@ function SOS() {
       } finally {
         setIsPreparingLocation(false);
       }
-    }, { enableHighAccuracy: true, timeout: 12000, maximumAge: 0 });
+    }, { enableHigh{t("sosAccuracy")}: true, timeout: 12000, maximumAge: 0 });
   }
 
   const [isSubmittingSOS, setIsSubmittingSOS] =
@@ -502,7 +502,7 @@ function SOS() {
       },
 
       {
-        enableHighAccuracy:
+        enableHigh{t("sosAccuracy")}:
           true,
 
         timeout:
@@ -568,7 +568,7 @@ function SOS() {
             navigator.geolocation.getCurrentPosition(
               (position) => resolve({ ok: true, position }),
               () => resolve({ ok: false }),
-              { enableHighAccuracy: true, timeout: 2500, maximumAge: 60000 }
+              { enableHigh{t("sosAccuracy")}: true, timeout: 2500, maximumAge: 60000 }
             );
           });
           if (freshFix.ok) {
@@ -629,8 +629,8 @@ function SOS() {
             accuracy: emergencyLocation.accuracy,
             locationSource: emergencyLocation.locationSource,
             locationCapturedAt: emergencyLocation.locationCapturedAt,
-            gpsLatitude: Number(emergencyLocation.latitude) || 0,
-            gpsLongitude: Number(emergencyLocation.longitude) || 0,
+            gps{t("sosLatitude")}: Number(emergencyLocation.latitude) || 0,
+            gps{t("sosLongitude")}: Number(emergencyLocation.longitude) || 0,
             responderNotes:
               sosForm.responderNotes ||
               "",
@@ -754,8 +754,8 @@ function SOS() {
         accuracy: emergencyLocation.accuracy,
         locationSource: emergencyLocation.locationSource,
         locationCapturedAt: emergencyLocation.locationCapturedAt,
-        gpsLatitude: Number(emergencyLocation.latitude) || 0,
-        gpsLongitude: Number(emergencyLocation.longitude) || 0,
+        gps{t("sosLatitude")}: Number(emergencyLocation.latitude) || 0,
+        gps{t("sosLongitude")}: Number(emergencyLocation.longitude) || 0,
         responderNotes:
           sosForm.responderNotes ||
           "",
@@ -938,7 +938,7 @@ function SOS() {
 
       alert(
         err?.message ||
-        "Unable to submit emergency SOS."
+        t("sosSubmitFailed")
       );
 
     } finally {
@@ -1253,21 +1253,21 @@ return (
 
         <p style={gpsText}>
 
-          Latitude:{" "}
+          {t("sosLatitude")}:{" "}
           {sosForm.latitude ||
             t("sosNotCaptured")}
 
           <br />
 
-          Longitude:{" "}
+          {t("sosLongitude")}:{" "}
           {sosForm.longitude ||
             t("sosNotCaptured")}
 
           <br />
 
-          Accuracy:{" "}
+          {t("sosAccuracy")}:{" "}
           {sosForm.accuracy
-            ? `${sosForm.accuracy} meters`
+            ? `${sosForm.accuracy} ${t("sosMeters")}`
             : t("sosNotAvailable")}
 
         </p>
