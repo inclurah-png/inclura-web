@@ -1084,7 +1084,7 @@ function Feed() {
                       opacity: 0.7,
                     }}
                   >
-                    Translated to {activeLanguage}
+                    {t("feed.translatedTo", { language: activeLanguage })}
                   </small>
                 )}
 
@@ -1094,10 +1094,10 @@ function Feed() {
                   disabled={isTranslating}
                   aria-label={
                     isTranslating
-                      ? "Translating post"
+                      ? t("feed.translatingPost")
                       : translated
-                        ? `Post translated to ${activeLanguage}`
-                        : "Translate this post"
+                        ? t("feed.postTranslatedTo", { language: activeLanguage })
+                        : t("feed.translateThisPost")
                   }
                   style={{
                     marginTop: "10px",
@@ -1114,10 +1114,10 @@ function Feed() {
                   }}
                 >
                   {isTranslating
-                    ? "🌍 Translating..."
+                    ? `🌍 ${t("feed.translating")}`
                     : translated
-                      ? "🌍 Translated"
-                      : "🌍 Translate"}
+                      ? `🌍 ${t("feed.translated")}`
+                      : `🌍 ${t("feed.translate")}` }
                 </button>
 
                 <div
