@@ -1103,9 +1103,7 @@ return (
 
 
     <p style={helpText}>
-      Provide the emergency details below. IFSE will resolve the
-      authoritative response rule and route the emergency through
-      the registered response agency system.
+      {t("sosDispatchSafety")}
     </p>
 
 
