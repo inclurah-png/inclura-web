@@ -179,7 +179,7 @@ function Login() {
       setError({
         code: "missing",
         message:
-          "Please enter your email and password.",
+          t("loginCredentialsError"),
         retryable: false,
       });
       return;
@@ -295,7 +295,7 @@ function Login() {
         !navigator.credentials
       ) {
         throw new Error(
-          "This browser does not support passkeys."
+          t("passkeyUnsupported")
         );
       }
 
@@ -305,7 +305,7 @@ function Login() {
 
       if (!cleanEmail) {
         throw new Error(
-          "Enter your account email before using your passkey."
+          t("passkeyEmailRequired")
         );
       }
 
