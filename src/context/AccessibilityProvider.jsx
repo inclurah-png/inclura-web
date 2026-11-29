@@ -136,6 +136,11 @@ export function AccessibilityProvider({ children }) {
       currentUidRef.current = nextUid;
       localOverridesRef.current = {};
       setLocalOverrides({});
+      // Never carry the previous account's language into the next session.
+      setLanguageState("en");
+      void i18n.changeLanguage("en").catch((error) => {
+        console.error("Unable to reset language during account change:", error);
+      });
       saveSequenceRef.current += 1;
       setSaveStatus("idle");
       setSaveMessage("");
@@ -354,12 +359,16 @@ export function AccessibilityProvider({ children }) {
 
       setLanguageState(normalizedLanguage);
 
-      try {
-        if (typeof window !== "undefined") {
-          window.localStorage.setItem("inclura-language", normalizedLanguage);
+      // Browser storage is guest-only. Signed-in preferences belong to the
+      // account profile so another person on this device cannot inherit them.
+      if (!user?.uid) {
+        try {
+          if (typeof window !== "undefined") {
+            window.localStorage.setItem("inclura-language", normalizedLanguage);
+          }
+        } catch (error) {
+          console.warn("Unable to persist the guest language locally:", error);
         }
-      } catch (error) {
-        console.warn("Unable to persist the selected language locally:", error);
       }
 
       void i18n.changeLanguage(normalizedLanguage).catch((error) => {
@@ -374,7 +383,7 @@ export function AccessibilityProvider({ children }) {
         preferredLanguage: normalizedLanguage,
       });
     },
-    [saveAccessibilitySettings]
+    [saveAccessibilitySettings, user?.uid]
   );
 
   const setFontScale = useCallback(
@@ -524,7 +533,7 @@ export function AccessibilityProvider({ children }) {
    * RESTORE SAVED SETTINGS
    */
   useEffect(() => {
-    if (!userProfile) {
+    if (!user?.uid || !userProfile || userProfile.uid !== user.uid) {
       if (!user?.uid) {
         let storedGuestLanguage = "en";
 
@@ -556,7 +565,7 @@ export function AccessibilityProvider({ children }) {
       return;
     }
 
-    const overrides = localOverrides;
+    const overrides = localOverridesRef.current;
 
     /*
      * A signed-in account's saved language is authoritative after login.
@@ -587,9 +596,6 @@ export function AccessibilityProvider({ children }) {
         : typeof userProfile.preferredLanguage === "string" &&
           userProfile.preferredLanguage.trim()
         ? userProfile.preferredLanguage
-        : typeof storedBrowserLanguage === "string" &&
-          storedBrowserLanguage.trim()
-        ? storedBrowserLanguage.trim()
         : "en");
 
     const normalizedSavedLanguage = normalizePreferredLanguage(savedLanguage);
