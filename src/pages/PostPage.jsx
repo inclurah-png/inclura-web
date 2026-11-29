@@ -679,7 +679,7 @@ function PostPage() {
         <button
           type="button"
           onClick={() => navigate("/profile")}
-          aria-label="Return to Inclura dashboard"
+          aria-label={t("postPage.backToDashboard")}
           style={{
             display: "inline-flex",
             alignItems: "center",
@@ -695,17 +695,17 @@ function PostPage() {
             minHeight: "46px",
           }}
         >
-          ← Back to Dashboard
+          ← {t("postPage.backToDashboard")}
         </button>
         <LanguageSelector />
       </div>
       {loading ? (
         <p>
-          Loading...
+          {t("postPage.loading")}
         </p>
       ) : !post ? (
         <p>
-          Post not found.
+          {t("postPage.notFound")}
         </p>
       ) : (
         <>
