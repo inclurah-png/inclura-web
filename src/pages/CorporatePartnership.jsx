@@ -697,23 +697,23 @@ serverTimestamp(),
   }
 >
     <option value="Startup">
-      Startup
+      {t("corporatePartnership.classifications.startup")}
     </option>
 
     <option value="Small Business">
-      Small Business
+      {t("corporatePartnership.classifications.smallBusiness")}
     </option>
 
     <option value="Incorporated Trustee">
-      Incorporated Trustee
+      {t("corporatePartnership.classifications.trustee")}
     </option>
 
     <option value="Limited Company">
-      Limited Company (Contract)
+      {t("corporatePartnership.classifications.limited")}
     </option>
 
     <option value="PLC">
-      Public Limited Company (Contract)
+      {t("corporatePartnership.classifications.plc")}
     </option>
   </select>
 
@@ -1259,7 +1259,7 @@ serverTimestamp(),
               }
             >
 
-              Cancel
+              {t("corporatePartnership.cancel")}
 
             </button>
 
