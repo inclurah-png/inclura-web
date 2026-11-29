@@ -307,7 +307,7 @@ function Onboarding() {
 
         <input
           type="text"
-          placeholder="{t("onboarding.organizationPlaceholder")}"
+          placeholder={t("onboarding.organizationPlaceholder")}
           value={organizationName}
           onChange={(e) =>
             setOrganizationName(
@@ -319,7 +319,7 @@ function Onboarding() {
 
         <input
           type="text"
-          placeholder="{t("onboarding.websitePlaceholder")}"
+          placeholder={t("onboarding.websitePlaceholder")}
           value={website}
           onChange={(e) =>
             setWebsite(
@@ -331,7 +331,7 @@ function Onboarding() {
 
         <input
           type="text"
-          placeholder="{t("onboarding.phonePlaceholder")}"
+          placeholder={t("onboarding.phonePlaceholder")}
           value={phoneNumber}
           onChange={(e) =>
             setPhoneNumber(
@@ -342,7 +342,7 @@ function Onboarding() {
         />
 
         <textarea
-          placeholder="{t("onboarding.bioPlaceholder")}"
+          placeholder={t("onboarding.bioPlaceholder")}
           value={bio}
           onChange={(e) =>
             setBio(
@@ -357,7 +357,7 @@ function Onboarding() {
 
         <input
           type="text"
-          placeholder="{t("onboarding.locationPlaceholder")}"
+          placeholder={t("onboarding.locationPlaceholder")}
           value={location}
           onChange={(e) =>
             setLocation(
@@ -400,7 +400,7 @@ function Onboarding() {
 
             <input
               type="text"
-              placeholder="{t("onboarding.socialLinkPlaceholder")}"
+              placeholder={t("onboarding.socialLinkPlaceholder")}
               value={groupName}
               onChange={(e) =>
                 setGroupName(
@@ -411,7 +411,7 @@ function Onboarding() {
             />
 
             <textarea
-              placeholder="{t("onboarding.contentPlaceholder")}"
+              placeholder={t("onboarding.contentPlaceholder")}
               value={groupDescription}
               onChange={(e) =>
                 setGroupDescription(
@@ -439,7 +439,7 @@ function Onboarding() {
             </h2>
 
             <textarea
-              placeholder="{t("onboarding.additionalPlaceholder")}"
+              placeholder={t("onboarding.additionalPlaceholder")}
               value={groupDescription}
               onChange={(e) =>
                 setGroupDescription(
