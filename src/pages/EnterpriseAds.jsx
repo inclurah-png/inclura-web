@@ -65,8 +65,8 @@ function EnterpriseAds() {
         <form onSubmit={createCampaign} style={card}>
           <h2 style={{marginTop:0}}>➕ {t("enterpriseAds.createTitle", { defaultValue: "Create Enterprise Campaign" })}</h2>
           <input required placeholder={t("enterpriseAds.titlePlaceholder", { defaultValue: "Campaign title" })} value={form.title} onChange={e=>setForm({...form,title:e.target.value})} style={input}/>
-          <textarea placeholder=t("enterpriseAds.descriptionPlaceholder", { defaultValue: "Campaign description" })} value={form.description} onChange={e=>setForm({...form,description:e.target.value})} style={{...input,minHeight:"90px",marginTop:"10px"}}/>
-          <input required type="number" min="1" placeholder=t("enterpriseAds.budgetPlaceholder", { defaultValue: "Campaign budget" })} value={form.budget} onChange={e=>setForm({...form,budget:e.target.value})} style={{...input,marginTop:"10px"}}/>
+          <textarea placeholder={t("enterpriseAds.descriptionPlaceholder", { defaultValue: "Campaign description" })} value={form.description} onChange={e=>setForm({...form,description:e.target.value})} style={{...input,minHeight:"90px",marginTop:"10px"}}/>
+          <input required type="number" min="1" placeholder={t("enterpriseAds.budgetPlaceholder", { defaultValue: "Campaign budget" })} value={form.budget} onChange={e=>setForm({...form,budget:e.target.value})} style={{...input,marginTop:"10px"}}/>
           <button type="submit" style={button}>{t("enterpriseAds.submit", { defaultValue: "Submit campaign" })}</button>
           {message&&<p role="status" style={{color:"#cbd5e1"}}>{message}</p>}
         </form>
