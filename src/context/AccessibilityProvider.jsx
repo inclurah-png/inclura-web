@@ -572,21 +572,9 @@ export function AccessibilityProvider({ children }) {
      * The local override takes priority while a newly selected value is
      * being saved, so an older profile snapshot cannot revert that choice.
      */
-    let storedBrowserLanguage = "";
-
-    try {
-      if (typeof window !== "undefined") {
-        storedBrowserLanguage =
-          window.localStorage.getItem("inclura-language") || "";
-      }
-    } catch {
-      storedBrowserLanguage = "";
-    }
-
     // A signed-in account's saved preference is authoritative.
-    // Browser storage is only a fallback for accounts without a saved choice;
-    // this prevents one person’s language from leaking into another account
-    // on a shared device.
+    // Accounts without a saved choice start in English; guest browser storage
+    // is never used as another account's fallback.
     const savedLanguage =
       overrides.language ??
       overrides.preferredLanguage ??
