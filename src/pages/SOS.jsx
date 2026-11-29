@@ -1172,20 +1172,20 @@ return (
       disabled={isSubmittingSOS}
     >
 
-      <option value=t("priorityLow")>
-        Low
+      <option value="Low">
+        {t("priorityLow")}
       </option>
 
-      <option value=t("priorityMedium")>
-        Medium
+      <option value="Medium">
+        {t("priorityMedium")}
       </option>
 
-      <option value=t("priorityHigh")>
-        High
+      <option value="High">
+        {t("priorityHigh")}
       </option>
 
-      <option value=t("priorityCritical")>
-        Critical
+      <option value="Critical">
+        {t("priorityCritical")}
       </option>
 
     </select>
