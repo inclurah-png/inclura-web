@@ -30,15 +30,46 @@ const PATHS = {
   sos: "M12 3 2.5 20h19L12 3ZM12 9v4M12 17v.1"
 };
 
-export default function Icon({ name, size = 18, label }) {
+const ICON_COLORS = {
+  home: "#38bdf8",
+  bell: "#fbbf24",
+  message: "#a78bfa",
+  link: "#60a5fa",
+  phone: "#34d399",
+  bookmark: "#f472b6",
+  search: "#22d3ee",
+  settings: "#94a3b8",
+  lock: "#f59e0b",
+  accessibility: "#2dd4bf",
+  briefcase: "#fbbf24",
+  handshake: "#4ade80",
+  graduation: "#c084fc",
+  cart: "#fb923c",
+  video: "#f87171",
+  sparkle: "#fde047",
+  megaphone: "#fb7185",
+  building: "#60a5fa",
+  chart: "#2dd4bf",
+  dollar: "#4ade80",
+  users: "#a3e635",
+  alert: "#fb923c",
+  clipboard: "#38bdf8",
+  check: "#4ade80",
+  admin: "#c084fc",
+  logout: "#f87171",
+  sos: "#ef4444"
+};
+
+export default function Icon({ name, size = 18, label, color }) {
   const d = PATHS[name] || PATHS.alert;
+  const iconColor = color || ICON_COLORS[name] || "#cbd5e1";
   return (
     <svg
       width={size}
       height={size}
       viewBox="0 0 24 24"
       fill="none"
-      stroke="currentColor"
+      stroke={iconColor}
       strokeWidth="1.8"
       strokeLinecap="round"
       strokeLinejoin="round"
