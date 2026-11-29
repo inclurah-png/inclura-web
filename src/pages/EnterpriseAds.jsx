@@ -58,22 +58,22 @@ function EnterpriseAds() {
   return (
     <DashboardLayout>
       <main style={{color:"white",maxWidth:"1000px",margin:"0 auto"}}>
-        <h1>🏢 Enterprise Ads</h1>
+        <h1>🏢 {t("enterpriseAds.title", { defaultValue: "Enterprise Ads" })}</h1>
         <p style={{color:"#cbd5e1",lineHeight:1.6}}>
-          Create and review enterprise advertising campaigns from the connected Inclura workspace.
+          {t("enterpriseAds.description", { defaultValue: "Create and review enterprise advertising campaigns from the connected Inclura workspace." })}
         </p>
         <form onSubmit={createCampaign} style={card}>
-          <h2 style={{marginTop:0}}>➕ Create Enterprise Campaign</h2>
-          <input required placeholder=t("enterpriseAds.titlePlaceholder", { defaultValue: "Campaign title" }) value={form.title} onChange={e=>setForm({...form,title:e.target.value})} style={input}/>
-          <textarea placeholder=t("enterpriseAds.descriptionPlaceholder", { defaultValue: "Campaign description" }) value={form.description} onChange={e=>setForm({...form,description:e.target.value})} style={{...input,minHeight:"90px",marginTop:"10px"}}/>
-          <input required type="number" min="1" placeholder=t("enterpriseAds.budgetPlaceholder", { defaultValue: "Campaign budget" }) value={form.budget} onChange={e=>setForm({...form,budget:e.target.value})} style={{...input,marginTop:"10px"}}/>
-          <button type="submit" style={button}>Submit campaign</button>
+          <h2 style={{marginTop:0}}>➕ {t("enterpriseAds.createTitle", { defaultValue: "Create Enterprise Campaign" })}</h2>
+          <input required placeholder={t("enterpriseAds.titlePlaceholder", { defaultValue: "Campaign title" })} value={form.title} onChange={e=>setForm({...form,title:e.target.value})} style={input}/>
+          <textarea placeholder=t("enterpriseAds.descriptionPlaceholder", { defaultValue: "Campaign description" })} value={form.description} onChange={e=>setForm({...form,description:e.target.value})} style={{...input,minHeight:"90px",marginTop:"10px"}}/>
+          <input required type="number" min="1" placeholder=t("enterpriseAds.budgetPlaceholder", { defaultValue: "Campaign budget" })} value={form.budget} onChange={e=>setForm({...form,budget:e.target.value})} style={{...input,marginTop:"10px"}}/>
+          <button type="submit" style={button}>{t("enterpriseAds.submit", { defaultValue: "Submit campaign" })}</button>
           {message&&<p role="status" style={{color:"#cbd5e1"}}>{message}</p>}
         </form>
         <section style={{marginTop:"24px"}}>
-          <h2>📢 Submitted campaigns</h2>
-          {campaigns.length===0?<div style={card}><p style={{color:"#cbd5e1"}}>No enterprise campaigns have been submitted yet.</p></div>:
-            campaigns.map(c=><article key={c.id} style={card}><h3 style={{marginTop:0}}>{c.title}</h3><p style={{color:"#cbd5e1"}}>{c.description}</p><div>Status: <strong>{c.status||"pending"}</strong> · Budget: {Number(c.budget||0).toLocaleString()}</div></article>)}
+          <h2>📢 {t("enterpriseAds.submitted", { defaultValue: "Submitted campaigns" })}</h2>
+          {campaigns.length===0?<div style={card}><p style={{color:"#cbd5e1"}}>{t("enterpriseAds.empty", { defaultValue: "No enterprise campaigns have been submitted yet." })}</p></div>:
+            campaigns.map(c=><article key={c.id} style={card}><h3 style={{marginTop:0}}>{c.title}</h3><p style={{color:"#cbd5e1"}}>{c.description}</p><div>{t("enterpriseAds.status", { defaultValue: "Status:" })} <strong>{c.status||"pending"}</strong> · {t("enterpriseAds.budget", { defaultValue: "Budget:" })} {Number(c.budget||0).toLocaleString()}</div></article>)}
         </section>
       </main>
     </DashboardLayout>
