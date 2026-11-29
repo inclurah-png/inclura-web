@@ -166,7 +166,7 @@ function SOS() {
       } finally {
         setIsPreparingLocation(false);
       }
-    }, { enableHigh{t("sosAccuracy")}: true, timeout: 12000, maximumAge: 0 });
+    }, { enableHighAccuracy: true, timeout: 12000, maximumAge: 0 });
   }
 
   const [isSubmittingSOS, setIsSubmittingSOS] =
@@ -502,7 +502,7 @@ function SOS() {
       },
 
       {
-        enableHigh{t("sosAccuracy")}:
+        enableHighAccuracy:
           true,
 
         timeout:
@@ -568,7 +568,7 @@ function SOS() {
             navigator.geolocation.getCurrentPosition(
               (position) => resolve({ ok: true, position }),
               () => resolve({ ok: false }),
-              { enableHigh{t("sosAccuracy")}: true, timeout: 2500, maximumAge: 60000 }
+              { enableHighAccuracy: true, timeout: 2500, maximumAge: 60000 }
             );
           });
           if (freshFix.ok) {
