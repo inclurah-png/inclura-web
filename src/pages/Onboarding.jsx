@@ -243,7 +243,7 @@ function Onboarding() {
       navigate("/profile");
     } catch (error) {
       console.error(error);
-      alert(error.message);
+      alert(t("onboarding.category.saveError"));
     }
   }
 
@@ -297,10 +297,7 @@ function Onboarding() {
               key={key}
               value={key}
             >
-              {
-                VERIFICATION_PLANS[key]
-                  ?.title
-              }
+              {t(`onboarding.category.${key}`, { defaultValue: VERIFICATION_PLANS[key]?.title || key })}
             </option>
           ))}
         </select>
