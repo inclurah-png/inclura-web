@@ -467,7 +467,7 @@ function PostPage() {
 
       alert(
         error?.message ||
-          "Translation failed. Please try again."
+          t("postPage.translationFailed")
       );
     } finally {
       setTranslating(false);
