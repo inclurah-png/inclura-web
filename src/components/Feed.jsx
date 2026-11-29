@@ -423,9 +423,7 @@ function Feed() {
         "Inclura Feed Load Error:",
         error
       );
-      setFeedError(
-        t("feed.loadError")
-      );
+      setFeedError("feed.loadError");
     } finally {
       setLoading(false);
     }
@@ -919,9 +917,9 @@ function Feed() {
           >
             {loading
               ? t("feed.loadingPosts")
-              : feedError
-                ? feedError
-                : "No posts yet"}
+               : feedError
+                ? t(feedError)
+                : t("feed.noPosts")}
           </div>
         ) : (
           filteredPosts.map((post) => {
