@@ -46,7 +46,7 @@ function SOS() {
     "Medical",
 
   priority:
-    "Low",
+    t("priorityLow"),
 
   description:
     "",
@@ -118,7 +118,7 @@ function SOS() {
   async function prepareEmergencyLocation() {
     const user = auth.currentUser;
     if (!user) {
-      alert("Please sign in before preparing emergency location.");
+      alert(t("sosSignInPrepare"));
       return;
     }
     if (!navigator.geolocation) {
@@ -183,7 +183,7 @@ function SOS() {
 
     const currentUser = auth.currentUser;
     if (!currentUser) {
-      setNotificationTestResult("Please sign in to run the notification test.");
+      setNotificationTestResult(t("sosTestSignIn"));
       return;
     }
 
@@ -193,7 +193,7 @@ function SOS() {
     if (!confirmed) return;
 
     setIsTestingNotifications(true);
-    setNotificationTestResult("Sending a test push notification to this device…");
+    setNotificationTestResult(t("sosTestSending"));
 
     try {
       const idToken = await currentUser.getIdToken();
@@ -306,7 +306,7 @@ function SOS() {
               where(
                 "priority",
                 "==",
-                "High"
+                t("priorityHigh")
               ),
               where(
                 "userId",
@@ -452,7 +452,7 @@ function SOS() {
     ) {
 
       alert(
-        "Geolocation is not available on this device."
+        t("sosGeolocationUnavailable")
       );
 
       return;
@@ -496,7 +496,7 @@ function SOS() {
         );
 
         alert(
-          "Unable to obtain your current GPS location. Please check location permission."
+          t("sosGpsCaptureFailed")
         );
 
       },
@@ -537,7 +537,7 @@ function SOS() {
       if (!currentUser) {
 
         throw new Error(
-          "You must be logged in to send an emergency SOS."
+          t("sosMustSignIn")
         );
 
       }
@@ -675,7 +675,7 @@ function SOS() {
               "",
 
             responseStatus:
-              "Awaiting Response",
+              t("sosAwaitingResponse"),
 
             assignmentStatus:
               "Pending",
@@ -894,7 +894,7 @@ function SOS() {
           "Medical",
 
         priority:
-          "Low",
+          t("priorityLow"),
 
         description:
           "",
@@ -989,51 +989,51 @@ return (
   <div style={dashboardGrid}>
 
     <div style={summaryCard}>
-      <h3>🚨 Open SOS Cases</h3>
+      <h3>🚨 {t("sosOpenCases")}</h3>
       <h2>{sosStats.open}</h2>
-      <p>Awaiting Response</p>
+      <p>{t("sosAwaitingResponse")}</p>
     </div>
 
 
     <div style={summaryCard}>
-      <h3>⚠ High Priority</h3>
+      <h3>⚠ {t("sosHighPriority")}</h3>
       <h2>{sosStats.highPriority}</h2>
-      <p>High Priority Emergencies</p>
+      <p>{t("sosHighPriorityCases")}</p>
     </div>
 
 
     <div style={summaryCard}>
-      <h3>🚑 Medical Emergencies</h3>
+      <h3>🚑 {t("sosMedicalEmergencies")}</h3>
       <h2>{sosStats.medical}</h2>
-      <p>Medical Cases</p>
+      <p>{t("sosMedicalCases")}</p>
     </div>
 
 
     <div style={summaryCard}>
-      <h3>🚒 Fire Emergencies</h3>
+      <h3>🚒 {t("sosFireEmergencies")}</h3>
       <h2>{sosStats.fire}</h2>
-      <p>Fire Incidents</p>
+      <p>{t("sosFireCases")}</p>
     </div>
 
 
     <div style={summaryCard}>
-      <h3>🚓 Police Emergencies</h3>
+      <h3>🚓 {t("sosPoliceEmergencies")}</h3>
       <h2>{sosStats.police}</h2>
-      <p>Police Cases</p>
+      <p>{t("sosPoliceCases")}</p>
     </div>
 
 
     <div style={summaryCard}>
-      <h3>👨‍🚒 Active Responders</h3>
+      <h3>👨‍🚒 {t("sosActiveResponders")}</h3>
       <h2>{sosStats.responders}</h2>
-      <p>Registered Responders</p>
+      <p>{t("sosRegisteredResponders")}</p>
     </div>
 
 
     <div style={summaryCard}>
-      <h3>✅ Resolved Cases</h3>
+      <h3>✅ {t("sosResolvedCases")}</h3>
       <h2>{sosStats.resolved}</h2>
-      <p>Successfully Closed</p>
+      <p>{t("sosSuccessfullyClosed")}</p>
     </div>
 
   </div>
@@ -1044,7 +1044,7 @@ return (
   ============================================================ */}
 
   <div style={card}>
-    <h3>🧪 Test SOS Push Notification</h3>
+    <h3>🧪 {t("sosTestPushTitle")}</h3>
     <p style={helpText}>
       Sends a clearly labelled test push notification only to this signed-in device
       after push notifications have been enabled. No SMS, email, real emergency,
@@ -1060,7 +1060,7 @@ return (
         opacity: isTestingNotifications ? 0.75 : 1
       }}
     >
-      {isTestingNotifications ? "Sending test push…" : "Send Test Push Notification"}
+      {isTestingNotifications ? t("sosTestSendingButton") : t("sosTestPushButton")}
     </button>
     {notificationTestResult ? (
       <pre
@@ -1082,7 +1082,7 @@ return (
       </pre>
     ) : null}
     <p style={securityNotice}>
-      Firebase acceptance does not guarantee that the notification appeared on the device.
+      {t("sosTestFirebaseWarning")}
     </p>
   </div>
 
@@ -1172,19 +1172,19 @@ return (
       disabled={isSubmittingSOS}
     >
 
-      <option value="Low">
+      <option value=t("priorityLow")>
         Low
       </option>
 
-      <option value="Medium">
+      <option value=t("priorityMedium")>
         Medium
       </option>
 
-      <option value="High">
+      <option value=t("priorityHigh")>
         High
       </option>
 
-      <option value="Critical">
+      <option value=t("priorityCritical")>
         Critical
       </option>
 
@@ -1257,20 +1257,20 @@ return (
 
           Latitude:{" "}
           {sosForm.latitude ||
-            "Not captured"}
+            t("sosNotCaptured")}
 
           <br />
 
           Longitude:{" "}
           {sosForm.longitude ||
-            "Not captured"}
+            t("sosNotCaptured")}
 
           <br />
 
           Accuracy:{" "}
           {sosForm.accuracy
             ? `${sosForm.accuracy} meters`
-            : "Not available"}
+            : t("sosNotAvailable")}
 
         </p>
 
@@ -1350,8 +1350,7 @@ return (
 
 
     <p style={securityNotice}>
-      🛡 Your SOS is processed through the IFSE emergency
-      dispatch workflow. Do not submit false emergency reports.
+      🛡 {t("sosDispatchSafety")}
     </p>
 
   </div>
