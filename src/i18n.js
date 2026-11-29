@@ -9352,7 +9352,7 @@ returnHome: "Rudi Nyumbani",
     marketplaceDailyLivingTitle: "Daily-living aids",
     marketplaceDailyLivingDescription: "Dressing aids, adapted utensils, shower chairs and independent-living equipment.",
     marketplaceLearningTitle: "Learning and sensory support",
-    marketplaceLearningDescription: "Sensory tools and accessible learning materials."
+    marketplaceLearningDescription: "Sensory tools and accessible learning materials.",
     sosSignInPrepare: "Please sign in before preparing emergency location.",
     sosTestSignIn: "Please sign in to run the notification test.",
     sosTestSending: "Sending a test push notification to this device…",
