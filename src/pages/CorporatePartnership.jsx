@@ -16,6 +16,7 @@ import { onAuthStateChanged } from "firebase/auth";
 import DashboardLayout from "../components/DashboardLayout";
 
 import { partnerships } from "../config";
+import { useTranslation } from "react-i18next";
 
 const CORPORATE_PARTNERSHIP = partnerships.corporate;
 
@@ -34,6 +35,7 @@ const CONTRACT_TYPES = [
   "Custom",
 ];
 function CorporatePartnership() {
+  const { t } = useTranslation();
 
   const navigate = useNavigate();
   const location = useLocation();
@@ -208,7 +210,7 @@ const [reviewProgress,
       if (!currentUser) {
 
         setError(
-          "Please sign in to continue."
+          t("corporatePartnership.errors.signIn")
         );
 
         return;
@@ -222,7 +224,7 @@ const [reviewProgress,
       ) {
 
         setError(
-          "Please accept all agreements before continuing."
+          t("corporatePartnership.errors.agreements")
         );
 
         return;
@@ -282,7 +284,7 @@ const [reviewProgress,
           );
 
           setError(
-            "A partnership request already exists for this company."
+            t("corporatePartnership.errors.duplicateCompany")
           );
 
           setLoading(false);
@@ -335,7 +337,7 @@ const [reviewProgress,
           );
 
           setError(
-            "This contact email has already submitted a corporate partnership request."
+            t("corporatePartnership.errors.duplicateEmail")
           );
 
           setLoading(false);
@@ -519,7 +521,7 @@ serverTimestamp(),
   }
 );
                 setSuccess(
-          "Corporate partnership request submitted successfully."
+          t("corporatePartnership.success")
         );
 
         navigate(`/partnership-status/corporate/${partnershipId}`);
@@ -530,7 +532,7 @@ serverTimestamp(),
         console.error(err);
 
         setError(
-          "Unable to submit your corporate partnership request. Please try again."
+          t("corporatePartnership.errors.submit")
         );
 
       }
@@ -553,16 +555,13 @@ serverTimestamp(),
 
             <h1>
 
-              Corporate Partnership
+              {t("corporatePartnership.title")}
 
             </h1>
 
             <p>
 
-              Apply for an Inclura Corporate Partnership.
-              Every application is protected by the
-              Inclura Fortress Security Engine (IFSE)
-              before administrator approval.
+              {t("corporatePartnership.intro")}
 
             </p>
 
@@ -593,14 +592,14 @@ serverTimestamp(),
 
             <h2>
 
-              Company Information
+              {t("corporatePartnership.companyInformation")}
 
             </h2>
                                     <div className="form-group">
 
               <label>
 
-                Company Name *
+                {t("corporatePartnership.companyName")}
 
               </label>
 
@@ -621,7 +620,7 @@ serverTimestamp(),
 
               <label>
 
-                Registration Number *
+                {t("corporatePartnership.registrationNumber")}
 
               </label>
 
@@ -642,7 +641,7 @@ serverTimestamp(),
 
               <label>
 
-                Official Website
+                {t("corporatePartnership.website")}
 
               </label>
 
@@ -663,7 +662,7 @@ serverTimestamp(),
 
               <label>
 
-                Industry *
+                {t("corporatePartnership.industry")}
 
               </label>
 
@@ -685,7 +684,7 @@ serverTimestamp(),
 
   <label>
 
-    Company Classification *
+    {t("corporatePartnership.classification")}
 
   </label>
 
@@ -724,7 +723,7 @@ serverTimestamp(),
 
             <h2>
 
-              Contact Information
+              {t("corporatePartnership.contactInformation")}
 
             </h2>
 
@@ -732,7 +731,7 @@ serverTimestamp(),
 
               <label>
 
-                Contact Name *
+                {t("corporatePartnership.contactName")}
 
               </label>
 
@@ -753,7 +752,7 @@ serverTimestamp(),
 
               <label>
 
-                Contact Email *
+                {t("corporatePartnership.contactEmail")}
 
               </label>
 
@@ -774,7 +773,7 @@ serverTimestamp(),
 
               <label>
 
-                Contact Phone *
+                {t("corporatePartnership.contactPhone")}
 
               </label>
 
@@ -795,7 +794,7 @@ serverTimestamp(),
 
               <label>
 
-                Position *
+                {t("corporatePartnership.position")}
 
               </label>
 
@@ -816,7 +815,7 @@ serverTimestamp(),
 
               <label>
 
-                Country *
+                {t("corporatePartnership.country")}
 
               </label>
 
@@ -836,7 +835,7 @@ serverTimestamp(),
 <div className="form-group">
 
   <label>
-    State / Province *
+    {t("corporatePartnership.province")}
   </label>
 
   <input
@@ -854,7 +853,7 @@ serverTimestamp(),
 
               <label>
 
-                City *
+                {t("corporatePartnership.city")}
 
               </label>
 
@@ -875,7 +874,7 @@ serverTimestamp(),
 
               <label>
 
-                Business Address *
+                {t("corporatePartnership.address")}
 
               </label>
 
@@ -897,7 +896,7 @@ serverTimestamp(),
 
             <h2>
 
-              Partnership Details
+              {t("corporatePartnership.details")}
 
             </h2>
 
@@ -905,7 +904,7 @@ serverTimestamp(),
 
               <label>
 
-                Contract Type
+                {t("corporatePartnership.contractType")}
 
               </label>
 
@@ -926,7 +925,7 @@ serverTimestamp(),
                       value={type}
                     >
 
-                      {type}
+                      {t(`corporatePartnership.contracts.${type === "Annual" ? "annual" : type === "Two-Year" ? "twoYear" : type === "Three-Year" ? "threeYear" : "custom"}`)}
 
                     </option>
 
@@ -941,7 +940,7 @@ serverTimestamp(),
 
               <label>
 
-                Estimated Employees
+                {t("corporatePartnership.employees")}
 
               </label>
 
@@ -961,7 +960,7 @@ serverTimestamp(),
 
               <label>
 
-                Business Needs
+                {t("corporatePartnership.businessNeeds")}
 
               </label>
 
@@ -983,25 +982,25 @@ serverTimestamp(),
 
   <h2>
 
-    Required Corporate Documents
+    {t("corporatePartnership.documents")}
 
   </h2>
 
   <ul>
 
-    <li>Certificate of Registration</li>
+    <li>{t("corporatePartnership.document.registration")}</li>
 
-    <li>Memorandum & Articles of Association</li>
+    <li>{t("corporatePartnership.document.articles")}</li>
 
-    <li>Tax Identification Number (TIN)</li>
+    <li>{t("corporatePartnership.document.tin")}</li>
 
-    <li>Proof of Business Address</li>
+    <li>{t("corporatePartnership.document.address")}</li>
 
-    <li>Director Identification</li>
+    <li>{t("corporatePartnership.document.directors")}</li>
 
-    <li>Corporate Bank Verification</li>
+    <li>{t("corporatePartnership.document.bank")}</li>
 
-    <li>Accessibility Compliance Declaration</li>
+    <li>{t("corporatePartnership.document.accessibility")}</li>
 
   </ul>
 
@@ -1011,7 +1010,7 @@ serverTimestamp(),
 
             <h2>
 
-              Partnership Summary
+              {t("corporatePartnership.summary")}
 
             </h2>
 
@@ -1019,7 +1018,7 @@ serverTimestamp(),
 
               <strong>
 
-                Pricing Model:
+                {t("corporatePartnership.pricingModel")}
 
               </strong>{" "}
 
@@ -1031,13 +1030,13 @@ serverTimestamp(),
 
   <strong>
 
-    Annual Fee:
+    {t("corporatePartnership.annualFee")}
 
   </strong>{" "}
 
   {partnershipFee.yearlyUSD
     ? `$${partnershipFee.yearlyUSD.toLocaleString()}`
-    : "Negotiation Based"}
+    : t("corporatePartnership.negotiationBased")}
 
 </p>
 
@@ -1045,11 +1044,11 @@ serverTimestamp(),
 
               <strong>
 
-                Billing:
+                {t("corporatePartnership.billing")}
 
               </strong>{" "}
 
-              Annual Corporate Contract
+              {t("corporatePartnership.annualContract")}
 
             </p>
 
@@ -1059,7 +1058,7 @@ serverTimestamp(),
 
             <h2>
 
-              Corporate Benefits
+              {t("corporatePartnership.benefits")}
 
             </h2>
 
@@ -1070,7 +1069,7 @@ serverTimestamp(),
 
                   <li key={benefit}>
 
-                    {benefit}
+                    {t(`corporatePartnership.benefit.${["Verified Corporate Profile","Business Analytics","Priority Support","Accessibility Suite","Corporate Security","API Integration","Compliance Assistance","Dedicated Account Manager"].indexOf(benefit)}`)}
 
                   </li>
 
@@ -1084,10 +1083,10 @@ serverTimestamp(),
 
             <h2>
 
-              Requested Review Areas (Pending)
+              {t("corporatePartnership.reviewAreas")}
 
             </h2>
-            <p>Each listed area remains pending until an authorized reviewer records its outcome.</p>
+            <p>{t("corporatePartnership.reviewAreasNote")}</p>
 
             <ul>
 
@@ -1096,7 +1095,7 @@ serverTimestamp(),
 
                   <li key={layer}>
 
-                    {layer}
+                    {t(`corporatePartnership.security.${["IFSE Corporate Identity Verification","Corporate Fraud Detection","Accessibility Compliance","Business Compliance Screening","AI Risk Assessment","Administrator Review"].indexOf(layer)}`)}
 
                   </li>
 
@@ -1111,47 +1110,47 @@ serverTimestamp(),
 
             <h2>
 
-              Review Progress
+              {t("corporatePartnership.reviewProgress")}
 
             </h2>
 
             
 
-            <p>Only the application-submission stage is completed at this point. Remaining review stages stay pending until an authorized administrator records their outcomes.</p>
+            <p>{t("corporatePartnership.progressNote")}</p>
 
             <ul>
 
               <li>
 
-                Application:
+                {t("corporatePartnership.application")}
                 {reviewProgress.application ? " ✔" : " ○"}
 
               </li>
 
               <li>
 
-                Security Review:
+                {t("corporatePartnership.securityReview")}
                 {reviewProgress.security ? " ✔" : " ○"}
 
               </li>
 
               <li>
 
-                Compliance Review:
+                {t("corporatePartnership.complianceReview")}
                 {reviewProgress.compliance ? " ✔" : " ○"}
 
               </li>
 
               <li>
 
-                Accessibility Review:
+                {t("corporatePartnership.accessibilityReview")}
                 {reviewProgress.accessibility ? " ✔" : " ○"}
 
               </li>
 
               <li>
 
-                Final Approval:
+                {t("corporatePartnership.finalApproval")}
                 {reviewProgress.approval ? " ✔" : " ○"}
 
               </li>
@@ -1166,7 +1165,7 @@ serverTimestamp(),
 
             <h2>
 
-              Agreements
+              {t("corporatePartnership.agreements")}
 
             </h2>
 
@@ -1185,7 +1184,7 @@ serverTimestamp(),
                 />
 
                 {" "}
-                I agree to the Corporate Partnership Terms.
+                {t("corporatePartnership.agreeTerms")}
 
               </label>
 
@@ -1206,7 +1205,7 @@ serverTimestamp(),
                 />
 
                 {" "}
-                I agree to the Privacy Policy.
+                {t("corporatePartnership.agreePrivacy")}
 
               </label>
 
@@ -1227,8 +1226,7 @@ serverTimestamp(),
                 />
 
                 {" "}
-                I consent to IFSE corporate security
-                verification and compliance review.
+                {t("corporatePartnership.agreeSecurity")}
 
               </label>
 
@@ -1249,8 +1247,8 @@ serverTimestamp(),
             >
 
               {loading
-                ? "Submitting..."
-                : "Submit Corporate Partnership"}
+                ? t("corporatePartnership.submitting")
+                : t("corporatePartnership.submit")}
 
             </button>
 
@@ -1273,11 +1271,7 @@ serverTimestamp(),
 
           <p>
 
-            Corporate partnership requests are protected
-            by the Inclura Fortress Security Engine (IFSE)
-            and undergo security, accessibility,
-            compliance and administrator review before
-            activation.
+            {t("corporatePartnership.footer")}
 
           </p>
 
