@@ -1081,6 +1081,27 @@ returnHome: "Return Home",
 
   yo: {
   translation: {
+    conversationHeader: "Ìjíròrò",
+    conversation: "Ìjíròrò",
+    someoneIsTyping: "Ẹnìkan ń tẹ̀wé…",
+    noMessagesYet: "Kò sí ìránṣẹ́ síbẹ̀. Bẹ̀rẹ̀ ìjíròrò.",
+    yourMessage: "Ìránṣẹ́ rẹ",
+    receivedMessage: "Ìránṣẹ́ tí o gbà",
+    sharedImage: "Àwòrán tí a pín",
+    sharedVideo: "Fídíò tí a pín",
+    openFile: "Ṣí fáìlì",
+    sharedFile: "Fáìlì tí a pín",
+    voiceMessage: "Ìránṣẹ́ ohùn",
+    translateMessage: "Túmọ̀ ìránṣẹ́",
+    messageRead: "A ti kà á",
+    messageSent: "A ti fi ránṣẹ́",
+    emojiPicker: "Yíyan emoji",
+    attachmentOptions: "Àwọn àṣàyàn àfikún",
+    messageComposer: "Ààyè kọ ìránṣẹ́",
+    typeMessage: "Kọ ìránṣẹ́…",
+    send: "Fi ránṣẹ́",
+    sending: "Ń fi ránṣẹ́…",
+
 
 
     marketplaceNoEquipmentMatches: "Ko sí àwọn ìpolówó olùtajà tí a tẹ̀jáde tó bá irú ohun èlò yìí mu síbẹ̀. Gbìyànjú irú ohun èlò míràn tàbí padà wá bí àwọn olùtajà ṣe ń fi ọjà kún un.",
@@ -2118,6 +2139,27 @@ returnHome: "Padà sí Ilé",
 
   ig: {
   translation: {
+    conversationHeader: "Mkparịta ụka",
+    conversation: "Mkparịta ụka",
+    someoneIsTyping: "Onye na-ede ihe…",
+    noMessagesYet: "Enweghị ozi ugbu a. Bido mkparịta ụka.",
+    yourMessage: "Ozi gị",
+    receivedMessage: "Ozi ị natara",
+    sharedImage: "Foto e kesara",
+    sharedVideo: "Vidiyo e kesara",
+    openFile: "Mepee faịlụ",
+    sharedFile: "Faịlụ e kesara",
+    voiceMessage: "Ozi olu",
+    translateMessage: "Tụgharịa ozi",
+    messageRead: "Agụọla",
+    messageSent: "Ezigaala",
+    emojiPicker: "Nhọrọ emoji",
+    attachmentOptions: "Nhọrọ mgbakwunye",
+    messageComposer: "Ebe ide ozi",
+    typeMessage: "Dee ozi…",
+    send: "Zipu",
+    sending: "A na-eziga…",
+
 
 
     marketplaceNoEquipmentMatches: "Enwebeghị ndepụta ndị na-ere ahịa e bipụtara nke dabara n'ụdị ngwa a. Gbalịa ụdị ngwa ọzọ ma ọ bụ laghachi mgbe ndị na-ere ahịa tinyere ngwaahịa.",
@@ -3132,6 +3174,27 @@ returnHome: "Laghachi n'ụlọ",
 
   ha: {
   translation: {
+    conversationHeader: "Tattaunawa",
+    conversation: "Tattaunawa",
+    someoneIsTyping: "Wani yana rubutu…",
+    noMessagesYet: "Babu saƙo tukuna. Fara tattaunawa.",
+    yourMessage: "Saƙonka",
+    receivedMessage: "Saƙon da aka karɓa",
+    sharedImage: "Hoton da aka raba",
+    sharedVideo: "Bidiyon da aka raba",
+    openFile: "Buɗe fayil",
+    sharedFile: "Fayil da aka raba",
+    voiceMessage: "Saƙon murya",
+    translateMessage: "Fassara saƙo",
+    messageRead: "An karanta",
+    messageSent: "An aika",
+    emojiPicker: "Zaɓin emoji",
+    attachmentOptions: "Zaɓuɓɓukan haɗawa",
+    messageComposer: "Wurin rubuta saƙo",
+    typeMessage: "Rubuta saƙo…",
+    send: "Aika",
+    sending: "Ana aikawa…",
+
 
 
     marketplaceNoEquipmentMatches: "Har yanzu babu jerin kayayyakin masu sayarwa da aka wallafa da suka dace da irin wannan kayan. Gwada wani nau'in kayan ko dawo idan masu sayarwa sun ƙara kayayyaki.",
@@ -4146,6 +4209,27 @@ returnHome: "Komawa Gida",
 
   fr: {
   translation: {
+    conversationHeader: "Conversation",
+    conversation: "Conversation",
+    someoneIsTyping: "Quelqu’un écrit…",
+    noMessagesYet: "Aucun message pour le moment. Commencez la conversation.",
+    yourMessage: "Votre message",
+    receivedMessage: "Message reçu",
+    sharedImage: "Image partagée",
+    sharedVideo: "Vidéo partagée",
+    openFile: "Ouvrir le fichier",
+    sharedFile: "Fichier partagé",
+    voiceMessage: "Message vocal",
+    translateMessage: "Traduire le message",
+    messageRead: "Lu",
+    messageSent: "Envoyé",
+    emojiPicker: "Sélecteur d’émojis",
+    attachmentOptions: "Options de pièces jointes",
+    messageComposer: "Zone de rédaction",
+    typeMessage: "Écrire un message…",
+    send: "Envoyer",
+    sending: "Envoi…",
+
 
 
     marketplaceNoEquipmentMatches: "Aucune annonce publiée par un vendeur ne correspond encore à ce type d’équipement. Essayez un autre type ou revenez lorsque les vendeurs ajouteront des produits.",
@@ -5212,6 +5296,27 @@ returnHome: "Retour à l’accueil",
 
   ar: {
   translation: {
+    conversationHeader: "المحادثة",
+    conversation: "المحادثة",
+    someoneIsTyping: "شخص ما يكتب…",
+    noMessagesYet: "لا توجد رسائل بعد. ابدأ المحادثة.",
+    yourMessage: "رسالتك",
+    receivedMessage: "رسالة مستلمة",
+    sharedImage: "صورة تمت مشاركتها",
+    sharedVideo: "فيديو تمت مشاركته",
+    openFile: "فتح الملف",
+    sharedFile: "ملف تمت مشاركته",
+    voiceMessage: "رسالة صوتية",
+    translateMessage: "ترجمة الرسالة",
+    messageRead: "تمت القراءة",
+    messageSent: "تم الإرسال",
+    emojiPicker: "منتقي الرموز التعبيرية",
+    attachmentOptions: "خيارات المرفقات",
+    messageComposer: "محرر الرسائل",
+    typeMessage: "اكتب رسالة…",
+    send: "إرسال",
+    sending: "جارٍ الإرسال…",
+
 
 
     marketplaceNoEquipmentMatches: "لا توجد حتى الآن قوائم منشورة من البائعين تطابق نوع هذا الجهاز. جرّب نوعًا آخر أو عُد لاحقًا مع إضافة البائعين للمنتجات.",
@@ -6278,6 +6383,27 @@ returnHome: "العودة إلى الرئيسية",
 
   es: {
   translation: {
+    conversationHeader: "Conversación",
+    conversation: "Conversación",
+    someoneIsTyping: "Alguien está escribiendo…",
+    noMessagesYet: "Todavía no hay mensajes. Inicia la conversación.",
+    yourMessage: "Tu mensaje",
+    receivedMessage: "Mensaje recibido",
+    sharedImage: "Imagen compartida",
+    sharedVideo: "Vídeo compartido",
+    openFile: "Abrir archivo",
+    sharedFile: "Archivo compartido",
+    voiceMessage: "Mensaje de voz",
+    translateMessage: "Traducir mensaje",
+    messageRead: "Leído",
+    messageSent: "Enviado",
+    emojiPicker: "Selector de emojis",
+    attachmentOptions: "Opciones de archivos adjuntos",
+    messageComposer: "Editor de mensajes",
+    typeMessage: "Escribe un mensaje…",
+    send: "Enviar",
+    sending: "Enviando…",
+
 
 
     marketplaceNoEquipmentMatches: "Todavía no hay anuncios publicados por vendedores que coincidan con este tipo de equipo. Prueba otro tipo o vuelve cuando los vendedores añadan productos.",
@@ -7432,6 +7558,27 @@ returnHome: "Volver al inicio",
 
   zh: {
   translation: {
+    conversationHeader: "对话",
+    conversation: "对话",
+    someoneIsTyping: "有人正在输入…",
+    noMessagesYet: "还没有消息。开始对话吧。",
+    yourMessage: "你的消息",
+    receivedMessage: "收到的消息",
+    sharedImage: "已分享的图片",
+    sharedVideo: "已分享的视频",
+    openFile: "打开文件",
+    sharedFile: "已分享的文件",
+    voiceMessage: "语音消息",
+    translateMessage: "翻译消息",
+    messageRead: "已读",
+    messageSent: "已发送",
+    emojiPicker: "表情选择器",
+    attachmentOptions: "附件选项",
+    messageComposer: "消息编辑框",
+    typeMessage: "输入消息…",
+    send: "发送",
+    sending: "正在发送…",
+
 
 
     marketplaceNoEquipmentMatches: "目前还没有与此设备类型匹配的卖家已发布商品。请尝试其他设备类型，或稍后回来查看卖家新增的商品。",
@@ -8467,6 +8614,27 @@ returnHome: "返回首页",
 
   pt: {
   translation: {
+    conversationHeader: "Conversa",
+    conversation: "Conversa",
+    someoneIsTyping: "Alguém está a escrever…",
+    noMessagesYet: "Ainda não há mensagens. Comece a conversa.",
+    yourMessage: "A sua mensagem",
+    receivedMessage: "Mensagem recebida",
+    sharedImage: "Imagem partilhada",
+    sharedVideo: "Vídeo partilhado",
+    openFile: "Abrir ficheiro",
+    sharedFile: "Ficheiro partilhado",
+    voiceMessage: "Mensagem de voz",
+    translateMessage: "Traduzir mensagem",
+    messageRead: "Lida",
+    messageSent: "Enviada",
+    emojiPicker: "Seletor de emojis",
+    attachmentOptions: "Opções de anexos",
+    messageComposer: "Editor de mensagens",
+    typeMessage: "Escreva uma mensagem…",
+    send: "Enviar",
+    sending: "A enviar…",
+
 
 
     marketplaceNoEquipmentMatches: "Ainda não há anúncios publicados por vendedores que correspondam a este tipo de equipamento. Tente outro tipo ou volte quando os vendedores adicionarem produtos.",
@@ -9445,6 +9613,27 @@ returnHome: "Voltar ao início",
   
   sw: {
   translation: {
+    conversationHeader: "Mazungumzo",
+    conversation: "Mazungumzo",
+    someoneIsTyping: "Mtu anaandika…",
+    noMessagesYet: "Hakuna ujumbe bado. Anza mazungumzo.",
+    yourMessage: "Ujumbe wako",
+    receivedMessage: "Ujumbe uliopokea",
+    sharedImage: "Picha iliyoshirikiwa",
+    sharedVideo: "Video iliyoshirikiwa",
+    openFile: "Fungua faili",
+    sharedFile: "Faili iliyoshirikiwa",
+    voiceMessage: "Ujumbe wa sauti",
+    translateMessage: "Tafsiri ujumbe",
+    messageRead: "Imesomwa",
+    messageSent: "Imetumwa",
+    emojiPicker: "Kichagua emoji",
+    attachmentOptions: "Chaguo za viambatisho",
+    messageComposer: "Kisanduku cha kuandika ujumbe",
+    typeMessage: "Andika ujumbe…",
+    send: "Tuma",
+    sending: "Inatuma…",
+
 
 
     marketplaceNoEquipmentMatches: "Bado hakuna matangazo ya wauzaji yaliyochapishwa yanayolingana na aina hii ya kifaa. Jaribu aina nyingine au rudi baadaye wauzaji wanapoongeza bidhaa.",
