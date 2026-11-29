@@ -280,7 +280,7 @@ function SharedPostPage() {
               <section style={{ textAlign: "center", marginTop: "28px", padding: "22px 12px 4px", borderTop: "1px solid #334155" }}>
                 <h2 style={{ fontSize: "1.65rem", margin: "0 0 8px" }}>{t("shared.ctaTitle")}</h2>
                 <p style={{ color: "#cbd5e1", maxWidth: "620px", margin: "0 auto 10px" }}>{t("shared.ctaDescription")}</p>
-                <Link to="/signup" style={primaryLink}>Join Inclura — Create your free account</Link>
+                <Link to="/signup" style={primaryLink}>{t("shared.joinFree")}</Link>
                 <Link to="/login" style={secondaryLink}>{t("shared.signIn")}</Link>
               </section>
             </>
