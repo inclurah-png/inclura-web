@@ -5,6 +5,14 @@ import LanguageDetector from "i18next-browser-languagedetector";
 const resources = {
   en: {
   translation: {
+    signupDisplayNameError: "Enter your real display name (2–80 characters).",
+    signupEmailError: "Enter a valid email address.",
+    signupCategoryError: "Please choose the category that best describes your participation.",
+    signupPasswordError: "Use at least 12 characters with uppercase and lowercase letters, a number and a symbol.",
+    signupStandardsError: "Please agree to follow Inclura's Community Safety Standards before creating an account.",
+    loginCredentialsError: "Please enter your email and password.",
+    passkeyUnsupported: "This browser does not support passkeys.",
+    passkeyEmailRequired: "Enter your account email before using your passkey.",
     createReelNav: "Create Reel",
     mobileNavigation: "Mobile navigation",
     // Community and connection
@@ -952,6 +960,14 @@ returnHome: "Return Home",
 
   yo: {
   translation: {
+    signupDisplayNameError: "Tẹ orúkọ àfihàn gidi rẹ sí (àkópọ̀ 2–80).",
+    signupEmailError: "Tẹ àdírẹ́sì í-meèlì tó wúlò sí.",
+    signupCategoryError: "Jọ̀wọ́ yan ẹ̀ka tó ṣàpèjúwe ìkópa rẹ dáadáa jù.",
+    signupPasswordError: "Lo àmì 12 tàbí jù bẹ́ẹ̀ lọ pẹ̀lú lẹ́tà ńlá àti kékeré, nọ́mbà àti àmì.",
+    signupStandardsError: "Jọ̀wọ́ gba àwọn Ìlànà Abo Àwùjọ Inclura kí o tó ṣẹ̀dá àkáǹtì.",
+    loginCredentialsError: "Jọ̀wọ́ tẹ í-meèlì àti ọ̀rọ̀ìpamọ́ rẹ sí.",
+    passkeyUnsupported: "Ẹ̀rọ aṣàwákiri yìí kò ṣe àtìlẹ́yìn passkey.",
+    passkeyEmailRequired: "Tẹ í-meèlì àkáǹtì rẹ sí kí o tó lo passkey.",
     createReelNav: "Ṣẹda Reel",
     mobileNavigation: "Lilọ kiri lori alagbeka",
     // Community and connection
@@ -1898,6 +1914,14 @@ returnHome: "Padà sí Ilé",
 
   ig: {
   translation: {
+    signupDisplayNameError: "Tinye aha ngosi gị n'ezie (mkpụrụedemede 2–80).",
+    signupEmailError: "Tinye adreesị ozi-e ziri ezi.",
+    signupCategoryError: "Biko họrọ ụdị nke kacha kọwaa òkè gị.",
+    signupPasswordError: "Jiri mkpụrụedemede 12 ma ọ bụ karịa, nwere mkpụrụedemede ukwu na obere, nọmba na akara.",
+    signupStandardsError: "Biko kwenye n’ụkpụrụ nchekwa obodo Inclura tupu ịmepụta akaụntụ.",
+    loginCredentialsError: "Biko tinye ozi-e na okwuntughe gị.",
+    passkeyUnsupported: "Ihe nchọgharị a anaghị akwado passkey.",
+    passkeyEmailRequired: "Tinye ozi-e akaụntụ gị tupu iji passkey.",
     createReelNav: "Mepụta Reel",
     mobileNavigation: "Nchọgharị ekwentị",
     // Community and connection
@@ -2821,6 +2845,14 @@ returnHome: "Laghachi n'ụlọ",
 
   ha: {
   translation: {
+    signupDisplayNameError: "Shigar da ainihin sunan nunawarka (haruffa 2–80).",
+    signupEmailError: "Shigar da ingantaccen adireshin imel.",
+    signupCategoryError: "Da fatan zaɓi rukunin da ya fi bayyana rawar da kake takawa.",
+    signupPasswordError: "Yi amfani da haruffa 12 ko fiye tare da manya da ƙananan haruffa, lamba da alama.",
+    signupStandardsError: "Da fatan amince da Ka’idojin Tsaron Al’umma na Inclura kafin ƙirƙirar asusu.",
+    loginCredentialsError: "Da fatan shigar da imel da kalmar sirri.",
+    passkeyUnsupported: "Wannan burauzar ba ta tallafawa passkey.",
+    passkeyEmailRequired: "Shigar da imel ɗin asusunka kafin amfani da passkey.",
     createReelNav: "Ƙirƙiri Reel",
     mobileNavigation: "Kewayawar wayar hannu",
     // Community and connection
@@ -3744,6 +3776,14 @@ returnHome: "Komawa Gida",
 
   fr: {
   translation: {
+    signupDisplayNameError: "Saisissez votre vrai nom d’affichage (2 à 80 caractères).",
+    signupEmailError: "Saisissez une adresse e-mail valide.",
+    signupCategoryError: "Veuillez choisir la catégorie qui décrit le mieux votre participation.",
+    signupPasswordError: "Utilisez au moins 12 caractères avec majuscules, minuscules, chiffre et symbole.",
+    signupStandardsError: "Veuillez accepter les normes de sécurité de la communauté Inclura avant de créer un compte.",
+    loginCredentialsError: "Veuillez saisir votre e-mail et votre mot de passe.",
+    passkeyUnsupported: "Ce navigateur ne prend pas en charge les passkeys.",
+    passkeyEmailRequired: "Saisissez l’e-mail de votre compte avant d’utiliser votre passkey.",
     createReelNav: "Créer un Reel",
     mobileNavigation: "Navigation mobile",
     // Community and connection
@@ -4719,6 +4759,14 @@ returnHome: "Retour à l’accueil",
 
   ar: {
   translation: {
+    signupDisplayNameError: "أدخل اسم العرض الحقيقي (من حرفين إلى 80 حرفًا).",
+    signupEmailError: "أدخل عنوان بريد إلكتروني صالحًا.",
+    signupCategoryError: "يرجى اختيار الفئة التي تصف مشاركتك بشكل أفضل.",
+    signupPasswordError: "استخدم 12 حرفًا على الأقل، مع أحرف كبيرة وصغيرة ورقم ورمز.",
+    signupStandardsError: "يرجى الموافقة على معايير سلامة مجتمع Inclura قبل إنشاء الحساب.",
+    loginCredentialsError: "يرجى إدخال بريدك الإلكتروني وكلمة المرور.",
+    passkeyUnsupported: "هذا المتصفح لا يدعم مفاتيح المرور.",
+    passkeyEmailRequired: "أدخل بريد حسابك الإلكتروني قبل استخدام مفتاح المرور.",
     createReelNav: "إنشاء ريل",
     mobileNavigation: "التنقل عبر الهاتف",
     // Community and connection
@@ -5694,6 +5742,14 @@ returnHome: "العودة إلى الرئيسية",
 
   es: {
   translation: {
+    signupDisplayNameError: "Introduce tu nombre real para mostrar (2–80 caracteres).",
+    signupEmailError: "Introduce una dirección de correo válida.",
+    signupCategoryError: "Elige la categoría que mejor describa tu participación.",
+    signupPasswordError: "Usa al menos 12 caracteres con mayúsculas, minúsculas, un número y un símbolo.",
+    signupStandardsError: "Acepta las Normas de Seguridad de la Comunidad de Inclura antes de crear una cuenta.",
+    loginCredentialsError: "Introduce tu correo electrónico y contraseña.",
+    passkeyUnsupported: "Este navegador no admite claves de acceso.",
+    passkeyEmailRequired: "Introduce el correo de tu cuenta antes de usar tu clave de acceso.",
     createReelNav: "Crear Reel",
     mobileNavigation: "Navegación móvil",
     // Community and connection
@@ -6757,6 +6813,14 @@ returnHome: "Volver al inicio",
 
   zh: {
   translation: {
+    signupDisplayNameError: "请输入真实显示名称（2–80 个字符）。",
+    signupEmailError: "请输入有效的电子邮件地址。",
+    signupCategoryError: "请选择最能描述您参与方式的类别。",
+    signupPasswordError: "密码至少需要 12 个字符，并包含大小写字母、数字和符号。",
+    signupStandardsError: "创建账户前，请同意 Inclura 社区安全标准。",
+    loginCredentialsError: "请输入您的电子邮件和密码。",
+    passkeyUnsupported: "此浏览器不支持通行密钥。",
+    passkeyEmailRequired: "使用通行密钥前，请输入您的账户电子邮件。",
     createReelNav: "创建短视频",
     mobileNavigation: "移动导航",
     // Community and connection
@@ -7701,6 +7765,14 @@ returnHome: "返回首页",
 
   pt: {
   translation: {
+    signupDisplayNameError: "Digite seu nome de exibição real (2–80 caracteres).",
+    signupEmailError: "Digite um endereço de e-mail válido.",
+    signupCategoryError: "Escolha a categoria que melhor descreve sua participação.",
+    signupPasswordError: "Use pelo menos 12 caracteres com maiúsculas, minúsculas, número e símbolo.",
+    signupStandardsError: "Aceite os Padrões de Segurança da Comunidade Inclura antes de criar uma conta.",
+    loginCredentialsError: "Digite seu e-mail e senha.",
+    passkeyUnsupported: "Este navegador não oferece suporte a chaves de acesso.",
+    passkeyEmailRequired: "Digite o e-mail da sua conta antes de usar sua chave de acesso.",
     createReelNav: "Criar Reel",
     mobileNavigation: "Navegação móvel",
     // Community and connection
@@ -8588,6 +8660,14 @@ returnHome: "Voltar ao início",
   
   sw: {
   translation: {
+    signupDisplayNameError: "Weka jina lako halisi la kuonekana (herufi 2–80).",
+    signupEmailError: "Weka anwani halali ya barua pepe.",
+    signupCategoryError: "Chagua kategoria inayoeleza vizuri zaidi ushiriki wako.",
+    signupPasswordError: "Tumia angalau herufi 12 zenye herufi kubwa na ndogo, nambari na alama.",
+    signupStandardsError: "Kubali Viwango vya Usalama vya Jumuiya ya Inclura kabla ya kuunda akaunti.",
+    loginCredentialsError: "Weka barua pepe na nenosiri lako.",
+    passkeyUnsupported: "Kivinjari hiki hakitumii passkey.",
+    passkeyEmailRequired: "Weka barua pepe ya akaunti yako kabla ya kutumia passkey.",
     createReelNav: "Unda Reel",
     mobileNavigation: "Urambazaji wa simu",
     // Community and connection
