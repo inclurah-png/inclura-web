@@ -10,14 +10,14 @@ function MobileNav() {
   const items = [
     { label: t("home"), path: "/", Icon: Home },
     { label: t("reels"), path: "/reels-system", Icon: Clapperboard },
-    { label: t("createReel", { defaultValue: t("reels") }), path: "/create-reel", Icon: Plus },
+    { label: t("createReelNav"), path: "/create-reel", Icon: Plus },
     { label: t("messages"), path: "/messages", Icon: MessageCircle },
     { label: t("profile"), path: "/profile", Icon: UserRound },
   ];
 
   return (
     <nav
-      aria-label={t("mobileNavigation", { defaultValue: "Mobile navigation" })}
+      aria-label={t("mobileNavigation")}
       style={{
         position: "fixed",
         bottom: 0,
