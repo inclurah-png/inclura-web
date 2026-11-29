@@ -5,6 +5,8 @@ import LanguageDetector from "i18next-browser-languagedetector";
 const resources = {
   en: {
   translation: {
+    createReelNav: "Create Reel",
+    mobileNavigation: "Mobile navigation",
     // Community and connection
     communitySidebarLabel: "Community",
     communityTrending: "Trending",
@@ -950,6 +952,8 @@ returnHome: "Return Home",
 
   yo: {
   translation: {
+    createReelNav: "Ṣẹda Reel",
+    mobileNavigation: "Lilọ kiri lori alagbeka",
     // Community and connection
     communitySidebarLabel: "Àwùjọ",
     communityTrending: "Ohun tó gbajúmọ̀",
@@ -1894,6 +1898,8 @@ returnHome: "Padà sí Ilé",
 
   ig: {
   translation: {
+    createReelNav: "Mepụta Reel",
+    mobileNavigation: "Nchọgharị ekwentị",
     // Community and connection
     communitySidebarLabel: "Obodo",
     communityTrending: "Ihe na-ewu ewu",
@@ -2815,6 +2821,8 @@ returnHome: "Laghachi n'ụlọ",
 
   ha: {
   translation: {
+    createReelNav: "Ƙirƙiri Reel",
+    mobileNavigation: "Kewayawar wayar hannu",
     // Community and connection
     communitySidebarLabel: "Al'umma",
     communityTrending: "Abubuwan da suka shahara",
@@ -3736,6 +3744,8 @@ returnHome: "Komawa Gida",
 
   fr: {
   translation: {
+    createReelNav: "Créer un Reel",
+    mobileNavigation: "Navigation mobile",
     // Community and connection
     communitySidebarLabel: "Communauté",
     communityTrending: "Tendances",
@@ -4709,6 +4719,8 @@ returnHome: "Retour à l’accueil",
 
   ar: {
   translation: {
+    createReelNav: "إنشاء ريل",
+    mobileNavigation: "التنقل عبر الهاتف",
     // Community and connection
     communitySidebarLabel: "المجتمع",
     communityTrending: "الأكثر تداولًا",
@@ -5682,6 +5694,8 @@ returnHome: "العودة إلى الرئيسية",
 
   es: {
   translation: {
+    createReelNav: "Crear Reel",
+    mobileNavigation: "Navegación móvil",
     // Community and connection
     communitySidebarLabel: "Comunidad",
     communityTrending: "Tendencias",
@@ -6743,6 +6757,8 @@ returnHome: "Volver al inicio",
 
   zh: {
   translation: {
+    createReelNav: "创建短视频",
+    mobileNavigation: "移动导航",
     // Community and connection
     communitySidebarLabel: "社区",
     communityTrending: "热门话题",
@@ -7685,6 +7701,8 @@ returnHome: "返回首页",
 
   pt: {
   translation: {
+    createReelNav: "Criar Reel",
+    mobileNavigation: "Navegação móvel",
     // Community and connection
     communitySidebarLabel: "Comunidade",
     communityTrending: "Em alta",
@@ -8570,6 +8588,8 @@ returnHome: "Voltar ao início",
   
   sw: {
   translation: {
+    createReelNav: "Unda Reel",
+    mobileNavigation: "Urambazaji wa simu",
     // Community and connection
     communitySidebarLabel: "Jumuiya",
     communityTrending: "Maarufu",
