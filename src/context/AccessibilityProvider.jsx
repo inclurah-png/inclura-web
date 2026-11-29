@@ -571,10 +571,9 @@ export function AccessibilityProvider({ children }) {
      * A signed-in account's saved language is authoritative after login.
      * The local override takes priority while a newly selected value is
      * being saved, so an older profile snapshot cannot revert that choice.
+     * Accounts without a saved choice start in English; guest browser storage
+     * is never used as another account's fallback.
      */
-    // A signed-in account's saved preference is authoritative.
-    // Accounts without a saved choice start in English; guest browser storage
-    // is never used as another account's fallback.
     const savedLanguage =
       overrides.language ??
       overrides.preferredLanguage ??
