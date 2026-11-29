@@ -5,6 +5,7 @@ import LanguageDetector from "i18next-browser-languagedetector";
 const resources = {
   en: {
   translation: {
+    clearFilters: "Clear filters",
     image: "Image",
     video: "Video",
     documentFile: "Document or file",
@@ -1256,6 +1257,7 @@ returnHome: "Return Home",
 
   yo: {
   translation: {
+    clearFilters: "Pa àwọn àlẹ̀mọ́ rẹ̀",
     image: "Àwòrán",
     video: "Fídíò",
     documentFile: "Ìwé tàbí fáìlì",
@@ -2489,6 +2491,7 @@ returnHome: "Padà sí Ilé",
 
   ig: {
   translation: {
+    clearFilters: "Hichapụ ihe nzacha",
     image: "Onyonyo",
     video: "Vidiyo",
     documentFile: "Akwụkwọ ma ọ bụ faịlụ",
@@ -3699,6 +3702,7 @@ returnHome: "Laghachi n'ụlọ",
 
   ha: {
   translation: {
+    clearFilters: "Share matattara",
     image: "Hoto",
     video: "Bidiyo",
     documentFile: "Takarda ko fayil",
@@ -4909,6 +4913,7 @@ returnHome: "Komawa Gida",
 
   fr: {
   translation: {
+    clearFilters: "Effacer les filtres",
     image: "Image",
     video: "Vidéo",
     documentFile: "Document ou fichier",
@@ -6171,6 +6176,7 @@ returnHome: "Retour à l’accueil",
 
   ar: {
   translation: {
+    clearFilters: "مسح عوامل التصفية",
     image: "صورة",
     video: "فيديو",
     documentFile: "مستند أو ملف",
@@ -7433,6 +7439,7 @@ returnHome: "العودة إلى الرئيسية",
 
   es: {
   translation: {
+    clearFilters: "Borrar filtros",
     image: "Imagen",
     video: "Vídeo",
     documentFile: "Documento o archivo",
@@ -8783,6 +8790,7 @@ returnHome: "Volver al inicio",
 
   zh: {
   translation: {
+    clearFilters: "清除筛选条件",
     image: "图片",
     video: "视频",
     documentFile: "文档或文件",
@@ -10014,6 +10022,7 @@ returnHome: "返回首页",
 
   pt: {
   translation: {
+    clearFilters: "Limpar filtros",
     image: "Imagem",
     video: "Vídeo",
     documentFile: "Documento ou ficheiro",
@@ -11188,6 +11197,7 @@ returnHome: "Voltar ao início",
   
   sw: {
   translation: {
+    clearFilters: "Futa vichujio",
     image: "Picha",
     video: "Video",
     documentFile: "Hati au faili",
