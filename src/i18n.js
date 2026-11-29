@@ -13383,9 +13383,9 @@ supportedLngs: ["en", "fr", "yo", "ig", "ha", "sw", "pt", "es", "ar", "zh"],
   lookupLocalStorage:
     "inclura-language",
 
-  caches: [
-    "localStorage",
-  ],
+  // AccessibilityProvider explicitly stores guest language only.
+  // Do not let i18next cache signed-in account choices on shared devices.
+  caches: [],
 },
   });
 
