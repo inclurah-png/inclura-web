@@ -5,6 +5,7 @@ import LanguageDetector from "i18next-browser-languagedetector";
 const resources = {
   en: {
   translation: {
+    marketplaceNoEquipmentMatches: "There are no published seller listings matching this equipment type yet. Try another equipment type or check back as sellers add products.",
     signupDisplayNameError: "Enter your real display name (2–80 characters).",
     signupEmailError: "Enter a valid email address.",
     signupCategoryError: "Please choose the category that best describes your participation.",
@@ -960,6 +961,7 @@ returnHome: "Return Home",
 
   yo: {
   translation: {
+    marketplaceNoEquipmentMatches: "Ko sí àwọn ìpolówó olùtajà tí a tẹ̀jáde tó bá irú ohun èlò yìí mu síbẹ̀. Gbìyànjú irú ohun èlò míràn tàbí padà wá bí àwọn olùtajà ṣe ń fi ọjà kún un.",
     signupDisplayNameError: "Tẹ orúkọ àfihàn gidi rẹ sí (àkópọ̀ 2–80).",
     signupEmailError: "Tẹ àdírẹ́sì í-meèlì tó wúlò sí.",
     signupCategoryError: "Jọ̀wọ́ yan ẹ̀ka tó ṣàpèjúwe ìkópa rẹ dáadáa jù.",
@@ -1914,6 +1916,7 @@ returnHome: "Padà sí Ilé",
 
   ig: {
   translation: {
+    marketplaceNoEquipmentMatches: "Enwebeghị ndepụta ndị na-ere ahịa e bipụtara nke dabara n'ụdị ngwa a. Gbalịa ụdị ngwa ọzọ ma ọ bụ laghachi mgbe ndị na-ere ahịa tinyere ngwaahịa.",
     signupDisplayNameError: "Tinye aha ngosi gị n'ezie (mkpụrụedemede 2–80).",
     signupEmailError: "Tinye adreesị ozi-e ziri ezi.",
     signupCategoryError: "Biko họrọ ụdị nke kacha kọwaa òkè gị.",
@@ -2845,6 +2848,7 @@ returnHome: "Laghachi n'ụlọ",
 
   ha: {
   translation: {
+    marketplaceNoEquipmentMatches: "Har yanzu babu jerin kayayyakin masu sayarwa da aka wallafa da suka dace da irin wannan kayan. Gwada wani nau'in kayan ko dawo idan masu sayarwa sun ƙara kayayyaki.",
     signupDisplayNameError: "Shigar da ainihin sunan nunawarka (haruffa 2–80).",
     signupEmailError: "Shigar da ingantaccen adireshin imel.",
     signupCategoryError: "Da fatan zaɓi rukunin da ya fi bayyana rawar da kake takawa.",
@@ -3776,6 +3780,7 @@ returnHome: "Komawa Gida",
 
   fr: {
   translation: {
+    marketplaceNoEquipmentMatches: "Aucune annonce publiée par un vendeur ne correspond encore à ce type d’équipement. Essayez un autre type ou revenez lorsque les vendeurs ajouteront des produits.",
     signupDisplayNameError: "Saisissez votre vrai nom d’affichage (2 à 80 caractères).",
     signupEmailError: "Saisissez une adresse e-mail valide.",
     signupCategoryError: "Veuillez choisir la catégorie qui décrit le mieux votre participation.",
@@ -4759,6 +4764,7 @@ returnHome: "Retour à l’accueil",
 
   ar: {
   translation: {
+    marketplaceNoEquipmentMatches: "لا توجد حتى الآن قوائم منشورة من البائعين تطابق نوع هذا الجهاز. جرّب نوعًا آخر أو عُد لاحقًا مع إضافة البائعين للمنتجات.",
     signupDisplayNameError: "أدخل اسم العرض الحقيقي (من حرفين إلى 80 حرفًا).",
     signupEmailError: "أدخل عنوان بريد إلكتروني صالحًا.",
     signupCategoryError: "يرجى اختيار الفئة التي تصف مشاركتك بشكل أفضل.",
@@ -5742,6 +5748,7 @@ returnHome: "العودة إلى الرئيسية",
 
   es: {
   translation: {
+    marketplaceNoEquipmentMatches: "Todavía no hay anuncios publicados por vendedores que coincidan con este tipo de equipo. Prueba otro tipo o vuelve cuando los vendedores añadan productos.",
     signupDisplayNameError: "Introduce tu nombre real para mostrar (2–80 caracteres).",
     signupEmailError: "Introduce una dirección de correo válida.",
     signupCategoryError: "Elige la categoría que mejor describa tu participación.",
@@ -6813,6 +6820,7 @@ returnHome: "Volver al inicio",
 
   zh: {
   translation: {
+    marketplaceNoEquipmentMatches: "目前还没有与此设备类型匹配的卖家已发布商品。请尝试其他设备类型，或稍后回来查看卖家新增的商品。",
     signupDisplayNameError: "请输入真实显示名称（2–80 个字符）。",
     signupEmailError: "请输入有效的电子邮件地址。",
     signupCategoryError: "请选择最能描述您参与方式的类别。",
@@ -7765,6 +7773,7 @@ returnHome: "返回首页",
 
   pt: {
   translation: {
+    marketplaceNoEquipmentMatches: "Ainda não há anúncios publicados por vendedores que correspondam a este tipo de equipamento. Tente outro tipo ou volte quando os vendedores adicionarem produtos.",
     signupDisplayNameError: "Digite seu nome de exibição real (2–80 caracteres).",
     signupEmailError: "Digite um endereço de e-mail válido.",
     signupCategoryError: "Escolha a categoria que melhor descreve sua participação.",
@@ -8660,6 +8669,7 @@ returnHome: "Voltar ao início",
   
   sw: {
   translation: {
+    marketplaceNoEquipmentMatches: "Bado hakuna matangazo ya wauzaji yaliyochapishwa yanayolingana na aina hii ya kifaa. Jaribu aina nyingine au rudi baadaye wauzaji wanapoongeza bidhaa.",
     signupDisplayNameError: "Weka jina lako halisi la kuonekana (herufi 2–80).",
     signupEmailError: "Weka anwani halali ya barua pepe.",
     signupCategoryError: "Chagua kategoria inayoeleza vizuri zaidi ushiriki wako.",
