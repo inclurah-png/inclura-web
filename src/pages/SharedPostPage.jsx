@@ -19,8 +19,8 @@ function SharedPostPage() {
   const [translationError, setTranslationError] = useState("");
 
   useEffect(() => {
-    document.title = "Discover Inclura — A social world where everyone belongs";
-    const description = "Connect across abilities, communicate across languages and build meaningful relationships on Inclura.";
+    document.title = t("shared.documentTitle");
+    const description = t("shared.metaDescription");
     let meta = document.querySelector('meta[name="description"]');
     if (!meta) {
       meta = document.createElement("meta");
@@ -28,7 +28,7 @@ function SharedPostPage() {
       document.head.appendChild(meta);
     }
     meta.content = description;
-  }, []);
+  }, [t, i18n.language]);
 
   useEffect(() => {
     let active = true;
@@ -162,45 +162,45 @@ function SharedPostPage() {
     <main style={pageStyle}>
       <div style={shellStyle}>
         <header style={{ display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: "12px", marginBottom: "22px" }}>
-          <Link to="/" aria-label="Inclura home" style={{ color: "#f5d76e", textDecoration: "none", fontWeight: 900, fontSize: "1.25rem", letterSpacing: ".08em" }}>
+          <Link to="/" aria-label={t("shared.homeLabel")} style={{ color: "#f5d76e", textDecoration: "none", fontWeight: 900, fontSize: "1.25rem", letterSpacing: ".08em" }}>
             INCLURA
           </Link>
           <div style={{ display: "flex", alignItems: "center", gap: "12px", flexWrap: "wrap" }}>
-            <span style={{ color: "#cbd5e1", fontSize: ".9rem" }}>INCLUSION COMES FIRST</span>
+            <span style={{ color: "#cbd5e1", fontSize: ".9rem" }}>{t("shared.tagline")}</span>
             <LanguageSelector />
           </div>
         </header>
 
         <section style={cardStyle} aria-live="polite">
           {loading ? (
-            <p role="status">Loading shared Inclura post…</p>
+            <p role="status">{t("shared.loading")}</p>
           ) : unavailable ? (
             <>
-              <p style={{ color: "#f5d76e", fontWeight: 800 }}>A COMMUNITY WHERE EVERYONE BELONGS</p>
-              <h1>This shared post is not publicly available</h1>
-              <p>The creator may have disabled public sharing or revoked this link. You can still discover Inclura and create your own account.</p>
-              <Link to="/signup" style={primaryLink}>Join Inclura — Create a free account</Link>
-              <Link to="/" style={secondaryLink}>Explore Inclura</Link>
+              <p style={{ color: "#f5d76e", fontWeight: 800 }}>{t("shared.unavailableEyebrow")}</p>
+              <h1>{t("shared.unavailableTitle")}</h1>
+              <p>{t("shared.unavailableDescription")}</p>
+              <Link to="/signup" style={primaryLink}>{t("shared.joinFree")}</Link>
+              <Link to="/" style={secondaryLink}>{t("shared.explore")}</Link>
             </>
           ) : (
             <>
               <div style={{ maxWidth: "760px", margin: "0 auto 24px", textAlign: "center" }}>
-                <p style={{ color: "#86efac", fontWeight: 800, letterSpacing: ".06em", marginBottom: "8px" }}>YOU ARE VIEWING A POST SHARED FROM INCLURA</p>
+                <p style={{ color: "#86efac", fontWeight: 800, letterSpacing: ".06em", marginBottom: "8px" }}>{t("shared.viewingEyebrow")}</p>
                 <h1 style={{ fontSize: "clamp(2rem, 6vw, 3.25rem)", lineHeight: 1.12, margin: "8px 0 12px" }}>
-                  A social world where <span style={{ color: "#f5d76e" }}>everyone belongs.</span>
+                  {t("shared.heroTitle")}
                 </h1>
                 <p style={{ color: "#dbeafe", fontSize: "1.08rem", margin: "0 auto 12px", maxWidth: "680px" }}>
-                  Connect across abilities. Communicate across languages. Share your ideas, discover people and build meaningful relationships.
+                  {t("shared.heroDescription")}
                 </p>
                 <div>
-                  <Link to="/signup" style={primaryLink}>Join Inclura — Create your free account</Link>
-                  <Link to="/login" style={secondaryLink}>Already a member? Sign in</Link>
+                  <Link to="/signup" style={primaryLink}>{t("shared.joinFree")}</Link>
+                  <Link to="/login" style={secondaryLink}>{t("shared.alreadyMember")}</Link>
                 </div>
-                <p style={{ color: "#94a3b8", fontSize: ".82rem", marginTop: "10px" }}>People with and without disabilities are welcome. Your voice and participation matter.</p>
+                <p style={{ color: "#94a3b8", fontSize: ".82rem", marginTop: "10px" }}>{t("shared.welcome")}</p>
               </div>
 
               <article style={{ maxWidth: "760px", margin: "0 auto", padding: "18px", borderRadius: "16px", background: "#071522", border: "1px solid #334155" }}>
-                <p style={{ color: "#86efac", fontWeight: 700, marginTop: 0 }}>Shared from Inclura</p>
+                <p style={{ color: "#86efac", fontWeight: 700, marginTop: 0 }}>{t("shared.sharedFrom")}</p>
                 <h2 style={{ fontSize: "1.2rem", margin: "4px 0 10px" }}>{post.userName}</h2>
                 {post.text && (
                   <>
@@ -239,7 +239,7 @@ function SharedPostPage() {
                   </>
                 )}
                 {post.imageUrl && (
-                  <img src={post.imageUrl} alt={post.imageAlt || "Image shared from Inclura"}
+                  <img src={post.imageUrl} alt={post.imageAlt || t("shared.imageAlt")}
                     loading="lazy" style={{ display: "block", width: "100%", maxHeight: "680px",
                       objectFit: "contain", borderRadius: "14px", marginTop: "16px", background: "#020617" }} />
                 )}
@@ -247,48 +247,48 @@ function SharedPostPage() {
                   <video controls playsInline preload="metadata" style={{ display: "block", width: "100%",
                     maxHeight: "680px", borderRadius: "14px", marginTop: "16px", background: "#020617" }}>
                     <source src={post.videoUrl} type="video/mp4" />
-                    Your browser does not support this video.
+                    {t("shared.videoUnsupported")}
                   </video>
                 )}
               </article>
 
               <section style={{ marginTop: "28px" }} aria-labelledby="why-inclura">
                 <div style={{ textAlign: "center", maxWidth: "700px", margin: "0 auto 18px" }}>
-                  <h2 id="why-inclura" style={{ color: "#f5d76e", fontSize: "1.7rem", marginBottom: "8px" }}>More than sharing. A place to belong.</h2>
-                  <p style={{ color: "#cbd5e1", marginTop: 0 }}>Inclura is being built to make social participation more accessible, welcoming and meaningful for everyone.</p>
+                  <h2 id="why-inclura" style={{ color: "#f5d76e", fontSize: "1.7rem", marginBottom: "8px" }}>{t("shared.whyTitle")}</h2>
+                  <p style={{ color: "#cbd5e1", marginTop: 0 }}>{t("shared.whyDescription")}</p>
                 </div>
                 <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 220px), 1fr))", gap: "12px" }}>
                   <div style={benefitStyle}>
-                    <h3 style={{ color: "#86efac", margin: "0 0 6px" }}>Inclusion for everyone</h3>
-                    <p style={{ margin: 0, color: "#dbeafe" }}>People with and without disabilities can connect, create and participate together.</p>
+                    <h3 style={{ color: "#86efac", margin: "0 0 6px" }}>{t("shared.inclusionTitle")}</h3>
+                    <p style={{ margin: 0, color: "#dbeafe" }}>{t("shared.inclusionDescription")}</p>
                   </div>
                   <div style={benefitStyle}>
-                    <h3 style={{ color: "#86efac", margin: "0 0 6px" }}>Accessibility by design</h3>
-                    <p style={{ margin: 0, color: "#dbeafe" }}>Accessibility options help reduce barriers and make participation easier for more people.</p>
+                    <h3 style={{ color: "#86efac", margin: "0 0 6px" }}>{t("shared.accessibilityTitle")}</h3>
+                    <p style={{ margin: 0, color: "#dbeafe" }}>{t("shared.accessibilityDescription")}</p>
                   </div>
                   <div style={benefitStyle}>
-                    <h3 style={{ color: "#86efac", margin: "0 0 6px" }}>Connection across languages</h3>
-                    <p style={{ margin: 0, color: "#dbeafe" }}>Explore a platform designed with support for ten languages and diverse communities.</p>
+                    <h3 style={{ color: "#86efac", margin: "0 0 6px" }}>{t("shared.languagesTitle")}</h3>
+                    <p style={{ margin: 0, color: "#dbeafe" }}>{t("shared.languagesDescription")}</p>
                   </div>
                   <div style={benefitStyle}>
-                    <h3 style={{ color: "#86efac", margin: "0 0 6px" }}>Create and grow together</h3>
-                    <p style={{ margin: 0, color: "#dbeafe" }}>Share your work, discover creators, find communities and build useful connections.</p>
+                    <h3 style={{ color: "#86efac", margin: "0 0 6px" }}>{t("shared.growTitle")}</h3>
+                    <p style={{ margin: 0, color: "#dbeafe" }}>{t("shared.growDescription")}</p>
                   </div>
                 </div>
               </section>
 
               <section style={{ textAlign: "center", marginTop: "28px", padding: "22px 12px 4px", borderTop: "1px solid #334155" }}>
-                <h2 style={{ fontSize: "1.65rem", margin: "0 0 8px" }}>Your place is here, too.</h2>
-                <p style={{ color: "#cbd5e1", maxWidth: "620px", margin: "0 auto 10px" }}>Whether you are a creator, student, professional, business owner, family member or simply someone who values connection, come and be part of the community.</p>
-                <Link to="/signup" style={primaryLink}>Join Inclura — Create your free account</Link>
-                <Link to="/login" style={secondaryLink}>Sign in</Link>
+                <h2 style={{ fontSize: "1.65rem", margin: "0 0 8px" }}>{t("shared.ctaTitle")}</h2>
+                <p style={{ color: "#cbd5e1", maxWidth: "620px", margin: "0 auto 10px" }}>{t("shared.ctaDescription")}</p>
+                <Link to="/signup" style={primaryLink}>{t("shared.joinFree")}</Link>
+                <Link to="/login" style={secondaryLink}>{t("shared.signIn")}</Link>
               </section>
             </>
           )}
         </section>
 
         <footer style={{ textAlign: "center", color: "#94a3b8", fontSize: ".82rem", lineHeight: 1.6, marginTop: "16px" }}>
-          Inclura displays only the limited content the creator approved for public sharing. Your privacy and choice matter.
+          {t("shared.privacyNotice")}
         </footer>
       </div>
     </main>

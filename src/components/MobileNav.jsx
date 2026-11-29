@@ -1,42 +1,70 @@
+import { useNavigate, useLocation } from "react-router-dom";
+import { useTranslation } from "react-i18next";
+import { Home, Clapperboard, Plus, MessageCircle, UserRound } from "lucide-react";
+
 function MobileNav() {
+  const navigate = useNavigate();
+  const location = useLocation();
+  const { t } = useTranslation();
+
   const items = [
-    "🏠",
-    "🎥",
-    "➕",
-    "💬",
-    "👤",
+    { label: t("home"), path: "/", Icon: Home },
+    { label: t("reels"), path: "/reels-system", Icon: Clapperboard },
+    { label: t("createReelNav"), path: "/create-reel", Icon: Plus },
+    { label: t("messages"), path: "/messages", Icon: MessageCircle },
+    { label: t("profile"), path: "/profile", Icon: UserRound },
   ];
 
   return (
-    <div
+    <nav
+      aria-label={t("mobileNavigation")}
       style={{
         position: "fixed",
-        bottom: "0",
-        left: "0",
+        bottom: 0,
+        left: 0,
         width: "100%",
+        boxSizing: "border-box",
         background: "#020617",
         borderTop: "1px solid #1e293b",
         display: "flex",
         justifyContent: "space-around",
-        padding: "14px 0",
-        zIndex: "999",
+        padding: "8px 4px calc(8px + env(safe-area-inset-bottom))",
+        zIndex: 999,
       }}
     >
-      {items.map((item) => (
-        <button
-          key={item}
-          style={{
-            background: "transparent",
-            border: "none",
-            color: "white",
-            fontSize: "24px",
-            cursor: "pointer",
-          }}
-        >
-          {item}
-        </button>
-      ))}
-    </div>
+      {items.map(({ label, path, Icon }) => {
+        const active = path === "/"
+          ? location.pathname === "/"
+          : location.pathname === path || location.pathname.startsWith(path + "/");
+
+        return (
+          <button
+            key={path}
+            type="button"
+            aria-label={label}
+            aria-current={active ? "page" : undefined}
+            title={label}
+            onClick={() => navigate(path)}
+            style={{
+              minWidth: 48,
+              minHeight: 48,
+              display: "grid",
+              placeItems: "center",
+              gap: 2,
+              padding: "5px 10px",
+              background: "transparent",
+              border: "none",
+              borderRadius: 10,
+              color: active ? "#d4af37" : "white",
+              cursor: "pointer",
+            }}
+          >
+            <Icon size={22} aria-hidden="true" />
+            <span style={{ fontSize: 10, lineHeight: 1.2 }}>{label}</span>
+          </button>
+        );
+      })}
+    </nav>
   );
 }
 

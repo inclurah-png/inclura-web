@@ -61,7 +61,7 @@ function Onboarding() {
     useState("");
 
   const [language, setLanguage] =
-    useState("en");
+    useState(normalizeOnboardingLanguage(i18n.language));
 
   const [interests, setInterests] =
     useState([]);
@@ -121,7 +121,7 @@ function Onboarding() {
         data.location || ""
       );
 
-      const savedLanguageCode = normalizeOnboardingLanguage(data.language);
+      const savedLanguageCode = normalizeOnboardingLanguage(data.language || data.preferredLanguage || i18n.language);
       setLanguage(savedLanguageCode);
 
       if (i18n.language !== savedLanguageCode) {
@@ -206,6 +206,7 @@ function Onboarding() {
           bio,
           location,
           language,
+          preferredLanguage: language,
           interests,
           organizationName,
           website,
@@ -242,7 +243,7 @@ function Onboarding() {
       navigate("/profile");
     } catch (error) {
       console.error(error);
-      alert(error.message);
+      alert(t("onboarding.category.saveError"));
     }
   }
 
@@ -262,7 +263,7 @@ function Onboarding() {
             marginBottom: "12px",
           }}
         >
-          Welcome to Inclura 👋
+          {t("onboarding.welcome")}
         </h1>
 
         <p
@@ -271,8 +272,7 @@ function Onboarding() {
             marginBottom: "30px",
           }}
         >
-          Complete your profile to personalize
-          your Inclura experience.
+          {t("onboarding.intro")}
         </p>
 
         <h2
@@ -280,7 +280,7 @@ function Onboarding() {
             marginBottom: "16px",
           }}
         >
-          Account Verification Category
+          {t("onboarding.verificationCategory")}
         </h2>
 
         <select
@@ -297,17 +297,14 @@ function Onboarding() {
               key={key}
               value={key}
             >
-              {
-                VERIFICATION_PLANS[key]
-                  ?.title
-              }
+              {t(`onboarding.category.${key}`, { defaultValue: VERIFICATION_PLANS[key]?.title || key })}
             </option>
           ))}
         </select>
 
         <input
           type="text"
-          placeholder="Organization / Brand / Group Name"
+          placeholder={t("onboarding.organizationPlaceholder")}
           value={organizationName}
           onChange={(e) =>
             setOrganizationName(
@@ -319,7 +316,7 @@ function Onboarding() {
 
         <input
           type="text"
-          placeholder="Official Website"
+          placeholder={t("onboarding.websitePlaceholder")}
           value={website}
           onChange={(e) =>
             setWebsite(
@@ -331,7 +328,7 @@ function Onboarding() {
 
         <input
           type="text"
-          placeholder="Business / Contact Phone"
+          placeholder={t("onboarding.phonePlaceholder")}
           value={phoneNumber}
           onChange={(e) =>
             setPhoneNumber(
@@ -342,7 +339,7 @@ function Onboarding() {
         />
 
         <textarea
-          placeholder="Tell people about yourself or your organization..."
+          placeholder={t("onboarding.bioPlaceholder")}
           value={bio}
           onChange={(e) =>
             setBio(
@@ -357,7 +354,7 @@ function Onboarding() {
 
         <input
           type="text"
-          placeholder="City / Country"
+          placeholder={t("onboarding.locationPlaceholder")}
           value={location}
           onChange={(e) =>
             setLocation(
@@ -395,12 +392,12 @@ function Onboarding() {
                 marginBottom: "16px",
               }}
             >
-              Creator Information
+              {t("onboarding.creatorInfo")}
             </h2>
 
             <input
               type="text"
-              placeholder="Primary Social Link"
+              placeholder={t("onboarding.socialLinkPlaceholder")}
               value={groupName}
               onChange={(e) =>
                 setGroupName(
@@ -411,7 +408,7 @@ function Onboarding() {
             />
 
             <textarea
-              placeholder="Tell us about your content"
+              placeholder={t("onboarding.contentPlaceholder")}
               value={groupDescription}
               onChange={(e) =>
                 setGroupDescription(
@@ -435,11 +432,11 @@ function Onboarding() {
                 marginBottom: "16px",
               }}
             >
-              Additional Information
+              {t("onboarding.additionalInfo")}
             </h2>
 
             <textarea
-              placeholder="Describe your organization, institution, ministry, company, healthcare facility, media house, museum, tourism centre, NGO or religious body."
+              placeholder={t("onboarding.additionalPlaceholder")}
               value={groupDescription}
               onChange={(e) =>
                 setGroupDescription(

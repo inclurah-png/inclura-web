@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import DashboardSidebar from "./DashboardSidebar";
 import LanguageSelector from "./LanguageSelector";
+import MobileNav from "./MobileNav";
 import { db } from "../firebase";
 import { doc, updateDoc } from "firebase/firestore";
 import { useAuth } from "../context/AuthContext";
@@ -41,7 +42,7 @@ function DashboardLayout({ children }) {
         .inclura-mobile-sidebar.open { display: block !important; }
         .inclura-dashboard-shell {
           display: block !important;
-          padding: 70px 12px 20px !important;
+          padding: 70px 12px 100px !important;
         }
       }`}</style>
 
@@ -116,6 +117,7 @@ function DashboardLayout({ children }) {
           </div>
         </div>
       </div>
+      <MobileNav />
     </>
   );
 }

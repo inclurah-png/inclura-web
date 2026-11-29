@@ -92,6 +92,15 @@ const ACCESSIBILITY_TAGS = [
   "Screen Reader Friendly",
 ];
 
+const ACCESSIBILITY_TAG_LABELS = {
+  "Alt Text": "postAccessibility.altText",
+  Captions: "postAccessibility.captions",
+  "Sign Language": "postAccessibility.signLanguage",
+  "Easy Read": "postAccessibility.easyRead",
+  "Sensory Warning": "postAccessibility.sensoryWarning",
+  "Screen Reader Friendly": "postAccessibility.screenReaderFriendly",
+};
+
 function getErrorMessage(error) {
   if (error?.code) {
     return `${error.message || "Unknown error"} (Firebase code: ${error.code})`;
@@ -402,13 +411,13 @@ function CreatePost() {
     if (!file) return;
 
     if (!file.type.startsWith("image/")) {
-      alert("Please choose a supported image file.");
+      alert(t("postImageUnsupported"));
       event.target.value = "";
       return;
     }
 
     if (file.size > MAX_IMAGE_SIZE) {
-      alert("Please choose an image that is 5 MB or smaller.");
+      alert(t("postImageTooLarge"));
       event.target.value = "";
       return;
     }
@@ -433,13 +442,13 @@ function CreatePost() {
     ];
 
     if (!supportedVideoTypes.includes(file.type)) {
-      alert("Please choose an MP4, WebM, or MOV video.");
+      alert(t("postVideoUnsupported"));
       event.target.value = "";
       return;
     }
 
     if (file.size > MAX_VIDEO_SIZE) {
-      alert("Please choose a video that is 50 MB or smaller.");
+      alert(t("postVideoTooLarge"));
       event.target.value = "";
       return;
     }
@@ -530,12 +539,12 @@ function CreatePost() {
             border: "none",
           }}
         >
-          <option>General</option>
-          <option>Accessibility</option>
-          <option>Care-Gig</option>
-          <option>Opportunity</option>
-          <option>Mentorship</option>
-          <option>Marketplace</option>
+          <option value="General">{t("postCategory.general")}</option>
+          <option value="Accessibility">{t("postCategory.accessibility")}</option>
+          <option value="Care-Gig">{t("postCategory.careGig")}</option>
+          <option value="Opportunity">{t("postCategory.opportunity")}</option>
+          <option value="Mentorship">{t("postCategory.mentorship")}</option>
+          <option value="Marketplace">{t("postCategory.marketplace")}</option>
         </select>
 
         <button
@@ -607,7 +616,7 @@ function CreatePost() {
                   onChange={() => toggleAccessibilityTag(tag)}
                   disabled={loading}
                 />
-                {tag}
+                {t(ACCESSIBILITY_TAG_LABELS[tag])}
               </label>
             ))}
           </div>

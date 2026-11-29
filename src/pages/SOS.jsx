@@ -4,6 +4,7 @@ import {
   useEffect,
   useState,
 } from "react";
+import { useTranslation } from "react-i18next";
 
 import {
   collection,
@@ -37,6 +38,7 @@ const SOS_NOTIFICATION_BACKEND_URL = (import.meta.env.VITE_SOS_NOTIFICATION_BACK
 
 
 function SOS() {
+  const { t } = useTranslation();
 
   const [sosForm, setSosForm] = useState({
 
@@ -44,7 +46,7 @@ function SOS() {
     "Medical",
 
   priority:
-    "Low",
+    t("priorityLow"),
 
   description:
     "",
@@ -75,7 +77,7 @@ function SOS() {
     police: 0,
   });
 
-  const [locationReadiness, setLocationReadiness] = useState("Checking readiness…");
+  const [locationReadiness, setLocationReadiness] = useState(t("sosCheckingReadiness"));
   const [isPreparingLocation, setIsPreparingLocation] = useState(false);
 
   useEffect(() => {
@@ -83,7 +85,7 @@ function SOS() {
     async function loadLocationReadiness() {
       const user = auth.currentUser;
       if (!user) {
-        if (active) setLocationReadiness("Sign in to prepare emergency location.");
+        if (active) setLocationReadiness(t("sosSignInLocation"));
         return;
       }
       try {
@@ -96,17 +98,17 @@ function SOS() {
         }
         if (!active) return;
         if (permission === "granted") {
-          setLocationReadiness("Location permission is already allowed on this device. Complete a test fix below to verify GPS.");
+          setLocationReadiness(t("sosPermissionGranted"));
         } else if (permission === "denied") {
-          setLocationReadiness("Location is blocked by your browser/device. Change this in Android site permissions, then run the readiness check again.");
+          setLocationReadiness(t("sosPermissionBlocked"));
         } else if (saved.exists() && saved.data().locationVerified === true) {
-          setLocationReadiness("A previous readiness check was completed. Browser permission may have changed; verify again before relying on SOS.");
+          setLocationReadiness(t("sosPreviousReadiness"));
         } else {
-          setLocationReadiness("Not prepared yet. Enable location now, during normal use—not during an emergency.");
+          setLocationReadiness(t("sosNotPrepared"));
         }
       } catch (error) {
         console.error("SOS readiness load failed:", error);
-        if (active) setLocationReadiness("Readiness status could not be checked. You can still send an SOS.");
+        if (active) setLocationReadiness(t("sosReadinessUnavailable"));
       }
     }
     loadLocationReadiness();
@@ -116,15 +118,15 @@ function SOS() {
   async function prepareEmergencyLocation() {
     const user = auth.currentUser;
     if (!user) {
-      alert("Please sign in before preparing emergency location.");
+      alert(t("sosSignInPrepare"));
       return;
     }
     if (!navigator.geolocation) {
-      setLocationReadiness("This browser does not provide GPS location. SOS can still be sent with a written location.");
+      setLocationReadiness(t("sosBrowserNoGps"));
       return;
     }
     setIsPreparingLocation(true);
-    setLocationReadiness("Requesting location permission and checking GPS…");
+    setLocationReadiness(t("sosCheckingGps"));
     navigator.geolocation.getCurrentPosition(async (position) => {
       try {
         await setDoc(doc(db, "sosReadiness", user.uid), {
@@ -140,18 +142,18 @@ function SOS() {
           longitude: String(position.coords.longitude),
           accuracy: String(position.coords.accuracy)
         }));
-        setLocationReadiness("READY: location permission is granted and GPS was verified. The coordinates shown are a readiness test, not a live tracking guarantee. Refresh this check when you change device or browser settings.");
+        setLocationReadiness(t("sosGpsReady"));
       } catch (error) {
         console.error("SOS readiness save failed:", error);
-        setLocationReadiness("GPS works, but readiness could not be saved. SOS remains available.");
+        setLocationReadiness(t("sosGpsSaveFailed"));
       } finally {
         setIsPreparingLocation(false);
       }
     }, async (error) => {
       const denied = error.code === 1;
       setLocationReadiness(denied
-        ? "Location permission was denied. Enable location for this site in Android/browser settings, then try again. SOS will still work with a written location."
-        : "GPS could not obtain a fix. Check device location settings and try again. SOS will still work with a written location.");
+        ? t("sosPermissionDenied")
+        : t("sosGpsNoFix"));
       try {
         await setDoc(doc(db, "sosReadiness", user.uid), {
           userId: user.uid,
@@ -181,7 +183,7 @@ function SOS() {
 
     const currentUser = auth.currentUser;
     if (!currentUser) {
-      setNotificationTestResult("Please sign in to run the notification test.");
+      setNotificationTestResult(t("sosTestSignIn"));
       return;
     }
 
@@ -191,7 +193,7 @@ function SOS() {
     if (!confirmed) return;
 
     setIsTestingNotifications(true);
-    setNotificationTestResult("Sending a test push notification to this device…");
+    setNotificationTestResult(t("sosTestSending"));
 
     try {
       const idToken = await currentUser.getIdToken();
@@ -304,7 +306,7 @@ function SOS() {
               where(
                 "priority",
                 "==",
-                "High"
+                t("priorityHigh")
               ),
               where(
                 "userId",
@@ -450,7 +452,7 @@ function SOS() {
     ) {
 
       alert(
-        "Geolocation is not available on this device."
+        t("sosGeolocationUnavailable")
       );
 
       return;
@@ -494,7 +496,7 @@ function SOS() {
         );
 
         alert(
-          "Unable to obtain your current GPS location. Please check location permission."
+          t("sosGpsCaptureFailed")
         );
 
       },
@@ -535,7 +537,7 @@ function SOS() {
       if (!currentUser) {
 
         throw new Error(
-          "You must be logged in to send an emergency SOS."
+          t("sosMustSignIn")
         );
 
       }
@@ -673,7 +675,7 @@ function SOS() {
               "",
 
             responseStatus:
-              "Awaiting Response",
+              t("sosAwaitingResponse"),
 
             assignmentStatus:
               "Pending",
@@ -892,7 +894,7 @@ function SOS() {
           "Medical",
 
         priority:
-          "Low",
+          t("priorityLow"),
 
         description:
           "",
@@ -936,7 +938,7 @@ function SOS() {
 
       alert(
         err?.message ||
-        "Unable to submit emergency SOS."
+        t("sosSubmitFailed")
       );
 
     } finally {
@@ -954,26 +956,23 @@ return (
 
 <div style={page}>
 
-  <h1>🚨 SOS Emergency</h1>
+  <h1>🚨 {t("sosTitle")}</h1>
 
   <p style={introText}>
-    Use this emergency service to request authorized assistance
-    through the Inclura Fortress Security Engine (IFSE).
+    {t("sosIntro")}
   </p>
 
   <SOSPushRegistration />
 
   <div style={card}>
-    <h3>🛡 SOS Emergency Readiness — Prepare Before Danger</h3>
+    <h3>🛡 {t("sosReadinessTitle")}</h3>
     <p style={helpText}>
-      Allow location access now, during normal use. Inclura will not ask you to grant
-      permission for the first time while you are trying to send an SOS. This check
-      verifies permission and a GPS fix; it does not provide continuous background tracking.
+      {t("sosReadinessHelp")}
     </p>
     <p role="status" aria-live="polite" style={gpsText}>{locationReadiness}</p>
     <button type="button" onClick={prepareEmergencyLocation}
       style={locationButton} disabled={isPreparingLocation || isSubmittingSOS}>
-      {isPreparingLocation ? "Checking GPS…" : "Enable & Verify Emergency Location"}
+      {isPreparingLocation ? t("sosCheckingGps") : t("sosEnableLocation")}
     </button>
     <p style={securityNotice}>
       If GPS is unavailable or permission is denied, you can still submit an SOS using
@@ -990,51 +989,51 @@ return (
   <div style={dashboardGrid}>
 
     <div style={summaryCard}>
-      <h3>🚨 Open SOS Cases</h3>
+      <h3>🚨 {t("sosOpenCases")}</h3>
       <h2>{sosStats.open}</h2>
-      <p>Awaiting Response</p>
+      <p>{t("sosAwaitingResponse")}</p>
     </div>
 
 
     <div style={summaryCard}>
-      <h3>⚠ High Priority</h3>
+      <h3>⚠ {t("sosHighPriority")}</h3>
       <h2>{sosStats.highPriority}</h2>
-      <p>High Priority Emergencies</p>
+      <p>{t("sosHighPriorityCases")}</p>
     </div>
 
 
     <div style={summaryCard}>
-      <h3>🚑 Medical Emergencies</h3>
+      <h3>🚑 {t("sosMedicalEmergencies")}</h3>
       <h2>{sosStats.medical}</h2>
-      <p>Medical Cases</p>
+      <p>{t("sosMedicalCases")}</p>
     </div>
 
 
     <div style={summaryCard}>
-      <h3>🚒 Fire Emergencies</h3>
+      <h3>🚒 {t("sosFireEmergencies")}</h3>
       <h2>{sosStats.fire}</h2>
-      <p>Fire Incidents</p>
+      <p>{t("sosFireCases")}</p>
     </div>
 
 
     <div style={summaryCard}>
-      <h3>🚓 Police Emergencies</h3>
+      <h3>🚓 {t("sosPoliceEmergencies")}</h3>
       <h2>{sosStats.police}</h2>
-      <p>Police Cases</p>
+      <p>{t("sosPoliceCases")}</p>
     </div>
 
 
     <div style={summaryCard}>
-      <h3>👨‍🚒 Active Responders</h3>
+      <h3>👨‍🚒 {t("sosActiveResponders")}</h3>
       <h2>{sosStats.responders}</h2>
-      <p>Registered Responders</p>
+      <p>{t("sosRegisteredResponders")}</p>
     </div>
 
 
     <div style={summaryCard}>
-      <h3>✅ Resolved Cases</h3>
+      <h3>✅ {t("sosResolvedCases")}</h3>
       <h2>{sosStats.resolved}</h2>
-      <p>Successfully Closed</p>
+      <p>{t("sosSuccessfullyClosed")}</p>
     </div>
 
   </div>
@@ -1045,7 +1044,7 @@ return (
   ============================================================ */}
 
   <div style={card}>
-    <h3>🧪 Test SOS Push Notification</h3>
+    <h3>🧪 {t("sosTestPushTitle")}</h3>
     <p style={helpText}>
       Sends a clearly labelled test push notification only to this signed-in device
       after push notifications have been enabled. No SMS, email, real emergency,
@@ -1061,7 +1060,7 @@ return (
         opacity: isTestingNotifications ? 0.75 : 1
       }}
     >
-      {isTestingNotifications ? "Sending test push…" : "Send Test Push Notification"}
+      {isTestingNotifications ? t("sosTestSendingButton") : t("sosTestPushButton")}
     </button>
     {notificationTestResult ? (
       <pre
@@ -1083,7 +1082,7 @@ return (
       </pre>
     ) : null}
     <p style={securityNotice}>
-      Firebase acceptance does not guarantee that the notification appeared on the device.
+      {t("sosTestFirebaseWarning")}
     </p>
   </div>
 
@@ -1092,21 +1091,19 @@ return (
   ============================================================ */}
 
   <h2 style={sectionTitle}>
-    Emergency Actions
+    {t("sosEmergencyActions")}
   </h2>
 
 
   <div style={card}>
 
     <h3>
-      🚨 Emergency SOS
+      🚨 {t("sosTitle")}
     </h3>
 
 
     <p style={helpText}>
-      Provide the emergency details below. IFSE will resolve the
-      authoritative response rule and route the emergency through
-      the registered response agency system.
+      {t("sosDispatchSafety")}
     </p>
 
 
@@ -1115,7 +1112,7 @@ return (
     ========================================================== */}
 
     <label style={label}>
-      Emergency Type
+      {t("sosEmergencyType")}
     </label>
 
 
@@ -1132,37 +1129,21 @@ return (
       disabled={isSubmittingSOS}
     >
 
-      <option value="Medical">
-        Medical
-      </option>
+      <option value="Medical">{t("sosMedical")}</option>
 
-      <option value="Fire">
-        Fire
-      </option>
+      <option value="Fire">{t("sosFire")}</option>
 
-      <option value="Police">
-        Police
-      </option>
+      <option value="Police">{t("sosPolice")}</option>
 
-      <option value="Kidnapping">
-        Kidnapping
-      </option>
+      <option value="Kidnapping">{t("sosKidnapping")}</option>
 
-      <option value="Accident">
-        Accident
-      </option>
+      <option value="Accident">{t("sosAccident")}</option>
 
-      <option value="Disaster">
-        Disaster
-      </option>
+      <option value="Disaster">{t("sosDisaster")}</option>
 
-      <option value="Security Threat">
-        Security Threat
-      </option>
+      <option value="Security Threat">{t("sosSecurityThreat")}</option>
 
-      <option value="Missing Person">
-        Missing Person
-      </option>
+      <option value="Missing Person">{t("sosMissingPerson")}</option>
 
     </select>
 
@@ -1172,7 +1153,7 @@ return (
     ========================================================== */}
 
     <label style={label}>
-      Priority
+      {t("sosPriority")}
     </label>
 
 
@@ -1190,19 +1171,19 @@ return (
     >
 
       <option value="Low">
-        Low
+        {t("priorityLow")}
       </option>
 
       <option value="Medium">
-        Medium
+        {t("priorityMedium")}
       </option>
 
       <option value="High">
-        High
+        {t("priorityHigh")}
       </option>
 
       <option value="Critical">
-        Critical
+        {t("priorityCritical")}
       </option>
 
     </select>
@@ -1213,13 +1194,13 @@ return (
     ========================================================== */}
 
     <label style={label}>
-      Emergency Description
+      {t("sosDescription")}
     </label>
 
 
     <textarea
       rows={5}
-      placeholder="Describe what is happening..."
+      placeholder={t("sosDescription")}
       value={sosForm.description}
       onChange={(e) =>
         setSosForm({
@@ -1238,13 +1219,13 @@ return (
     ========================================================== */}
 
     <label style={label}>
-      Location
+      {t("sosLocation")}
     </label>
 
 
     <input
       type="text"
-      placeholder="Enter your current location"
+      placeholder={t("sosLocation")}
       value={sosForm.location}
       onChange={(e) =>
         setSosForm({
@@ -1267,27 +1248,27 @@ return (
       <div>
 
         <strong>
-          📍 GPS Emergency Location
+          📍 {t("sosGpsLocation")}
         </strong>
 
         <p style={gpsText}>
 
-          Latitude:{" "}
+          {t("sosLatitude")}:{" "}
           {sosForm.latitude ||
-            "Not captured"}
+            t("sosNotCaptured")}
 
           <br />
 
-          Longitude:{" "}
+          {t("sosLongitude")}:{" "}
           {sosForm.longitude ||
-            "Not captured"}
+            t("sosNotCaptured")}
 
           <br />
 
-          Accuracy:{" "}
+          {t("sosAccuracy")}:{" "}
           {sosForm.accuracy
-            ? `${sosForm.accuracy} meters`
-            : "Not available"}
+            ? `${sosForm.accuracy} ${t("sosMeters")}`
+            : t("sosNotAvailable")}
 
         </p>
 
@@ -1303,7 +1284,7 @@ return (
         disabled={isSubmittingSOS}
       >
 
-        📍 Capture Current GPS
+        📍 {t("sosCaptureGps")}
 
       </button>
 
@@ -1320,13 +1301,13 @@ return (
     ========================================================== */}
 
     <label style={label}>
-      Additional Responder Notes
+      {t("sosResponderNotes")}
     </label>
 
 
     <textarea
       rows={3}
-      placeholder="Any additional information responders should know..."
+      placeholder={t("sosResponderNotesPlaceholder")}
       value={sosForm.responderNotes}
       onChange={(e) =>
         setSosForm({
@@ -1360,15 +1341,14 @@ return (
     >
 
       {isSubmittingSOS
-        ? "🛡 IFSE Processing Emergency..."
-        : "🚨 Send Emergency SOS"}
+        ? `🛡 ${t("sosProcessing")}`
+        : `🚨 ${t("sosSendButton")}`}
 
     </button>
 
 
     <p style={securityNotice}>
-      🛡 Your SOS is processed through the IFSE emergency
-      dispatch workflow. Do not submit false emergency reports.
+      🛡 {t("sosDispatchSafety")}
     </p>
 
   </div>
@@ -1381,7 +1361,7 @@ return (
   <div style={card}>
 
     <h3>
-      📍 Share Live Location
+      📍 {t("sosShareLocation")}
     </h3>
 
     <ShareLiveLocation />
@@ -1396,7 +1376,7 @@ return (
   <div style={card}>
 
     <h3>
-      👨‍👩‍👧 Trusted Contacts
+      👨‍👩‍👧 {t("trustedContactsTitle")}
     </h3>
 
     <TrustedContacts />
@@ -1411,7 +1391,7 @@ return (
   <div style={card}>
 
     <h3>
-      🤝 Community Assistance
+      🤝 {t("communityAssistance")}
     </h3>
 
     <CommunityAssistance />
@@ -1426,7 +1406,7 @@ return (
   <div style={card}>
 
     <h3>
-      🚑 Emergency Responders
+      🚑 {t("emergencyResponders")}
     </h3>
 
     <EmergencyResponders />
@@ -1441,7 +1421,7 @@ return (
   <div style={card}>
 
     <h3>
-      🛡 IFSE Emergency Monitoring
+      🛡 {t("ifseEmergencyMonitoring")}
     </h3>
 
     <IFSEEmergencyMonitoring />
@@ -1456,7 +1436,7 @@ return (
   <div style={card}>
 
     <h3>
-      📊 Emergency Analytics
+      📊 {t("emergencyAnalytics")}
     </h3>
 
     <EmergencyAnalytics />
@@ -1471,7 +1451,7 @@ return (
   <div style={card}>
 
     <h3>
-      📜 SOS History
+      📜 {t("sosHistory")}
     </h3>
 
     <SOSHistory />

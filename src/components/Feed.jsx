@@ -423,9 +423,7 @@ function Feed() {
         "Inclura Feed Load Error:",
         error
       );
-      setFeedError(
-        "Unable to load posts right now. Please refresh and try again."
-      );
+      setFeedError("feed.loadError");
     } finally {
       setLoading(false);
     }
@@ -436,7 +434,7 @@ function Feed() {
       const user = auth.currentUser;
 
       if (!user) {
-        alert("Please sign in to save a post.");
+        alert(t("feed.signInSave"));
         return;
       }
 
@@ -452,13 +450,13 @@ function Feed() {
           savedPosts: arrayRemove(post.id),
         });
 
-        alert("Post removed");
+        alert(t("feed.postRemoved"));
       } else {
         await updateDoc(userRef, {
           savedPosts: arrayUnion(post.id),
         });
 
-        alert("Post saved");
+        alert(t("feed.postSaved"));
       }
     } catch (error) {
       console.error(
@@ -466,7 +464,7 @@ function Feed() {
         error
       );
 
-      alert("Unable to save post.");
+      alert(t("feed.saveError"));
     }
   }
 
@@ -474,7 +472,7 @@ function Feed() {
     const user = auth.currentUser;
 
     if (!user) {
-      alert("Please sign in to react to a post.");
+      alert(t("feed.signInReact"));
       return;
     }
 
@@ -573,7 +571,7 @@ function Feed() {
 
       alert(
         error?.message ||
-          "Unable to save your reaction. Please try again."
+          t("feed.reactionError")
       );
     } finally {
       setReactingPosts((previous) => {
@@ -759,7 +757,7 @@ function Feed() {
 
     if (!window.speechSynthesis) {
       alert(
-        "Voice guidance is not available in this browser."
+        t("feed.voiceUnavailable")
       );
       return;
     }
@@ -838,21 +836,21 @@ function Feed() {
 
     if (navigator.clipboard) {
       navigator.clipboard.writeText(url).then(
-        () => alert("Post link copied!"),
+        () => alert(t("feed.shareCopied")),
         (error) => {
           console.error(
             "Inclura Share Error:",
             error
           );
 
-          alert("Unable to copy post link.");
+          alert(t("feed.shareCopyError"));
         }
       );
 
       return;
     }
 
-    alert("Sharing is not available in this browser.");
+    alert(t("feed.shareUnavailable"));
   }
 
   function getBadge(post) {
@@ -918,10 +916,10 @@ function Feed() {
             }}
           >
             {loading
-              ? "Loading posts..."
-              : feedError
-                ? feedError
-                : "No posts yet"}
+              ? t("feed.loadingPosts")
+               : feedError
+                ? t(feedError)
+                : t("feed.noPosts")}
           </div>
         ) : (
           filteredPosts.map((post) => {
@@ -1086,7 +1084,7 @@ function Feed() {
                       opacity: 0.7,
                     }}
                   >
-                    Translated to {activeLanguage}
+                    {t("feed.translatedTo", { language: activeLanguage })}
                   </small>
                 )}
 
@@ -1096,10 +1094,10 @@ function Feed() {
                   disabled={isTranslating}
                   aria-label={
                     isTranslating
-                      ? "Translating post"
+                      ? t("feed.translatingPost")
                       : translated
-                        ? `Post translated to ${activeLanguage}`
-                        : "Translate this post"
+                        ? t("feed.postTranslatedTo", { language: activeLanguage })
+                        : t("feed.translateThisPost")
                   }
                   style={{
                     marginTop: "10px",
@@ -1116,10 +1114,10 @@ function Feed() {
                   }}
                 >
                   {isTranslating
-                    ? "🌍 Translating..."
+                    ? `🌍 ${t("feed.translating")}`
                     : translated
-                      ? "🌍 Translated"
-                      : "🌍 Translate"}
+                      ? `🌍 ${t("feed.translated")}`
+                      : `🌍 ${t("feed.translate")}` }
                 </button>
 
                 <div
@@ -1157,8 +1155,8 @@ function Feed() {
                   >
                     ♿{" "}
                     {accessibilityOpen
-                      ? "Close Accessibility"
-                      : "Accessibility Needs & Controls"}
+                      ? t("feed.closeAccessibility")
+                      : t("feed.accessibilityControls")}
                   </button>
 
                   {accessibilityOpen && (
@@ -1181,7 +1179,7 @@ function Feed() {
                           marginBottom: "10px",
                         }}
                       >
-                        Accessibility for this post
+                        {t("feed.accessibilityForPost")}
                       </div>
 
                       <div
@@ -1192,8 +1190,7 @@ function Feed() {
                           color: "#cbd5e1",
                         }}
                       >
-                        Your accessibility needs selected
-                        in Edit Profile:
+                        {t("feed.profileNeeds")}
                       </div>
 
                       {accessibilityNeeds &&
@@ -1234,43 +1231,37 @@ function Feed() {
                             fontSize: "13px",
                           }}
                         >
-                          No specific accessibility need is
-                          currently selected in Edit Profile.
+                          {t("feed.noAccessibilityNeed")}
                         </div>
                       )}
 
                       {visualImpairmentEnabled && (
                         <div style={supportNoticeStyle}>
-                          👁️ Visual impairment support is
-                          active for your profile.
+                          👁️ {t("feed.visualSupport")}
                         </div>
                       )}
 
                       {hearingNeedEnabled && (
                         <div style={supportNoticeStyle}>
-                          👂 Hearing accessibility support is
-                          active for your profile.
+                          👂 {t("feed.hearingSupport")}
                         </div>
                       )}
 
                       {mobilityNeedEnabled && (
                         <div style={supportNoticeStyle}>
-                          ♿ Mobility accessibility support is
-                          active for your profile.
+                          ♿ {t("feed.mobilitySupport")}
                         </div>
                       )}
 
                       {speechImpairmentEnabled && (
                         <div style={supportNoticeStyle}>
-                          💬 Alternative communication support is
-                          active for your profile.
+                          💬 {t("feed.communicationSupport")}
                         </div>
                       )}
 
                       {neurodivergentEnabled && (
                         <div style={supportNoticeStyle}>
-                          🧠 Neurodivergent accessibility
-                          support is active for your profile.
+                          🧠 {t("feed.neurodivergentSupport")}
                         </div>
                       )}
 
@@ -1457,7 +1448,7 @@ function Feed() {
                       navigate(`/post/${post.id}`)
                     }
                   >
-                    💬 Comment
+                    💬 {t("feed.comment")}
                   </button>
 
                   <button
@@ -1466,21 +1457,21 @@ function Feed() {
                       navigate(`/crosspost/${post.id}`)
                     }
                   >
-                    🔀 Cross-post
+                    🔀 {t("feed.crossPost")}
                   </button>
 
                   <button
                     type="button"
                     onClick={() => savePost(post)}
                   >
-                    📌 Save
+                    📌 {t("feed.save")}
                   </button>
 
                   <button
                     type="button"
                     onClick={() => handleShare(post.id)}
                   >
-                    🔗 Share
+                    🔗 {t("feed.share")}
                   </button>
                 </div>
 
@@ -1514,8 +1505,8 @@ function Feed() {
               }}
             >
               {loading
-                ? "Loading..."
-                : "Load More Posts"}
+                ? t("loading")
+                 : t("feed.loadMorePosts")}
             </button>
           </div>
         )}
