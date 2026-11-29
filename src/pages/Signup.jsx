@@ -172,23 +172,23 @@ setError(null);
 const cleanName = fullName.trim().replace(/\s+/g, " ");
 const cleanEmail = email.trim().toLowerCase();
 if (cleanName.length < 2 || cleanName.length > 80) {
-  setError({ message: "Enter your real display name (2–80 characters)." });
+  setError({ message: t("signupDisplayNameError") });
   return;
 }
 if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
-  setError({ message: "Enter a valid email address." });
+  setError({ message: t("signupEmailError") });
   return;
 }
 if (!category) {
-  setError({ message: "Please choose the category that best describes your participation." });
+  setError({ message: t("signupCategoryError") });
   return;
 }
 if (password.length < 12 || !/[A-Z]/.test(password) || !/[a-z]/.test(password) || !/[0-9]/.test(password) || !/[^A-Za-z0-9]/.test(password)) {
-  setError({ message: "Use at least 12 characters with uppercase and lowercase letters, a number and a symbol." });
+  setError({ message: t("signupPasswordError") });
   return;
 }
 if (!acceptedStandards) {
-  setError({ message: "Please agree to follow Inclura's Community Safety Standards before creating an account." });
+  setError({ message: t("signupStandardsError") });
   return;
 }
 setSubmitting(true);
