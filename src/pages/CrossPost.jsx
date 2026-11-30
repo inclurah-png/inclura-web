@@ -806,7 +806,7 @@ function RequestActivityCard({ item, onRetry, processing, prepared = false }) {
             opacity: processing ? 0.6 : 1,
           }}
         >
-          {processing ? t("crossPost.processingSecurely") : t("crossPost.retryWatermark")}
+          {processing ? t("crossPost.processing") : t("crossPost.retryWatermark")}
         </button>
       )}
     </div>
