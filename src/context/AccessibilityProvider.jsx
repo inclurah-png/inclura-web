@@ -136,10 +136,22 @@ export function AccessibilityProvider({ children }) {
       currentUidRef.current = nextUid;
       localOverridesRef.current = {};
       setLocalOverrides({});
-      // Never carry the previous account's language into the next session.
-      setLanguageState("en");
-      void i18n.changeLanguage("en").catch((error) => {
-        console.error("Unable to reset language during account change:", error);
+      // Keep the browser's selected language available on public pages
+      // while the next account's own saved preference is being restored.
+      let browserLanguage = "en";
+      try {
+        if (typeof window !== "undefined") {
+          browserLanguage =
+            window.localStorage.getItem("inclura-language") || "en";
+        }
+      } catch {
+        browserLanguage = "en";
+      }
+      const normalizedBrowserLanguage =
+        normalizePreferredLanguage(browserLanguage);
+      setLanguageState(normalizedBrowserLanguage);
+      void i18n.changeLanguage(normalizedBrowserLanguage).catch((error) => {
+        console.error("Unable to restore browser language during account change:", error);
       });
       saveSequenceRef.current += 1;
       setSaveStatus("idle");
@@ -359,16 +371,15 @@ export function AccessibilityProvider({ children }) {
 
       setLanguageState(normalizedLanguage);
 
-      // Browser storage is guest-only. Signed-in preferences belong to the
-      // account profile so another person on this device cannot inherit them.
-      if (!user?.uid) {
-        try {
-          if (typeof window !== "undefined") {
-            window.localStorage.setItem("inclura-language", normalizedLanguage);
-          }
-        } catch (error) {
-          console.warn("Unable to persist the guest language locally:", error);
+      // Keep the last explicitly selected language available to public pages
+      // (login, signup and password recovery). The signed-in account's own
+      // Firestore preference remains authoritative whenever that account loads.
+      try {
+        if (typeof window !== "undefined") {
+          window.localStorage.setItem("inclura-language", normalizedLanguage);
         }
+      } catch (error) {
+        console.warn("Unable to persist the selected language locally:", error);
       }
 
       void i18n.changeLanguage(normalizedLanguage).catch((error) => {
@@ -586,6 +597,16 @@ export function AccessibilityProvider({ children }) {
         : "en");
 
     const normalizedSavedLanguage = normalizePreferredLanguage(savedLanguage);
+
+    // Synchronize the public-page language with the authenticated account's
+    // saved preference so login and the signed-in experience stay consistent.
+    try {
+      if (typeof window !== "undefined") {
+        window.localStorage.setItem("inclura-language", normalizedSavedLanguage);
+      }
+    } catch (error) {
+      console.warn("Unable to synchronize the account language locally:", error);
+    }
 
     setLanguageState(normalizedSavedLanguage);
 
