@@ -11,6 +11,7 @@ import {
 } from "firebase/firestore";
 
 import { auth, db } from "../firebase";
+import { useTranslation } from "react-i18next";
 
 function getRiskColor(level) {
   switch (String(level || "").toUpperCase()) {
@@ -41,10 +42,11 @@ function formatDate(value) {
     return "Date unavailable";
   }
 
-  return date.toLocaleString();
+  return date.toLocaleString(i18n.language || undefined);
 }
 
 export default function IFSERiskPanel() {
+  const { t, i18n } = useTranslation();
   const [events, setEvents] = useState([]);
   const [loading, setLoading] = useState(true);
   const [authorized, setAuthorized] = useState(false);
@@ -210,33 +212,32 @@ export default function IFSERiskPanel() {
 
   return (
     <main style={page}>
-      <h1>IFSE Risk Monitoring</h1>
+      <h1>{t("ifseRisk.title")}</h1>
 
       <p style={notice}>
-        Security events are shown only after the administrator claim check.
-        Access to the underlying data must also be enforced by Firebase rules.
+        {t("ifseRisk.notice")}
       </p>
 
       {loading && (
-        <p role="status">Authorizing access and loading security events…</p>
+        <p role="status">{t("ifseRisk.loading")}</p>
       )}
 
       {!loading && error && (
         <div role="alert" style={errorBox}>
-          <strong>IFSE monitoring unavailable</strong>
+          <strong>{t("ifseRisk.unavailable")}</strong>
           <p>{error}</p>
           <button
             type="button"
             onClick={() => window.location.reload()}
             style={button}
           >
-            Retry
+            {t("ifseRisk.retry")}
           </button>
         </div>
       )}
 
       {!loading && !error && authorized && events.length === 0 && (
-        <p>No security events were returned by Firestore.</p>
+        <p>{t("ifseRisk.empty")}</p>
       )}
 
       {!loading &&
@@ -273,44 +274,44 @@ export default function IFSERiskPanel() {
                 <span style={{ color: getRiskColor(level) }}>
                   {level}
                 </span>{" "}
-                Risk
+                {t("ifseRisk.risk")}
               </h2>
 
               <p>
-                <strong>Risk Score:</strong>{" "}
+                <strong>{t("ifseRisk.score")}:</strong>{" "}
                 {typeof event.riskScore === "number"
                   ? event.riskScore
-                  : "Not available"}
+                  : t("ifseRisk.notAvailable")}
               </p>
 
               <p>
-                <strong>User ID:</strong>{" "}
-                {event.userId || "Unknown"}
+                <strong>{t("ifseRisk.userId")}:</strong>{" "}
+                {event.userId || t("ifseRisk.unknown")}
               </p>
 
               <p>
-                <strong>Verification ID:</strong>{" "}
-                {event.verificationId || "N/A"}
+                <strong>{t("ifseRisk.verificationId")}:</strong>{" "}
+                {event.verificationId || t("ifseRisk.notAvailable")}
               </p>
 
               <p>
-                <strong>Created:</strong>{" "}
+                <strong>{t("ifseRisk.created")}:</strong>{" "}
                 {formatDate(event.createdAt)}
               </p>
 
               <p>
-                <strong>Review status:</strong>{" "}
-                {event.reviewed ? "Reviewed" : "Pending review"}
+                <strong>{t("ifseRisk.reviewStatus")}:</strong>{" "}
+                {event.reviewed ? t("ifseRisk.reviewed") : t("ifseRisk.pendingReview")}
               </p>
 
               <p>
-                <strong>Resolution status:</strong>{" "}
+                <strong>{t("ifseRisk.resolutionStatus")}:</strong>{" "}
                 {event.resolved
-                  ? "Marked resolved"
-                  : "Open"}
+                  ? t("ifseRisk.resolved")
+                  : t("ifseRisk.open")}
               </p>
 
-              <h3>Reasons</h3>
+              <h3>{t("ifseRisk.reasons")}</h3>
 
               {reasons.length > 0 ? (
                 <ul>
@@ -321,12 +322,12 @@ export default function IFSERiskPanel() {
                   ))}
                 </ul>
               ) : (
-                <p>No reasons were recorded for this event.</p>
+                <p>{t("ifseRisk.noReasons")}</p>
               )}
 
               {event.resolved && (
                 <p>
-                  <strong>Resolved at:</strong>{" "}
+                  <strong>{t("ifseRisk.resolvedAt")}:</strong>{" "}
                   {formatDate(event.resolvedAt)}
                 </p>
               )}
@@ -346,8 +347,8 @@ export default function IFSERiskPanel() {
                     style={button}
                   >
                     {reviewBusy
-                      ? "Saving review…"
-                      : "Mark Reviewed"}
+                      ? t("ifseRisk.savingReview")
+                      : t("ifseRisk.markReviewed")}
                   </button>
                 )}
 
@@ -359,8 +360,8 @@ export default function IFSERiskPanel() {
                     style={button}
                   >
                     {resolveBusy
-                      ? "Saving resolution…"
-                      : "Mark Resolved"}
+                      ? t("ifseRisk.savingResolution")
+                      : t("ifseRisk.markResolved")}
                   </button>
                 )}
               </div>
