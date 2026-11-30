@@ -28,7 +28,7 @@ function getRiskColor(level) {
   }
 }
 
-function formatDate(value) {
+function formatDate(value, locale) {
   if (!value) return "Not recorded";
 
   const date =
@@ -42,7 +42,7 @@ function formatDate(value) {
     return "Date unavailable";
   }
 
-  return date.toLocaleString(i18n.language || undefined);
+  return date.toLocaleString(locale || undefined);
 }
 
 export default function IFSERiskPanel() {
@@ -296,7 +296,7 @@ export default function IFSERiskPanel() {
 
               <p>
                 <strong>{t("ifseRisk.created")}:</strong>{" "}
-                {formatDate(event.createdAt)}
+                {formatDate(event.createdAt, i18n.language)}
               </p>
 
               <p>
@@ -328,7 +328,7 @@ export default function IFSERiskPanel() {
               {event.resolved && (
                 <p>
                   <strong>{t("ifseRisk.resolvedAt")}:</strong>{" "}
-                  {formatDate(event.resolvedAt)}
+                  {formatDate(event.resolvedAt, i18n.language)}
                 </p>
               )}
 
