@@ -54,6 +54,7 @@ const ReelsSystem = lazy(() => import("./pages/ReelsSystem"));
 const CreateReelPage = lazy(() => import("./pages/CreateReelPage"));
 const AccessibilityHub = lazy(() => import("./pages/AccessibilityHub"));
 const OpportunitiesHub = lazy(() => import("./pages/OpportunitiesHub"));
+const OpportunityDetails = lazy(() => import("./pages/OpportunityDetails"));
 const CareGigs = lazy(() => import("./pages/CareGigs"));
 const CareRequestPage = lazy(() => import("./pages/CareRequestPage"));
 const MentorHub = lazy(() => import("./pages/MentorHub"));
@@ -406,6 +407,15 @@ function App() {
         element={
           <ProtectedRoute>
             <OpportunitiesHub />
+          </ProtectedRoute>
+        }
+      />
+
+      <Route
+        path="/opportunity/:id"
+        element={
+          <ProtectedRoute>
+            <OpportunityDetails />
           </ProtectedRoute>
         }
       />
