@@ -106,7 +106,7 @@ function valuesMatch(left, right) {
 }
 
 export function AccessibilityProvider({ children }) {
-  const { user, userProfile } = useAuth();
+  const { user, userProfile, profileLoading } = useAuth();
 
   const [language, setLanguageState] = useState("en");
   const [fontScale, setFontScaleState] = useState(1);
@@ -544,9 +544,8 @@ export function AccessibilityProvider({ children }) {
    * RESTORE SAVED SETTINGS
    */
   useEffect(() => {
-    if (!user?.uid || !userProfile || userProfile.uid !== user.uid) {
-      if (!user?.uid) {
-        let storedGuestLanguage = "en";
+    if (!user?.uid) {
+      let storedGuestLanguage = "en";
 
         try {
           if (typeof window !== "undefined") {
@@ -570,9 +569,14 @@ export function AccessibilityProvider({ children }) {
         setHighContrastState(false);
         setReducedMotionState(false);
         setVoiceEnabledState(false);
-        shutdownAccessibilityRuntime();
-      }
+      shutdownAccessibilityRuntime();
+      return;
+    }
 
+    // Wait for this account's Firestore profile before applying a fallback.
+    // This prevents a temporary English placeholder from overwriting the
+    // browser language before the account's saved language is received.
+    if (profileLoading || !userProfile || userProfile.uid !== user.uid) {
       return;
     }
 
@@ -675,7 +679,7 @@ export function AccessibilityProvider({ children }) {
         ? savedVoiceEnabled
         : false
     );
-  }, [userProfile, user?.uid, localOverrides]);
+  }, [userProfile, user?.uid, profileLoading, localOverrides]);
 
   /*
    * APPLY CORE ACCESSIBILITY PREFERENCES ACROSS THE WHOLE APP.
