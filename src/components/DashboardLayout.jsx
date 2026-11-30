@@ -28,8 +28,10 @@ function DashboardLayout({ children }) {
 
   return (
     <>
-      <style>{`@media (max-width: 760px) {
+      <style>{`.inclura-mobile-bottom-nav { display: none !important; }
+      @media (max-width: 760px) {
         .inclura-mobile-menu-button { display: block !important; }
+        .inclura-mobile-bottom-nav { display: flex !important; }
         .inclura-mobile-sidebar {
           display: none !important;
           position: fixed !important;
