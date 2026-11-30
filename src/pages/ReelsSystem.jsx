@@ -142,7 +142,7 @@ function ReelsSystem() {
 
         <div style={grid}>
           {reels.map((reel) => {
-            const author = reel.userName || "Inclura user";
+            const author = reel.userName || t("reelsFeed.fallbackAuthor");
             const reactions = Object.values(reel.reactions || {}).reduce((sum, value) => sum + (Number(value) || 0), 0);
             return (
               <article key={reel.id} style={card}>
@@ -150,7 +150,7 @@ function ReelsSystem() {
                   <div><strong>{author}</strong>{reel.role && <div style={role}>{reel.role}</div>}</div>
                   {reel.verified && <span>✓ {t("reelsFeed.verified")}</span>}
                 </div>
-                <video controls preload="metadata" aria-label={`Video post by ${author}`} style={video}>
+                <video controls preload="metadata" aria-label={t("reelsFeed.videoByAuthor", { author })} style={video}>
                   <source src={reel.videoUrl} type="video/mp4" />
                 </video>
                 {reel.text && <p style={text}>{reel.text}</p>}
