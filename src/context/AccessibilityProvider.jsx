@@ -108,7 +108,18 @@ function valuesMatch(left, right) {
 export function AccessibilityProvider({ children }) {
   const { user, userProfile, profileLoading } = useAuth();
 
-  const [language, setLanguageState] = useState("en");
+  const [language, setLanguageState] = useState(() => {
+    // Resolve the saved language before first render so login and dashboard
+    // do not briefly initialize in different languages.
+    try {
+      if (typeof window !== "undefined") {
+        return normalizePreferredLanguage(window.localStorage.getItem("inclura-language") || "en");
+      }
+    } catch (error) {
+      console.warn("Unable to read the saved Inclura language:", error);
+    }
+    return "en";
+  });
   const [fontScale, setFontScaleState] = useState(1);
   const [highContrast, setHighContrastState] = useState(false);
   const [reducedMotion, setReducedMotionState] = useState(false);
