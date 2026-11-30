@@ -577,8 +577,8 @@ function CrossPost() {
           <>
             <p style={styles.helper}>
               {selectedPlatforms.length === 0
-                ? "{t("crossPost.selectDestination")}"
-                : "{t("crossPost.reviewRequest")}"}
+                ? {t("crossPost.selectDestination")}
+                : {t("crossPost.reviewRequest")}}
             </p>
 
             <button
@@ -593,8 +593,8 @@ function CrossPost() {
               aria-busy={creatingRequest}
             >
               {creatingRequest
-                ? "{t("crossPost.creating")}"
-                : "{t("crossPost.confirmPrepare")}"}
+                ? {t("crossPost.creating")}
+                : {t("crossPost.confirmPrepare")}}
             </button>
           </>
         ) : (
@@ -694,8 +694,8 @@ function CrossPost() {
         <h2 style={styles.sectionTitle}>{t("crossPost.activity")}</h2>
 
         <div style={styles.statsGrid}>
-          <StatCard title="{t("crossPost.recentRequests")}" value={stats.requests} />
-          <StatCard title="{t("crossPost.awaitingProcessing")}" value={stats.pending} />
+          <StatCard title={t("crossPost.recentRequests")} value={stats.requests} />
+          <StatCard title={t("crossPost.awaitingProcessing")} value={stats.pending} />
         </div>
 
         {requestStats.length > 0 && (
@@ -769,6 +769,7 @@ function CrossPost() {
 }
 
 function RequestActivityCard({ item, onRetry, processing, prepared = false }) {
+  const { t } = useTranslation();
   const watermarkStatus = item.watermark?.status || "awaiting confirmation";
   const platforms = Array.isArray(item.platforms) ? item.platforms.join(", ") : "No destination recorded";
 
@@ -807,7 +808,7 @@ function RequestActivityCard({ item, onRetry, processing, prepared = false }) {
             opacity: processing ? 0.6 : 1,
           }}
         >
-          {processing ? "Processing securely…" : "{t("crossPost.retryWatermark")}"}
+          {processing ? "Processing securely…" : {t("crossPost.retryWatermark")}}
         </button>
       )}
     </div>
@@ -815,14 +816,15 @@ function RequestActivityCard({ item, onRetry, processing, prepared = false }) {
 }
 
 function PublicationStatusCard({ item }) {
+  const { t } = useTranslation();
   const publishing = item.publishing || {};
   const confirmed = publishing.status === "published" && publishing.completed === true;
   const failed = publishing.status === "failed";
   const statusText = confirmed
-    ? "{t("crossPost.publishedConfirmed")}"
+    ? {t("crossPost.publishedConfirmed")}
     : failed
-      ? "{t("crossPost.publicationFailed")}"
-      : "{t("crossPost.notPublished")}";
+      ? {t("crossPost.publicationFailed")}
+      : {t("crossPost.notPublished")};
   const platforms = Array.isArray(item.platforms) ? item.platforms.join(", ") : "No destination recorded";
 
   return (
