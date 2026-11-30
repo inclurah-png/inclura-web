@@ -577,8 +577,7 @@ function CrossPost() {
           <>
             <p style={styles.helper}>
               {selectedPlatforms.length === 0
-                ? {t("crossPost.selectDestination")}
-                : {t("crossPost.reviewRequest")}}
+                ? t("crossPost.selectDestination") : t("crossPost.reviewRequest")}
             </p>
 
             <button
@@ -593,8 +592,7 @@ function CrossPost() {
               aria-busy={creatingRequest}
             >
               {creatingRequest
-                ? {t("crossPost.creating")}
-                : {t("crossPost.confirmPrepare")}}
+                ? t("crossPost.creating") : t("crossPost.confirmPrepare")}
             </button>
           </>
         ) : (
@@ -823,8 +821,7 @@ function PublicationStatusCard({ item }) {
   const statusText = confirmed
     ? {t("crossPost.publishedConfirmed")}
     : failed
-      ? {t("crossPost.publicationFailed")}
-      : {t("crossPost.notPublished")};
+      ? t("crossPost.publicationFailed") : t("crossPost.notPublished");
   const platforms = Array.isArray(item.platforms) ? item.platforms.join(", ") : "No destination recorded";
 
   return (
