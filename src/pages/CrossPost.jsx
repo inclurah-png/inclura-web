@@ -819,7 +819,7 @@ function PublicationStatusCard({ item }) {
   const confirmed = publishing.status === "published" && publishing.completed === true;
   const failed = publishing.status === "failed";
   const statusText = confirmed
-    ? {t("crossPost.publishedConfirmed")}
+    ? t("crossPost.publishedConfirmed")
     : failed
       ? t("crossPost.publicationFailed") : t("crossPost.notPublished");
   const platforms = Array.isArray(item.platforms) ? item.platforms.join(", ") : "No destination recorded";
