@@ -16,12 +16,14 @@ import {
 } from "firebase/firestore";
 
 import { auth, db } from "../firebase";
+import { useTranslation } from "react-i18next";
 
 const INCLURA_WATERMARK = "INCLURA — Inclusion comes first. Connect across languages. Create with purpose. Be seen, heard and included. Built for accessibility and meaningful connection, with support for 10 languages.";
 
 function CrossPost() {
   const { id } = useParams();
   const navigate = useNavigate();
+  const { t } = useTranslation();
 
   const [post, setPost] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -56,17 +58,17 @@ function CrossPost() {
         if (snap.exists()) {
           const sourcePost = { id: snap.id, ...snap.data() };
           if (!auth.currentUser || sourcePost.userId !== auth.currentUser.uid) {
-            setError("You can only cross-post content that you created.");
+            setError(t("crossPost.ownContent"));
             setPost(null);
           } else {
             setPost(sourcePost);
           }
         } else {
-          setError("This source post could not be found.");
+          setError(t("crossPost.notFound"));
         }
       } catch (err) {
         console.error("Unable to load cross-post source:", err);
-        setError("Unable to load this post.");
+        setError(t("crossPost.loadError"));
       } finally {
         setLoading(false);
       }
@@ -75,7 +77,7 @@ function CrossPost() {
     if (id) {
       loadPost();
     } else {
-      setError("This cross-post link is missing its source post ID.");
+      setError(t("crossPost.missingId"));
       setLoading(false);
     }
   }, [id]);
@@ -121,11 +123,11 @@ function CrossPost() {
 
   async function shareToPlatform(platformId) {
     if (visibility !== "public") {
-      setError("Choose Public visibility before sharing a post link outside Inclura.");
+      setError(t("crossPost.publicRequired"));
       return;
     }
     if ((post?.imageUrl || post?.videoUrl) && watermarkStatus !== "completed") {
-      setError("Wait until Inclura confirms the watermarked media copy is ready.");
+      setError(t("crossPost.watermarkWait"));
       return;
     }
 
@@ -261,7 +263,7 @@ function CrossPost() {
 
     const uid = auth.currentUser?.uid;
     if (!uid) {
-      setError("Please sign in before creating a cross-post request.");
+      setError(t("crossPost.signIn"));
       return;
     }
 
@@ -391,7 +393,7 @@ function CrossPost() {
           ← Back
         </button>
         <section style={styles.card}>
-          <h1>Cross-Post</h1>
+          <h1>{t("crossPost.title")}</h1>
           <p>Post not found.</p>
         </section>
       </main>
@@ -407,7 +409,7 @@ function CrossPost() {
       <header style={styles.header}>
         <span aria-hidden="true" style={styles.headerIcon}>📤</span>
         <div>
-          <h1 style={styles.title}>Cross-Post</h1>
+          <h1 style={styles.title}>{t("crossPost.title")}</h1>
           <p style={styles.subtitle}>
             Share an Inclura post to selected external platforms through a controlled,
             secure workflow.
@@ -516,7 +518,7 @@ function CrossPost() {
           onChange={(event) => setVisibility(event.target.value)}
           style={styles.select}
         >
-          <option value="public">Public</option>
+          <option value="public">{t("crossPost.public")}</option>
           <option value="followers">Followers / connections</option>
         </select>
       </section>
