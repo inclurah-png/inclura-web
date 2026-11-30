@@ -2,10 +2,12 @@ import { useEffect, useMemo, useState } from "react";
 import { arrayRemove, arrayUnion, collection, doc, getDoc, getDocs, limit, orderBy, query, updateDoc } from "firebase/firestore";
 import { useNavigate } from "react-router-dom";
 import DashboardLayout from "../components/DashboardLayout";
+import { useTranslation } from "react-i18next";
 import { auth, db } from "../firebase";
 
 function ReelsSystem() {
   const navigate = useNavigate();
+  const { t } = useTranslation();
   const [reels, setReels] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -22,7 +24,7 @@ function ReelsSystem() {
         .filter((post) => typeof post.videoUrl === "string" && post.videoUrl.trim()));
     } catch (loadError) {
       console.error("Inclura Reels Load Error:", loadError);
-      setError("Unable to load video posts right now. Please refresh and try again.");
+      setError(t("reelsFeed.loadError"));
     } finally {
       setLoading(false);
     }
@@ -33,7 +35,7 @@ function ReelsSystem() {
 
   async function reactToReel(reelId) {
     const user = auth.currentUser;
-    if (!user) { alert("Please sign in to react to a Reel."); return; }
+    if (!user) { alert(t("reelsFeed.reactSignIn")); return; }
     if (reacting[reelId]) return;
     setReacting((current) => ({ ...current, [reelId]: true }));
     try {
@@ -48,7 +50,7 @@ function ReelsSystem() {
       setReels((current) => current.map((item) => item.id === reelId ? { ...item, reactions: result.reactions, userReactions: result.userReactions || item.userReactions } : item));
     } catch (actionError) {
       console.error("Inclura Reel reaction error:", actionError);
-      alert(actionError.message || "Unable to save your reaction.");
+      alert(t("reelsFeed.reactError"));
     } finally {
       setReacting((current) => ({ ...current, [reelId]: false }));
     }
@@ -56,24 +58,24 @@ function ReelsSystem() {
 
   async function toggleSave(reelId) {
     const user = auth.currentUser;
-    if (!user) { alert("Please sign in to save a Reel."); return; }
+    if (!user) { alert(t("reelsFeed.saveSignIn")); return; }
     if (saving[reelId]) return;
     setSaving((current) => ({ ...current, [reelId]: true }));
     try {
       const userRef = doc(db, "users", user.uid);
       const userSnap = await getDoc(userRef);
-      if (!userSnap.exists()) throw new Error("Your member profile could not be found.");
+      if (!userSnap.exists()) throw new Error(t("reelsFeed.profileMissing"));
       const savedPosts = Array.isArray(userSnap.data().savedPosts) ? userSnap.data().savedPosts : [];
       if (savedPosts.includes(reelId)) {
         await updateDoc(userRef, { savedPosts: arrayRemove(reelId) });
-        alert("Reel removed from Saved Posts.");
+        alert(t("reelsFeed.removedSaved"));
       } else {
         await updateDoc(userRef, { savedPosts: arrayUnion(reelId) });
-        alert("Reel saved successfully.");
+        alert(t("reelsFeed.savedSuccess"));
       }
     } catch (actionError) {
       console.error("Inclura Reel save error:", actionError);
-      alert(actionError.message || "Unable to save this Reel.");
+      alert(t("reelsFeed.saveError"));
     } finally {
       setSaving((current) => ({ ...current, [reelId]: false }));
     }
@@ -83,17 +85,17 @@ function ReelsSystem() {
     const url = window.location.origin + "/post/" + reelId;
     try {
       if (navigator.share) {
-        await navigator.share({ title: "Inclura Reel", url });
+        await navigator.share({ title: t("reelsFeed.title"), url });
       } else if (navigator.clipboard?.writeText) {
         await navigator.clipboard.writeText(url);
-        alert("Reel link copied.");
+        alert(t("reelsFeed.copied"));
       } else {
-        throw new Error("Sharing is not available in this browser.");
+        throw new Error(t("reelsFeed.shareUnavailable"));
       }
     } catch (shareError) {
       if (shareError?.name !== "AbortError") {
         console.error("Inclura Reel share error:", shareError);
-        alert(shareError.message || "Unable to share this Reel.");
+        alert(t("reelsFeed.shareError"));
       }
     }
   }
@@ -112,29 +114,29 @@ function ReelsSystem() {
       <main style={page} aria-labelledby="reels-title">
         <div style={header}>
           <div>
-            <h1 id="reels-title">🎥 Inclura Reels</h1>
-            <p style={muted}>Published Inclura video posts are shown here as the Reels feed.</p>
+            <h1 id="reels-title">🎥 {t("reelsFeed.title")}</h1>
+            <p style={muted}>{t("reelsFeed.subtitle")}</p>
           </div>
           <div style={actions}>
-            <button type="button" style={button} onClick={() => navigate("/create-reel")}>🎬 Create Reel</button>
-            <button type="button" style={secondaryButton} onClick={loadReels} disabled={loading}>{loading ? "Refreshing..." : "↻ Refresh"}</button>
+            <button type="button" style={button} onClick={() => navigate("/create-reel")}>🎬 {t("reelsFeed.create")}</button>
+            <button type="button" style={secondaryButton} onClick={loadReels} disabled={loading}>{loading ? t("reelsFeed.refreshing") : "↻ " + t("reelsFeed.refresh")}</button>
           </div>
         </div>
 
-        <section style={statsGrid} aria-label="Reels statistics">
-          <Stat label="Video posts" value={stats.videos} />
-          <Stat label="Reactions" value={stats.likes} />
-          <Stat label="Comments" value={stats.comments} />
+        <section style={statsGrid} aria-label={t("reelsFeed.title")}>
+          <Stat label={t("reelsFeed.videoPosts")} value={stats.videos} />
+          <Stat label={t("reelsFeed.reactions")} value={stats.likes} />
+          <Stat label={t("reelsFeed.comments")} value={stats.comments} />
         </section>
 
         {error && <div role="alert" style={errorBox}>{error}</div>}
-        {loading && !reels.length && <div style={card} role="status">Loading Inclura video posts...</div>}
+        {loading && !reels.length && <div style={card} role="status">{t("reelsFeed.loading")}</div>}
 
         {!loading && !error && reels.length === 0 && (
           <div style={card}>
-            <h2>No Reels yet</h2>
-            <p style={muted}>There are no published video posts yet. Use Create Reel to publish through the existing post system.</p>
-            <button type="button" style={button} onClick={() => navigate("/create-reel")}>🎬 Create the first Reel</button>
+            <h2>{t("reelsFeed.emptyTitle")}</h2>
+            <p style={muted}>{t("reelsFeed.emptyDescription")}</p>
+            <button type="button" style={button} onClick={() => navigate("/create-reel")}>🎬 {t("reelsFeed.createFirst")}</button>
           </div>
         )}
 
@@ -146,14 +148,14 @@ function ReelsSystem() {
               <article key={reel.id} style={card}>
                 <div style={authorRow}>
                   <div><strong>{author}</strong>{reel.role && <div style={role}>{reel.role}</div>}</div>
-                  {reel.verified && <span>✓ Verified</span>}
+                  {reel.verified && <span>✓ {t("reelsFeed.verified")}</span>}
                 </div>
                 <video controls preload="metadata" aria-label={`Video post by ${author}`} style={video}>
                   <source src={reel.videoUrl} type="video/mp4" />
                 </video>
                 {reel.text && <p style={text}>{reel.text}</p>}
                 {Array.isArray(reel.accessibilityTags) && reel.accessibilityTags.length > 0 && (
-                  <div style={tags} aria-label="Accessibility features">
+                  <div style={tags} aria-label={t("reelsFeed.accessibility")}>
                     {reel.accessibilityTags.map((tag) => <span key={tag} style={tagStyle}>♿ {tag}</span>)}
                   </div>
                 )}
@@ -162,11 +164,11 @@ function ReelsSystem() {
                   <span>💬 {Number(reel.commentCount || 0)}</span>
                 </div>
                 <div style={{ ...meta, marginTop: "12px" }}>
-                  <button type="button" style={linkButton} disabled={Boolean(reacting[reel.id])} onClick={() => reactToReel(reel.id)}>{reacting[reel.id] ? "Reacting..." : "❤️ Like"}</button>
-                  <button type="button" style={linkButton} onClick={() => navigate(`/post/${reel.id}`)}>💬 Comment</button>
-                  <button type="button" style={linkButton} disabled={Boolean(saving[reel.id])} onClick={() => toggleSave(reel.id)}>{saving[reel.id] ? "Saving..." : "🔖 Save"}</button>
-                  <button type="button" style={linkButton} onClick={() => shareReel(reel.id)}>↗ Share</button>
-                  <button type="button" style={linkButton} onClick={() => navigate(`/post/${reel.id}`)}>Open publication</button>
+                  <button type="button" style={linkButton} disabled={Boolean(reacting[reel.id])} onClick={() => reactToReel(reel.id)}>{reacting[reel.id] ? t("reelsFeed.reacting") : "❤️ " + t("reelsFeed.like")}</button>
+                  <button type="button" style={linkButton} onClick={() => navigate(`/post/${reel.id}`)}>💬 {t("reelsFeed.comment")}</button>
+                  <button type="button" style={linkButton} disabled={Boolean(saving[reel.id])} onClick={() => toggleSave(reel.id)}>{saving[reel.id] ? t("reelsFeed.saving") : "🔖 " + t("reelsFeed.save")}</button>
+                  <button type="button" style={linkButton} onClick={() => shareReel(reel.id)}>↗ {t("reelsFeed.share")}</button>
+                  <button type="button" style={linkButton} onClick={() => navigate(`/post/${reel.id}`)}>{t("reelsFeed.openPublication")}</button>
                 </div>
               </article>
             );
