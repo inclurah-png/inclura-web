@@ -5,6 +5,7 @@ import LanguageDetector from "i18next-browser-languagedetector";
 const resources = {
   en: {
   translation: {
+    "socialConnections.loadError": "Unable to load your social connections right now.",
     "socialConnections.title": "Social Connections",
     "socialConnections.description": "Connect your own accounts only through official platform authorization. Connections are not available until each publishing integration is configured.",
     "socialConnections.securityTitle": "Account security",
@@ -1358,6 +1359,7 @@ returnHome: "Return Home",
 
   yo: {
   translation: {
+    "socialConnections.loadError": "A kò lè ṣí àwọn ìsopọ̀ àwùjọ rẹ báyìí.",
     "socialConnections.title": "Àwọn ìsopọ̀ àwùjọ",
     "socialConnections.description": "So àwọn àkọọ́lẹ̀ tirẹ pọ̀ nípasẹ̀ ìfọwọ́sí òfin ti pẹpẹ kọ̀ọ̀kan nìkan. Ìsopọ̀ kò ní sí títí a ó fi ṣètò iṣẹ́ ìtẹ̀jáde kọ̀ọ̀kan.",
     "socialConnections.securityTitle": "Ààbò àkọọ́lẹ̀",
@@ -2693,6 +2695,7 @@ returnHome: "Padà sí Ilé",
 
   ig: {
   translation: {
+    "socialConnections.loadError": "Anyị enweghị ike ibunye njikọ ọha gị ugbu a.",
     "socialConnections.title": "Njikọ Ọha",
     "socialConnections.description": "Jikọọ naanị akaụntụ nke gị site na ikike gọọmentị nke nyiwe ọ bụla. Njikọ agaghị adị ruo mgbe ahaziri ọrụ mbipụta nke ọ bụla.",
     "socialConnections.securityTitle": "Nchekwa Akaụntụ",
@@ -4005,6 +4008,7 @@ returnHome: "Laghachi n'ụlọ",
 
   ha: {
   translation: {
+    "socialConnections.loadError": "Ba za mu iya loda haɗin kafofin sadarwarka yanzu ba.",
     "socialConnections.title": "Haɗin Kafofin Sadarwa",
     "socialConnections.description": "Haɗa asusunka ta hanyar izinin hukuma na kowane dandali kawai. Ba za a samu haɗi ba sai an tsara kowace hanyar wallafawa.",
     "socialConnections.securityTitle": "Tsaron Asusun",
@@ -5317,6 +5321,7 @@ returnHome: "Komawa Gida",
 
   fr: {
   translation: {
+    "socialConnections.loadError": "Impossible de charger vos connexions sociales pour le moment.",
     "socialConnections.title": "Connexions sociales",
     "socialConnections.description": "Connectez vos propres comptes uniquement via l’autorisation officielle de chaque plateforme. Les connexions ne seront disponibles qu’après configuration de chaque intégration de publication.",
     "socialConnections.securityTitle": "Sécurité du compte",
@@ -6681,6 +6686,7 @@ returnHome: "Retour à l’accueil",
 
   ar: {
   translation: {
+    "socialConnections.loadError": "تعذّر تحميل اتصالاتك الاجتماعية حاليًا.",
     "socialConnections.title": "الاتصالات الاجتماعية",
     "socialConnections.description": "اربط حساباتك الخاصة من خلال التفويض الرسمي لكل منصة فقط. لن تتوفر الاتصالات حتى يتم إعداد تكامل النشر لكل منصة.",
     "socialConnections.securityTitle": "أمان الحساب",
@@ -8045,6 +8051,7 @@ returnHome: "العودة إلى الرئيسية",
 
   es: {
   translation: {
+    "socialConnections.loadError": "No se pudieron cargar tus conexiones sociales en este momento.",
     "socialConnections.title": "Conexiones sociales",
     "socialConnections.description": "Conecta tus propias cuentas únicamente mediante la autorización oficial de cada plataforma. Las conexiones no estarán disponibles hasta que se configure cada integración de publicación.",
     "socialConnections.securityTitle": "Seguridad de la cuenta",
@@ -9497,6 +9504,7 @@ returnHome: "Volver al inicio",
 
   zh: {
   translation: {
+    "socialConnections.loadError": "目前无法加载您的社交账号连接。",
     "socialConnections.title": "社交账号连接",
     "socialConnections.description": "仅通过各平台的官方授权连接您自己的账号。只有在相应发布集成配置完成后，连接功能才会开放。",
     "socialConnections.securityTitle": "账号安全",
@@ -10830,6 +10838,7 @@ returnHome: "返回首页",
 
   pt: {
   translation: {
+    "socialConnections.loadError": "Não foi possível carregar suas conexões sociais agora.",
     "socialConnections.title": "Conexões sociais",
     "socialConnections.description": "Conecte suas próprias contas somente por meio da autorização oficial de cada plataforma. As conexões ficarão disponíveis quando cada integração de publicação estiver configurada.",
     "socialConnections.securityTitle": "Segurança da conta",
@@ -12192,6 +12201,7 @@ returnHome: "Voltar ao início",
   
   sw: {
   translation: {
+    "socialConnections.loadError": "Imeshindikana kupakia miunganisho yako ya mitandao ya kijamii kwa sasa.",
     "socialConnections.title": "Miunganisho ya Mitandao ya Kijamii",
     "socialConnections.description": "Unganisha akaunti zako kupitia idhini rasmi ya kila jukwaa pekee. Miunganisho haitapatikana hadi kila huduma ya uchapishaji isanidiwe.",
     "socialConnections.securityTitle": "Usalama wa Akaunti",
