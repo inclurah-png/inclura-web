@@ -17,6 +17,7 @@ function DashboardLayout({ children }) {
 
     try {
       await updateDoc(doc(db, "users", user.uid), {
+        language: languageCode,
         preferredLanguage: languageCode,
       });
       console.log("Preferred language saved:", languageCode);
