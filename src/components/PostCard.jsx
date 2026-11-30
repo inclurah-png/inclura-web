@@ -1,5 +1,7 @@
 import { useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
+import { doc, getDoc } from "firebase/firestore";
+import { auth, db } from "../firebase";
 
 function PostCard({
   postId,
@@ -27,9 +29,14 @@ function PostCard({
 
   async function sharePost() {
     if (!postId || typeof window === "undefined") return;
-    const url = `${window.location.origin}/share/${encodeURIComponent(postId)}`;
-
     try {
+      if (!auth.currentUser) throw new Error("Please sign in to share this post.");
+      const publicShare = await getDoc(doc(db, "publicSharedPosts", postId));
+      if (!publicShare.exists() || publicShare.data().active !== true) {
+        throw new Error("This post has not been made publicly shareable by its author.");
+      }
+      const url = `${window.location.origin}/share/${encodeURIComponent(postId)}`;
+
       if (navigator.share) {
         await navigator.share({
           title: `${name || "Inclura"} — Inclura post`,
