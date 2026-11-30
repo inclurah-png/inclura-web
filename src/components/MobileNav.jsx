@@ -8,16 +8,17 @@ function MobileNav() {
   const { t } = useTranslation();
 
   const items = [
-    { label: t("home"), path: "/", Icon: Home },
-    { label: t("reels"), path: "/reels-system", Icon: Clapperboard },
-    { label: t("createReelNav"), path: "/create-reel", Icon: Plus },
-    { label: t("messages"), path: "/messages", Icon: MessageCircle },
-    { label: t("profile"), path: "/profile", Icon: UserRound },
+    { label: t("home"), path: "/", Icon: Home, color: "#38bdf8" },
+    { label: t("reels"), path: "/reels-system", Icon: Clapperboard, color: "#f472b6" },
+    { label: t("createReelNav"), path: "/create-reel", Icon: Plus, color: "#4ade80" },
+    { label: t("messages"), path: "/messages", Icon: MessageCircle, color: "#a78bfa" },
+    { label: t("profile"), path: "/profile", Icon: UserRound, color: "#fbbf24" },
   ];
 
   return (
     <nav
       aria-label={t("mobileNavigation")}
+      className="inclura-mobile-bottom-nav"
       style={{
         position: "fixed",
         bottom: 0,
@@ -32,7 +33,7 @@ function MobileNav() {
         zIndex: 999,
       }}
     >
-      {items.map(({ label, path, Icon }) => {
+      {items.map(({ label, path, Icon, color }) => {
         const active = path === "/"
           ? location.pathname === "/"
           : location.pathname === path || location.pathname.startsWith(path + "/");
@@ -55,12 +56,12 @@ function MobileNav() {
               background: "transparent",
               border: "none",
               borderRadius: 10,
-              color: active ? "#d4af37" : "white",
+              color: active ? "#d4af37" : color,
               cursor: "pointer",
             }}
           >
             <Icon size={22} aria-hidden="true" />
-            <span style={{ fontSize: 10, lineHeight: 1.2 }}>{label}</span>
+            <span style={{ fontSize: 10, lineHeight: 1.2, color: active ? "#d4af37" : "#cbd5e1" }}>{label}</span>
           </button>
         );
       })}
