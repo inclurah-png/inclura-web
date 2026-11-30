@@ -830,27 +830,31 @@ function Feed() {
     navigate("/accessibility");
   }
 
-  function handleShare(postId) {
-    const url =
-      `${window.location.origin}/post/${postId}`;
-
-    if (navigator.clipboard) {
-      navigator.clipboard.writeText(url).then(
-        () => alert(t("feed.shareCopied")),
-        (error) => {
-          console.error(
-            "Inclura Share Error:",
-            error
-          );
-
-          alert(t("feed.shareCopyError"));
-        }
-      );
-
+  async function handleShare(postId) {
+    if (!postId || !auth.currentUser) {
+      alert(t("feed.shareUnavailable"));
       return;
     }
 
-    alert(t("feed.shareUnavailable"));
+    try {
+      const publicShare = await getDoc(doc(db, "publicSharedPosts", postId));
+      if (!publicShare.exists() || publicShare.data().active !== true) {
+        alert(t("feed.shareUnavailable"));
+        return;
+      }
+
+      const url = `${window.location.origin}/share/${encodeURIComponent(postId)}`;
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(url);
+        alert(t("feed.shareCopied"));
+        return;
+      }
+
+      window.prompt(t("feed.shareUnavailable"), url);
+    } catch (error) {
+      console.error("Inclura Share Error:", error);
+      alert(t("feed.shareCopyError"));
+    }
   }
 
   function getBadge(post) {
