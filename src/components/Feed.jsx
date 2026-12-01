@@ -27,6 +27,7 @@ import {
   saveTranslation,
 } from "../translation/textTranslator";
 import { useAccessibility } from "../context/AccessibilityProvider";
+import Icon from "./Icon";
 
 const API_BASE_URL = (
   import.meta.env.VITE_AI_BACKEND_URL ||
@@ -1354,7 +1355,7 @@ function Feed() {
                             currentAccessibility.textOnly
                           )}
                         >
-                          📝{" "}
+                          <Icon name="fileText" size={16} />{" "}
                           {currentAccessibility.textOnly
                             ? t("showMedia", { defaultValue: "Show Media" })
                             : t("textOnly", { defaultValue: "Text Only" })}
@@ -1448,7 +1449,7 @@ function Feed() {
                       navigate(`/post/${post.id}`)
                     }
                   >
-                    💬 {t("feed.comment")}
+                    <Icon name="comment" size={17} /> {t("feed.comment")}
                   </button>
 
                   <button
@@ -1457,21 +1458,21 @@ function Feed() {
                       navigate(`/crosspost/${post.id}`)
                     }
                   >
-                    🔀 {t("feed.crossPost")}
+                    <Icon name="shuffle" size={17} /> {t("feed.crossPost")}
                   </button>
 
                   <button
                     type="button"
                     onClick={() => savePost(post)}
                   >
-                    📌 {t("feed.save")}
+                    <Icon name="bookmark" size={17} /> {t("feed.save")}
                   </button>
 
                   <button
                     type="button"
                     onClick={() => handleShare(post.id)}
                   >
-                    🔗 {t("feed.share")}
+                    <Icon name="share" size={17} /> {t("feed.share")}
                   </button>
                 </div>
 
