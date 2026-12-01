@@ -268,20 +268,20 @@ function CrossPost() {
     }
 
     if (!post?.id) {
-      setError("Post information is unavailable.");
+      setError(t("crossPost.notFound"));
       return;
     }
 
     const hasImage = Boolean(post.imageUrl);
     const hasVideo = Boolean(post.videoUrl);
     if (hasImage && hasVideo) {
-      setError("This cross-post flow currently supports text-only posts or one media file at a time. Please use a post with either one image or one video.");
+      setError(t("crossPost.createError"));
       return;
     }
     const hasMedia = hasImage || hasVideo;
 
     if (selectedPlatforms.length === 0) {
-      setError("Select at least one destination.");
+      setError(t("crossPost.selectPlatform"));
       return;
     }
 
@@ -646,7 +646,7 @@ function CrossPost() {
               {t("crossPost.prepareOnly")}
             </p>
             {selectedPlatforms.length > 0 && visibility !== "public" && (
-              <p style={styles.helper}>External sharing requires Public visibility so recipients can open the approved post without signing in. {t("crossPost.followers")} remains inside Inclura.</p>
+              <p style={styles.helper}>{t("crossPost.publicRequired")} {t("crossPost.followers")}.</p>
             )}
             {selectedPlatforms.length > 0 && visibility === "public" && (
               <div style={{ marginTop: "14px" }}>
@@ -680,7 +680,7 @@ function CrossPost() {
                   ↗ Share using another app
                 </button>
                 <p style={styles.helper}>
-                  Inclura prepares the public post and invitation, but cannot confirm that an external platform accepted your post. {t("crossPost.publicationBoundary")}
+                  {t("crossPost.publicationBoundary")}
                 </p>
               </div>
             )}
@@ -700,7 +700,7 @@ function CrossPost() {
           <div style={{ marginTop: "18px" }}>
             <h3 style={{ marginBottom: "8px" }}>{t("crossPost.externalStatus")}</h3>
             <p style={styles.helper}>
-              Watermark preparation does not publish a post. Publication is confirmed only when an authorized external service reports success.
+              {t("crossPost.externalPublication")}
             </p>
             {requestStats.map((item) => (
               <PublicationStatusCard key={item.id} item={item} />
