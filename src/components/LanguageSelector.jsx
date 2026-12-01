@@ -15,6 +15,14 @@ function LanguageSelector({ onLanguageChange }) {
 
   async function changeLanguage(code) {
     setLanguage(code);
+    await i18n.changeLanguage(code);
+    if (typeof window !== "undefined") {
+      window.localStorage.setItem("inclura-language", code);
+    }
+    if (typeof document !== "undefined") {
+      document.documentElement.lang = code;
+      document.documentElement.dir = code === "ar" ? "rtl" : "ltr";
+    }
 
     if (typeof onLanguageChange === "function") {
       await onLanguageChange(code);
