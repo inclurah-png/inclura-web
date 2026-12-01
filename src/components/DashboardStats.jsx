@@ -27,7 +27,7 @@ function DashboardStats({ profile }) {
     { id: "creator-score", icon: "star", label: t("statsCreatorScore"), value: profile?.creatorEconomy?.creatorScore ?? profile?.creatorScore ?? 0 },
     { id: "saved-posts", icon: "bookmark", label: t("statsSavedPosts"), value: profile?.savedPosts?.length || 0 },
     { id: "cross-posts", icon: "upload", label: t("statsCrossPosts"), value: profile?.creatorEconomy?.monthlyCrossPosts ?? profile?.crossPostCount ?? 0 },
-    { id: "referrals", icon: "👥", label: t("statsReferrals"), value: profile?.referralsTotal ?? profile?.referralCount ?? 0 },
+    { id: "referrals", icon: "users", label: t("statsReferrals"), value: profile?.referralsTotal ?? profile?.referralCount ?? 0 },
     { id: "xp", icon: "chart", label: t("statsXP"), value: profile?.creatorEconomy?.xp ?? profile?.xp ?? 0 },
     { id: "languages", icon: "globe", label: t("statsLanguages"), value: profile?.languagesTranslated ?? (Array.isArray(profile?.languages) ? profile.languages.length : 0) },
   ];
