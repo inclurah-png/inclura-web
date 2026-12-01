@@ -9,7 +9,6 @@ import {
 } from "react";
 
 import { useAuth } from "./AuthContext";
-import i18n from "../i18n";
 
 import {
   initializeUserAccessibility,
