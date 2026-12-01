@@ -1,5 +1,6 @@
 import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import Icon from "./Icon";
 
 import {
 collection,
@@ -432,7 +433,7 @@ marginBottom:
         buttonStyle
       }
     >
-      📝 {t("postStory")}
+      <Icon name="fileText" size={17} /> {t("postStory")}
     </button>
 
     <button
