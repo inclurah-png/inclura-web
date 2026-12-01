@@ -122,7 +122,7 @@ function CommunityHighlights() {
         <Icon name="star" size={20} /> <span>{t("communityHighlightsTitle")}</span>
       </h2>
       <p style={{ color: "#cbd5e1", marginTop: "-4px", lineHeight: 1.5 }}>
-        Discover members across Inclura — including people you have not connected with yet.
+        {t("communityHighlightsDescription", { defaultValue: "Discover members across Inclura — including people you have not connected with yet." })}
       </p>
 
       {loading ? (
