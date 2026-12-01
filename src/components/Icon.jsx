@@ -27,7 +27,15 @@ const PATHS = {
   check: "M5 12.5 9.5 17 19 7",
   admin: "M9 8a3 3 0 1 0 0-6 3 3 0 0 0 0 6ZM3 21v-2a6 6 0 0 1 12 0v2M16 11h5M18.5 8.5v5",
   logout: "M10 5H5v14h5M14 8l4 4-4 4M18 12H9",
-  sos: "M12 3 2.5 20h19L12 3ZM12 9v4M12 17v.1"
+  sos: "M12 3 2.5 20h19L12 3ZM12 9v4M12 17v.1",
+  fileText: "M6 3h9l3 3v15H6V3Zm9 0v4h3M9 11h6M9 15h6",
+  arrowRight: "M5 12h13M13 7l5 5-5 5",
+  wallet: "M3 7.5A2.5 2.5 0 0 1 5.5 5h13A2.5 2.5 0 0 1 21 7.5v11A2.5 2.5 0 0 1 18.5 21h-13A2.5 2.5 0 0 1 3 18.5v-11ZM3 9h18M15 14h3",
+  shield: "M12 3 20 6v5c0 5-3.3 8.2-8 10-4.7-1.8-8-5-8-10V6l8-3Z",
+  tag: "M4 5h7l9 9-6 6-9-9V5Zm4 3h.1",
+  star: "m12 3 2.8 5.7 6.2.9-4.5 4.4 1.1 6.2-5.6-3-5.6 3 1.1-6.2L3 9.6l6.2-.9L12 3Z",
+  upload: "M12 16V4m0 0-4 4m4-4 4 4M5 16v4h14v-4",
+  globe: "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18ZM3 12h18M12 3c2.2 2.4 3.2 5.4 3.2 9s-1 6.6-3.2 9c-2.2-2.4-3.2-5.4-3.2-9S9.8 5.4 12 3Z"
 };
 
 const ICON_COLORS = {
@@ -57,7 +65,15 @@ const ICON_COLORS = {
   check: "#4ade80",
   admin: "#c084fc",
   logout: "#f87171",
-  sos: "#ef4444"
+  sos: "#ef4444",
+  fileText: "#38bdf8",
+  arrowRight: "#60a5fa",
+  wallet: "#34d399",
+  shield: "#f59e0b",
+  tag: "#c084fc",
+  star: "#fde047",
+  upload: "#fb7185",
+  globe: "#2dd4bf"
 };
 
 export default function Icon({ name, size = 18, label, color }) {
