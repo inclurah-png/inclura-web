@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import DashboardSidebar from "./DashboardSidebar";
 import LanguageSelector from "./LanguageSelector";
 import MobileNav from "./MobileNav";
+import Icon from "./Icon";
 import { db } from "../firebase";
 import { doc, updateDoc } from "firebase/firestore";
 import { useAuth } from "../context/AuthContext";
@@ -71,7 +72,7 @@ function DashboardLayout({ children }) {
           cursor: "pointer",
         }}
       >
-        <span aria-hidden="true">☰</span>
+        <Icon name={sidebarOpen ? "close" : "menu"} size={22} />
       </button>
 
       <div
