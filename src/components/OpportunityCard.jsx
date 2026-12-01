@@ -1,5 +1,6 @@
 import { Link } from "react-router-dom";
 import { useTranslation } from "react-i18next";
+import Icon from "./Icon";
 
 function OpportunityCard({ opportunity }) {
   const { t } = useTranslation();
@@ -306,7 +307,7 @@ function OpportunityCard({ opportunity }) {
               fontWeight: "700",
             }}
           >
-            👥{" "}
+            <Icon name="users" size={16} />{" "}
             {t(
               "opportunities.details.applications",
               {
