@@ -758,8 +758,7 @@ function CrossPost() {
         )}
 
         <p style={styles.helper}>
-          These figures count requests only. A request marked as watermark prepared is not the same as external publication.
-          A post is counted as published only after an authorized external publishing service confirms publication.
+          {t("crossPost.publicationBoundary")}
         </p>
       </section>
     </main>
