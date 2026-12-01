@@ -35,7 +35,11 @@ const PATHS = {
   tag: "M4 5h7l9 9-6 6-9-9V5Zm4 3h.1",
   star: "m12 3 2.8 5.7 6.2.9-4.5 4.4 1.1 6.2-5.6-3-5.6 3 1.1-6.2L3 9.6l6.2-.9L12 3Z",
   upload: "M12 16V4m0 0-4 4m4-4 4 4M5 16v4h14v-4",
-  globe: "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18ZM3 12h18M12 3c2.2 2.4 3.2 5.4 3.2 9s-1 6.6-3.2 9c-2.2-2.4-3.2-5.4-3.2-9S9.8 5.4 12 3Z"
+  globe: "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18ZM3 12h18M12 3c2.2 2.4 3.2 5.4 3.2 9s-1 6.6-3.2 9c-2.2-2.4-3.2-6.6-3.2-9S9.8 5.4 12 3Z",
+  menu: "M4 7h16M4 12h16M4 17h16",
+  plus: "M12 5v14M5 12h14",
+  user: "M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8ZM4 21a8 8 0 0 1 16 0",
+  close: "M6 6l12 12M18 6 6 18"
 };
 
 const ICON_COLORS = {
@@ -73,7 +77,11 @@ const ICON_COLORS = {
   tag: "#c084fc",
   star: "#fde047",
   upload: "#fb7185",
-  globe: "#2dd4bf"
+  globe: "#2dd4bf",
+  menu: "#38bdf8",
+  plus: "#4ade80",
+  user: "#fbbf24",
+  close: "#fb7185"
 };
 
 export default function Icon({ name, size = 18, label, color }) {
