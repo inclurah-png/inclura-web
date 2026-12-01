@@ -15611,42 +15611,6 @@ returnHome: "Rudi Nyumbani",
     "feed.translating": "Inatafsiri…",
     "feed.translated": "Imetafsiriwa",
     "feed.translate": "Tafsiri",
-  },
-},
-};
-
-export const i18nReady = i18n
-  .use(LanguageDetector)
-  .use(initReactI18next)
-  .init({
-    resources,
-    keySeparator: false,
-    fallbackLng: "en",
-supportedLngs: ["en", "fr", "yo", "ig", "ha", "sw", "pt", "es", "ar", "zh"],
-    debug: false,
-    interpolation: {
-      escapeValue: false,
-    },
-
-    react: {
-  useSuspense: false,
-},
-    
-    detection: {
-  order: [
-    "localStorage",
-    "navigator",
-    "htmlTag",
-    "cookie",
-  ],
-
-  lookupLocalStorage:
-    "inclura-language",
-
-  // AccessibilityProvider explicitly stores guest language only.
-  // Do not let i18next cache signed-in account choices on shared devices.
-  caches: [],
-},
     "ifseRisk.title": "Ufuatiliaji wa Hatari wa IFSE",
     "ifseRisk.notice": "Matukio ya usalama huonyeshwa tu baada ya kuthibitisha ruhusa ya msimamizi. Sheria za Firebase lazima pia zilinde data.",
     "ifseRisk.loading": "Inathibitisha ruhusa na kupakia matukio ya usalama…",
@@ -15707,6 +15671,42 @@ supportedLngs: ["en", "fr", "yo", "ig", "ha", "sw", "pt", "es", "ar", "zh"],
     "biometrics.cpuNote": "Muundo wa uso hutumia CPU kwa uoanifu mpana wa vivinjari.",
     "biometrics.registerPasskey": "Sajili passkey",
     "biometrics.testPasskey": "Jaribu uthibitishaji upya wa passkey",
+  },
+},
+};
+
+export const i18nReady = i18n
+  .use(LanguageDetector)
+  .use(initReactI18next)
+  .init({
+    resources,
+    keySeparator: false,
+    fallbackLng: "en",
+supportedLngs: ["en", "fr", "yo", "ig", "ha", "sw", "pt", "es", "ar", "zh"],
+    debug: false,
+    interpolation: {
+      escapeValue: false,
+    },
+
+    react: {
+  useSuspense: false,
+},
+    
+    detection: {
+  order: [
+    "localStorage",
+    "navigator",
+    "htmlTag",
+    "cookie",
+  ],
+
+  lookupLocalStorage:
+    "inclura-language",
+
+  // AccessibilityProvider explicitly stores guest language only.
+  // Do not let i18next cache signed-in account choices on shared devices.
+  caches: [],
+},
   });
 
 export default i18n;
