@@ -1,4 +1,5 @@
 import { useTranslation } from "react-i18next";
+import Icon from "./Icon";
 import {
   getVerificationMetadata,
 } from "../config/verificationTypes";
@@ -17,18 +18,18 @@ function DashboardStats({ profile }) {
       : null;
 
   const cards = [
-    { id: "posts", icon: "📝", label: t("statsPosts"), value: profile?.postCount || 0 },
-    { id: "followers", icon: "👥", label: t("statsFollowers"), value: profile?.followers?.length || 0 },
-    { id: "following", icon: "➡️", label: t("statsFollowing"), value: profile?.following?.length || 0 },
-    { id: "external-services", icon: "🔗", label: t("statsWallet"), value: t("statsExternalServicesValue") },
-    { id: "verification", icon: "🛡️", label: t("statsVerification"), value: profile?.verified ? t("statsVerified") : t("statsNotVerified") },
-    { id: "role", icon: "🏷️", label: t("statsRole"), value: profile?.role || profile?.accountType || t("statsUser") },
-    { id: "creator-score", icon: "⭐", label: t("statsCreatorScore"), value: profile?.creatorEconomy?.creatorScore ?? profile?.creatorScore ?? 0 },
-    { id: "saved-posts", icon: "📌", label: t("statsSavedPosts"), value: profile?.savedPosts?.length || 0 },
-    { id: "cross-posts", icon: "📤", label: t("statsCrossPosts"), value: profile?.creatorEconomy?.monthlyCrossPosts ?? profile?.crossPostCount ?? 0 },
+    { id: "posts", icon: "fileText", label: t("statsPosts"), value: profile?.postCount || 0 },
+    { id: "followers", icon: "users", label: t("statsFollowers"), value: profile?.followers?.length || 0 },
+    { id: "following", icon: "arrowRight", label: t("statsFollowing"), value: profile?.following?.length || 0 },
+    { id: "external-services", icon: "wallet", label: t("statsWallet"), value: t("statsExternalServicesValue") },
+    { id: "verification", icon: "shield", label: t("statsVerification"), value: profile?.verified ? t("statsVerified") : t("statsNotVerified") },
+    { id: "role", icon: "tag", label: t("statsRole"), value: profile?.role || profile?.accountType || t("statsUser") },
+    { id: "creator-score", icon: "star", label: t("statsCreatorScore"), value: profile?.creatorEconomy?.creatorScore ?? profile?.creatorScore ?? 0 },
+    { id: "saved-posts", icon: "bookmark", label: t("statsSavedPosts"), value: profile?.savedPosts?.length || 0 },
+    { id: "cross-posts", icon: "upload", label: t("statsCrossPosts"), value: profile?.creatorEconomy?.monthlyCrossPosts ?? profile?.crossPostCount ?? 0 },
     { id: "referrals", icon: "👥", label: t("statsReferrals"), value: profile?.referralsTotal ?? profile?.referralCount ?? 0 },
-    { id: "xp", icon: "📈", label: t("statsXP"), value: profile?.creatorEconomy?.xp ?? profile?.xp ?? 0 },
-    { id: "languages", icon: "🌍", label: t("statsLanguages"), value: profile?.languagesTranslated ?? (Array.isArray(profile?.languages) ? profile.languages.length : 0) },
+    { id: "xp", icon: "chart", label: t("statsXP"), value: profile?.creatorEconomy?.xp ?? profile?.xp ?? 0 },
+    { id: "languages", icon: "globe", label: t("statsLanguages"), value: profile?.languagesTranslated ?? (Array.isArray(profile?.languages) ? profile.languages.length : 0) },
   ];
 
   return (
@@ -47,7 +48,7 @@ function DashboardStats({ profile }) {
           aria-labelledby={`dashboard-stat-${item.id}`}
           style={card}
         >
-          <span aria-hidden="true" style={iconStyle}>{item.icon}</span>
+          <span aria-hidden="true" style={iconStyle}><Icon name={item.icon} size={22} /></span>
           <h3 id={`dashboard-stat-${item.id}`} style={heading}>{item.label}</h3>
           <strong
             aria-label={`${item.label}: ${item.value}`}
@@ -87,7 +88,6 @@ const iconStyle = {
   display: "flex",
   alignItems: "center",
   justifyContent: "center",
-  fontSize: "19px",
   marginBottom: "10px",
 };
 
