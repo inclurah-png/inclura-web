@@ -15675,12 +15675,29 @@ returnHome: "Rudi Nyumbani",
 },
 };
 
+function getSavedIncluraLanguage() {
+  if (typeof window === "undefined") {
+    return undefined;
+  }
+
+  try {
+    const saved = window.localStorage.getItem("inclura-language");
+    const supported = ["en", "fr", "yo", "ig", "ha", "sw", "pt", "es", "ar", "zh"];
+    return supported.includes(saved) ? saved : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+const savedIncluraLanguage = getSavedIncluraLanguage();
+
 export const i18nReady = i18n
   .use(LanguageDetector)
   .use(initReactI18next)
   .init({
     resources,
     keySeparator: false,
+    lng: savedIncluraLanguage,
     fallbackLng: "en",
 supportedLngs: ["en", "fr", "yo", "ig", "ha", "sw", "pt", "es", "ar", "zh"],
     debug: false,
