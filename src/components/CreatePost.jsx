@@ -479,6 +479,8 @@ function CreatePost() {
 
     setVideoFile(file);
     setImageFile(null);
+    setCaptionsFile(null);
+    if (captionsInputRef.current) captionsInputRef.current.value = "";
 
     if (imageInputRef.current) {
       imageInputRef.current.value = "";
@@ -489,7 +491,7 @@ function CreatePost() {
     const file = event.target.files?.[0];
     if (!file) return;
 
-    if (!/\.vtt$/i.test(file.name) || !["text/vtt", "text/plain", "application/octet-stream"].includes(file.type)) {
+    if (!/\.vtt$/i.test(file.name) || !["text/vtt", "text/plain"].includes(file.type)) {
       alert(t("postCaptionsUnsupported"));
       event.target.value = "";
       return;
