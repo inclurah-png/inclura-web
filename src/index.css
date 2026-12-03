@@ -118,3 +118,38 @@ html[data-inclura-reduced-motion="true"] *::after {
   animation-iteration-count: 1 !important;
   transition-duration: 0.01ms !important;
 }
+
+
+/* Skip navigation: visible on keyboard focus and available on every route. */
+.inclura-skip-link {
+  position: fixed;
+  top: 8px;
+  left: 8px;
+  z-index: 100000;
+  transform: translateY(-160%);
+  padding: 12px 16px;
+  border: 2px solid #facc15;
+  border-radius: 8px;
+  background: #020617;
+  color: #fff;
+  font-weight: 700;
+  text-decoration: underline;
+}
+.inclura-skip-link:focus {
+  transform: translateY(0);
+}
+
+/* Make native controls usable with touch, keyboard and switch input. */
+button, input, select, textarea, [role="button"] {
+  touch-action: manipulation;
+}
+
+@media (forced-colors: active) {
+  :focus-visible {
+    outline: 3px solid Highlight !important;
+    outline-offset: 3px;
+  }
+  button, a, input, select, textarea {
+    forced-color-adjust: auto;
+  }
+}
