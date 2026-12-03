@@ -394,7 +394,7 @@ function CrossPost() {
         </button>
         <section style={styles.card}>
           <h1>{t("crossPost.title")}</h1>
-          <p>Post not found.</p>
+          <p>{t("crossPost.notFound")}</p>
         </section>
       </main>
     );
@@ -449,7 +449,7 @@ function CrossPost() {
           {post.imageUrl && (
             <img
               src={post.imageUrl}
-              alt={post.imageAlt || "Inclura post image"}
+              alt={post.imageAlt || t("postImage")}
               style={styles.media}
             />
           )}
@@ -651,7 +651,7 @@ function CrossPost() {
               <div style={{ marginTop: "14px" }}>
                 <h3 style={{ marginBottom: "8px" }}>{t("crossPost.shareInvitation")}</h3>
                 <p style={styles.helper}>
-                  Every destination receives Inclura's consistent green, teal and gold brand identity through the public post page and its invitation. Captions are adapted to each platform: Telegram and WhatsApp carry the full invitation, X uses a concise version, and link-preview platforms use the branded Inclura page. Review the content and press Send or Post there. Instagram uses your phone's sharing menu.
+                  {t("crossPost.shareInvitation")}
                 </p>
                 <div style={styles.platformGrid}>
                   {selectedPlatforms.map((platformId) => {
@@ -766,7 +766,7 @@ function CrossPost() {
 
 function RequestActivityCard({ item, onRetry, processing, prepared = false }) {
   const { t } = useTranslation();
-  const watermarkStatus = item.watermark?.status || "awaiting confirmation";
+  const watermarkStatus = item.watermark?.status || t("crossPost.unconfirmed");
   const platforms = Array.isArray(item.platforms) ? item.platforms.join(", ") : t("crossPost.noDestinationRecorded");
 
   return (
@@ -820,7 +820,7 @@ function PublicationStatusCard({ item }) {
     ? t("crossPost.publishedConfirmed")
     : failed
       ? t("crossPost.publicationFailed") : t("crossPost.notPublished");
-  const platforms = Array.isArray(item.platforms) ? item.platforms.join(", ") : "No destination recorded";
+  const platforms = Array.isArray(item.platforms) ? item.platforms.join(", ") : t("crossPost.noDestinationRecorded");
 
   return (
     <div
