@@ -89,7 +89,7 @@ export function evaluateKeyboardNavigation(request = {}) {
     implemented: false,
     status: enabled ? "preference-recorded" : "not-requested",
 
-    requested: enabled,
+    
 
     requestedFeatures: {
 
