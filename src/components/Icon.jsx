@@ -2,6 +2,9 @@ import React from "react";
 
 const PATHS = {
   refresh: "M20 7v5h-5M4 17v-5h5M5.6 9A7 7 0 0 1 18.4 7L20 12M4 12l1.6 5a7 7 0 0 0 12.8-2",
+  image: "M4 4h16v16H4zM4 15l5-5 4 4 3-3 4 4M9 8h.01",
+  contrast: "M12 3a9 9 0 1 0 0 18V3Zm0 0a9 9 0 0 1 0 18",
+  type: "M4 6V4h16v2M12 4v16M8 20h8"
   home: "M3 10.5 12 3l9 7.5v9a1.5 1.5 0 0 1-1.5 1.5h-5v-6h-5v6h-5A1.5 1.5 0 0 1 3 19.5v-9Z",
   bell: "M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9ZM10 21h4",
   message: "M20 11.5a8 8 0 0 1-8 8 8.8 8.8 0 0 1-3.2-.6L4 20l1.1-4.2A8 8 0 1 1 20 11.5Z",
