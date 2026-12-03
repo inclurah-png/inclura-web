@@ -220,6 +220,30 @@ function AccessibilitySettings() {
             style={checkboxStyle}
           />
         </SettingRow>
+        <div
+          role="status"
+          aria-live="polite"
+          style={{
+            marginTop: "10px",
+            padding: "10px",
+            borderRadius: "8px",
+            background: "#1e293b",
+            border: "1px solid #475569",
+            fontSize: "12px",
+            lineHeight: 1.5,
+          }}
+        >
+          {reducedMotion
+            ? t("reduceMotionActive", { defaultValue: "Reduced motion is ON. Inclura is suppressing non-essential animation and transitions." })
+            : t("reduceMotionInactive", { defaultValue: "Reduced motion is OFF. The preview below shows normal movement." })}
+          <div
+            aria-hidden="true"
+            className={reducedMotion ? "inclura-motion-preview inclura-motion-preview-static" : "inclura-motion-preview"}
+            style={{ marginTop: "10px" }}
+          >
+            <span className="inclura-motion-preview-dot" />
+          </div>
+        </div>
       </section>
 
       <section
