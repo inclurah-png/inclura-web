@@ -1,26 +1,107 @@
+import { useRef, useState } from "react";
+import { Link } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import DashboardLayout from "../components/DashboardLayout";
 import AccessibilitySettings from "../components/AccessibilitySettings";
 
 function AccessibilityHub() {
   const { t } = useTranslation();
+  const requestRef = useRef(null);
+  const [copyStatus, setCopyStatus] = useState("");
+
+  async function copySupportRequest() {
+    const value = requestRef.current?.value || "";
+    if (!value.trim()) return;
+    try {
+      if (!navigator.clipboard?.writeText) throw new Error("Clipboard unavailable");
+      await navigator.clipboard.writeText(value);
+      setCopyStatus(t("accessibilityHubCopied"));
+    } catch {
+      setCopyStatus(t("accessibilityHubCopyFailed"));
+    }
+  }
+
+  const requestTemplate = [
+    t("accessibilityHubRequestTitle"),
+    "",
+    t("accessibilityHubRequestDesc"),
+    "",
+    "Page or feature:",
+    "What happened:",
+    "What would help:",
+    "Device and browser (optional):",
+  ].join("\n");
 
   return (
     <DashboardLayout>
-      <main style={styles.page}>
+      <main id="accessibility-hub-main" style={styles.page} aria-labelledby="accessibility-hub-title">
         <header style={styles.header}>
-          <h1 style={styles.heading}>♿ {t("accessibilityHubTitle")}</h1>
+          <h1 id="accessibility-hub-title" style={styles.heading}>
+            <span aria-hidden="true">♿ </span>{t("accessibilityHubTitle")}
+          </h1>
           <p style={styles.intro}>{t("accessibilityHubIntro")}</p>
         </header>
 
-        <section
-          aria-labelledby="accessibility-settings-heading"
-          style={styles.content}
-        >
-          <h2 id="accessibility-settings-heading">
+        <section aria-labelledby="accessibility-settings-heading" style={styles.content}>
+          <h2 id="accessibility-settings-heading" style={styles.sectionTitle}>
             {t("accessibilityDisplayLanguage")}
           </h2>
           <AccessibilitySettings />
+        </section>
+
+        <section aria-labelledby="accessibility-quick-access-heading" style={styles.panel}>
+          <h2 id="accessibility-quick-access-heading" style={styles.sectionTitle}>
+            {t("accessibilityHubQuickAccessTitle")}
+          </h2>
+          <p style={styles.description}>{t("accessibilityHubQuickAccessDesc")}</p>
+          <nav aria-label={t("accessibilityHubQuickAccessTitle")} style={styles.links}>
+            <Link to="/sos" style={styles.emergencyLink}>{t("accessibilityHubSos")}</Link>
+            <Link to="/messages" style={styles.link}>{t("accessibilityHubMessages")}</Link>
+            <Link to="/community-alerts" style={styles.link}>{t("accessibilityHubCommunity")}</Link>
+            <Link to="/profile" style={styles.link}>{t("accessibilityHubProfile")}</Link>
+          </nav>
+          <p role="note" style={styles.emergencyNote}>{t("accessibilityHubEmergencyNote")}</p>
+        </section>
+
+        <section aria-labelledby="accessibility-keyboard-heading" style={styles.panel}>
+          <h2 id="accessibility-keyboard-heading" style={styles.sectionTitle}>
+            {t("accessibilityHubKeyboardTitle")}
+          </h2>
+          <p style={styles.description}>{t("accessibilityHubKeyboardDesc")}</p>
+        </section>
+
+        <section aria-labelledby="accessibility-request-heading" style={styles.panel}>
+          <h2 id="accessibility-request-heading" style={styles.sectionTitle}>
+            {t("accessibilityHubRequestTitle")}
+          </h2>
+          <p style={styles.description}>{t("accessibilityHubRequestDesc")}</p>
+          <label htmlFor="inclura-accessibility-request" style={styles.label}>
+            {t("accessibilityHubRequestTitle")}
+          </label>
+          <textarea
+            ref={requestRef}
+            id="inclura-accessibility-request"
+            defaultValue={requestTemplate}
+            rows={8}
+            style={styles.textarea}
+          />
+          <button type="button" onClick={copySupportRequest} style={styles.button}>
+            {t("accessibilityHubCopyRequest")}
+          </button>
+          <p role="status" aria-live="polite" style={styles.status}>{copyStatus}</p>
+        </section>
+
+        <section aria-labelledby="accessibility-resources-heading" style={styles.panel}>
+          <h2 id="accessibility-resources-heading" style={styles.sectionTitle}>
+            {t("accessibilityHubResourcesTitle")}
+          </h2>
+          <p style={styles.description}>{t("accessibilityHubResourcesDesc")}</p>
+          <ul style={styles.resourceList}>
+            <li><a href="https://www.w3.org/WAI/" target="_blank" rel="noreferrer">W3C Web Accessibility Initiative (WAI)</a></li>
+            <li><a href="https://support.google.com/accessibility/android/" target="_blank" rel="noreferrer">Android Accessibility Help</a></li>
+            <li><a href="https://www.apple.com/accessibility/" target="_blank" rel="noreferrer">Apple Accessibility</a></li>
+            <li><a href="https://www.microsoft.com/accessibility" target="_blank" rel="noreferrer">Microsoft Accessibility</a></li>
+          </ul>
         </section>
       </main>
     </DashboardLayout>
@@ -28,30 +109,23 @@ function AccessibilityHub() {
 }
 
 const styles = {
-  page: {
-    color: "white",
-    maxWidth: "1100px",
-    margin: "0 auto",
-    padding: "20px",
-  },
-  header: {
-    marginBottom: "24px",
-  },
-  heading: {
-    margin: "0 0 12px",
-    fontSize: "clamp(24px, 4vw, 32px)",
-  },
-  intro: {
-    color: "#cbd5e1",
-    lineHeight: 1.6,
-    margin: 0,
-  },
-  content: {
-    border: "1px solid #334155",
-    borderRadius: "16px",
-    padding: "20px",
-    background: "#020617",
-  },
+  page: { color: "white", maxWidth: "1100px", margin: "0 auto", padding: "20px", display: "grid", gap: "18px" },
+  header: { marginBottom: "4px" },
+  heading: { margin: "0 0 12px", fontSize: "clamp(24px, 4vw, 32px)" },
+  intro: { color: "#cbd5e1", lineHeight: 1.6, margin: 0 },
+  content: { border: "1px solid #334155", borderRadius: "16px", padding: "20px", background: "#020617" },
+  panel: { border: "1px solid #334155", borderRadius: "16px", padding: "20px", background: "#0f172a" },
+  sectionTitle: { margin: "0 0 10px", fontSize: "19px" },
+  description: { color: "#cbd5e1", lineHeight: 1.6, margin: "0 0 14px" },
+  links: { display: "flex", flexWrap: "wrap", gap: "10px" },
+  link: { display: "inline-flex", alignItems: "center", minHeight: "44px", padding: "10px 14px", borderRadius: "10px", border: "1px solid #0f766e", color: "#99f6e4", textDecoration: "underline", fontWeight: 700 },
+  emergencyLink: { display: "inline-flex", alignItems: "center", minHeight: "44px", padding: "10px 14px", borderRadius: "10px", border: "2px solid #fca5a5", background: "#7f1d1d", color: "#fff", textDecoration: "underline", fontWeight: 800 },
+  emergencyNote: { marginTop: "14px", padding: "12px", borderRadius: "10px", background: "#422006", color: "#fef3c7", lineHeight: 1.6 },
+  label: { display: "block", fontWeight: 700, margin: "12px 0 8px" },
+  textarea: { display: "block", width: "100%", minHeight: "170px", resize: "vertical", padding: "12px", borderRadius: "10px", border: "1px solid #64748b", background: "#020617", color: "#fff", font: "inherit", lineHeight: 1.5 },
+  button: { marginTop: "12px", minHeight: "44px", padding: "10px 16px", borderRadius: "10px", border: "1px solid #5eead4", background: "#134e4a", color: "#fff", fontWeight: 700, cursor: "pointer" },
+  status: { minHeight: "22px", marginTop: "8px", color: "#99f6e4" },
+  resourceList: { paddingLeft: "22px", display: "grid", gap: "12px", lineHeight: 1.6 },
 };
 
 export default AccessibilityHub;
