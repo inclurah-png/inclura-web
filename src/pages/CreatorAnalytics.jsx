@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { auth } from "../firebase";
 import DashboardLayout from "../components/DashboardLayout";
+import Icon from "../components/Icon";
 
 export default function CreatorAnalytics() {
   const { t, i18n } = useTranslation();
@@ -46,14 +47,14 @@ export default function CreatorAnalytics() {
   return (
     <DashboardLayout>
       <main style={page}>
-        <h1>📊 {t("creatorAnalytics.title")}</h1>
+        <h1><Icon name="chart" size={24} /> {t("creatorAnalytics.title")}</h1>
         <p style={muted}>{t("creatorAnalytics.subtitle")}</p>
         <div style={notice}>
           <strong>{t("creatorAnalytics.adminOnly")}</strong>
           <p style={{ margin: "6px 0 0" }}>{t("creatorAnalytics.restricted")}</p>
         </div>
         <button type="button" onClick={loadAnalytics} disabled={loading} style={button}>
-          {loading ? t("creatorAnalytics.refreshing") : "↻ " + t("creatorAnalytics.refresh")}
+          {loading ? t("creatorAnalytics.refreshing") : <><Icon name="refresh" size={16} /> {t("creatorAnalytics.refresh")}</>}
         </button>
         {error && <div role="alert" style={errorStyle}>{error}</div>}
         {loading && <div style={card} role="status">{t("creatorAnalytics.loading")}</div>}
