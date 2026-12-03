@@ -173,7 +173,6 @@ function AccessibilitySettings() {
 
         <SettingRow
           label={t("textSize")}
-          description={`Current scale: ${Math.round(fontScale * 100)}%`}
         >
           <span style={{ fontSize: "13px", whiteSpace: "nowrap" }}>
             {Math.round(fontScale * 100)}%
