@@ -85,7 +85,7 @@ export function evaluateCognitiveAccessibility(
     implemented: false,
     status: enabled ? "preference-recorded" : "not-requested",
 
-    requested: enabled,
+    
 
     profile: {
 
