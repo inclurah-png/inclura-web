@@ -1,5 +1,6 @@
 import FollowButton from "../components/FollowButton";
 import PostCard from "../components/PostCard";
+import ProfileGallery from "../components/ProfileGallery";
 
 import { auth, db } from "../firebase";
 
@@ -362,7 +363,15 @@ function UserProfile() {
 
           <button
             type="button"
-            onClick={() => setActiveTab("about")}
+            onClick={() => setActiveTab("gallery")}
+            aria-pressed={activeTab === "gallery"}
+          >
+            Photos & Videos
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setActiveTab("about")
             aria-pressed={activeTab === "about"}
           >
             About
@@ -411,6 +420,8 @@ function UserProfile() {
             )}
           </>
         )}
+
+        {activeTab === "gallery" && <ProfileGallery userId={userId} isOwner={auth.currentUser?.uid === userId} />}
 
         {activeTab === "about" && (
           <>
