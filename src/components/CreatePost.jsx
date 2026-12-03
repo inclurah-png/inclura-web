@@ -112,6 +112,7 @@ function getErrorMessage(error) {
 const MEDIA_API_BASE = "https://inclura-ifse-backend.onrender.com/api/media";
 const MAX_IMAGE_SIZE = 5 * 1024 * 1024;
 const MAX_VIDEO_SIZE = 50 * 1024 * 1024;
+const MAX_CAPTIONS_SIZE = 1 * 1024 * 1024;
 
 async function uploadPostMedia(file, category, user) {
   const token = await user.getIdToken();
@@ -141,13 +142,14 @@ async function uploadPostMedia(file, category, user) {
 }
 
 function CreatePost() {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const [postText, setPostText] = useState("");
   const [category, setCategory] = useState("General");
   const [loading, setLoading] = useState(false);
 
   const [imageFile, setImageFile] = useState(null);
   const [videoFile, setVideoFile] = useState(null);
+  const [captionsFile, setCaptionsFile] = useState(null);
 
   const [showAccessibilityOptions, setShowAccessibilityOptions] =
     useState(false);
@@ -157,6 +159,7 @@ function CreatePost() {
 
   const imageInputRef = useRef(null);
   const videoInputRef = useRef(null);
+  const captionsInputRef = useRef(null);
 
   async function handlePost() {
     if (loading) return;
@@ -165,6 +168,11 @@ function CreatePost() {
 
     if (!cleanPostText && !imageFile && !videoFile) {
       alert(t("postAddContent"));
+      return;
+    }
+
+    if (captionsFile && !videoFile) {
+      alert(t("postCaptionsRequiresVideo"));
       return;
     }
 
@@ -256,6 +264,7 @@ function CreatePost() {
       let videoUrl = "";
       let imagePublicId = "";
       let videoPublicId = "";
+      let captionsUrl = "";
 
       if (imageFile) {
         operation = "image upload";
@@ -269,6 +278,12 @@ function CreatePost() {
         const uploadedVideo = await uploadPostMedia(videoFile, "post", user);
         videoUrl = uploadedVideo.secureUrl;
         videoPublicId = uploadedVideo.publicId;
+      }
+
+      if (captionsFile) {
+        operation = "captions upload";
+        const uploadedCaptions = await uploadPostMedia(captionsFile, "post", user);
+        captionsUrl = uploadedCaptions.secureUrl;
       }
 
       // 4. Prepare the existing verification fields.
@@ -318,6 +333,9 @@ function CreatePost() {
           videoUrl,
           imagePublicId,
           videoPublicId,
+          captionsUrl,
+          captionsLanguage: normalizeLanguageCode(i18n.resolvedLanguage || i18n.language || "en"),
+          captionsLabel: t("feed.captions"),
           mediaProvider: imageUrl || videoUrl ? "cloudinary" : "",
 
           likes: [],
@@ -368,6 +386,7 @@ function CreatePost() {
       setPostText("");
       setImageFile(null);
       setVideoFile(null);
+      setCaptionsFile(null);
       setSelectedAccessibilityTags([]);
 
       if (imageInputRef.current) {
@@ -376,6 +395,9 @@ function CreatePost() {
 
       if (videoInputRef.current) {
         videoInputRef.current.value = "";
+      }
+      if (captionsInputRef.current) {
+        captionsInputRef.current.value = "";
       }
 
       alert(t("postCreated"));
@@ -424,6 +446,8 @@ function CreatePost() {
 
     setImageFile(file);
     setVideoFile(null);
+    setCaptionsFile(null);
+    if (captionsInputRef.current) captionsInputRef.current.value = "";
 
     if (videoInputRef.current) {
       videoInputRef.current.value = "";
@@ -459,6 +483,25 @@ function CreatePost() {
     if (imageInputRef.current) {
       imageInputRef.current.value = "";
     }
+  }
+
+  function handleCaptionsSelect(event) {
+    const file = event.target.files?.[0];
+    if (!file) return;
+
+    if (!/\.vtt$/i.test(file.name) || !["text/vtt", "text/plain", "application/octet-stream"].includes(file.type)) {
+      alert(t("postCaptionsUnsupported"));
+      event.target.value = "";
+      return;
+    }
+
+    if (file.size > MAX_CAPTIONS_SIZE) {
+      alert(t("postCaptionsTooLarge"));
+      event.target.value = "";
+      return;
+    }
+
+    setCaptionsFile(file);
   }
 
   function toggleAccessibilityTag(tag) {
@@ -520,6 +563,12 @@ function CreatePost() {
         </div>
       )}
 
+      {captionsFile && (
+        <div style={{ marginTop: "10px", color: "#99f6e4" }} role="status">
+          {t("feed.captions")}: {captionsFile.name}
+        </div>
+      )}
+
       <div
         style={{
           display: "flex",
@@ -564,6 +613,18 @@ function CreatePost() {
         >
           🎥 {t("postVideo")}
         </button>
+
+        {videoFile && (
+          <button
+            type="button"
+            style={actionBtn}
+            onClick={() => captionsInputRef.current?.click()}
+            disabled={loading}
+            aria-label={t("postCaptionsChoose")}
+          >
+            {t("postCaptionsChoose")}
+          </button>
+        )}
 
         <button
           type="button"
@@ -641,6 +702,16 @@ function CreatePost() {
         style={{ display: "none" }}
         disabled={loading}
         aria-label={t("postChooseVideo")}
+      />
+
+      <input
+        type="file"
+        accept=".vtt,text/vtt"
+        ref={captionsInputRef}
+        onChange={handleCaptionsSelect}
+        style={{ display: "none" }}
+        disabled={loading || !videoFile}
+        aria-label={t("postCaptionsChoose")}
       />
 
       <button
