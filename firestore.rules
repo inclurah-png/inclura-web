@@ -165,21 +165,19 @@ service cloud.firestore {
                     && request.resource.data.videoUrl is string
                     && request.resource.data.imagePublicId is string
                     && request.resource.data.videoPublicId is string
-                    && request.resource.data.imageAlt is string
-                    && request.resource.data.imageAlt.size() <= 300
-                    && request.resource.data.captionsUrl is string
-                    && request.resource.data.captionsUrl.size() <= 2000
-                    && request.resource.data.captionsLanguage is string
-                    && request.resource.data.captionsLanguage.size() <= 10
-                    && request.resource.data.captionsLabel is string
-                    && request.resource.data.captionsLabel.size() <= 80
-                    && (request.resource.data.imageUrl == ''
-                        || request.resource.data.imageAlt.size() >= 5)
-                    && (request.resource.data.captionsUrl == ''
+                    && request.resource.data.get('imageAlt', '') is string
+                    && request.resource.data.get('imageAlt', '').size() <= 300
+                    && request.resource.data.get('captionsUrl', '') is string
+                    && request.resource.data.get('captionsUrl', '').size() <= 2000
+                    && request.resource.data.get('captionsLanguage', '') is string
+                    && request.resource.data.get('captionsLanguage', '').size() <= 10
+                    && request.resource.data.get('captionsLabel', '') is string
+                    && request.resource.data.get('captionsLabel', '').size() <= 80
+                    && (request.resource.data.get('captionsUrl', '') == ''
                         || (
                           request.resource.data.videoUrl.size() > 0
-                          && request.resource.data.captionsUrl.matches('https://res\\.cloudinary\\.com/.*')
-                          && request.resource.data.captionsLanguage in ['en', 'fr', 'yo', 'ig', 'ha', 'sw', 'pt', 'es', 'ar', 'zh']
+                          && request.resource.data.get('captionsUrl', '').matches('https://res\\.cloudinary\\.com/.*')
+                          && request.resource.data.get('captionsLanguage', '') in ['en', 'fr', 'yo', 'ig', 'ha', 'sw', 'pt', 'es', 'ar', 'zh']
                         ))
                     && request.resource.data.mediaProvider is string
                     && (
