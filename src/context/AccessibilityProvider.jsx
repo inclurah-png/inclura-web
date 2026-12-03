@@ -145,8 +145,25 @@ export function AccessibilityProvider({ children }) {
 
     if (currentUidRef.current !== nextUid) {
       currentUidRef.current = nextUid;
-      localOverridesRef.current = {};
-      setLocalOverrides({});
+
+      // Do not discard a language selection while Firebase is switching
+      // account state. The previous implementation cleared localOverrides
+      // here, so the account profile could briefly restore its older English
+      // value and overwrite the language the user had just selected on the
+      // dashboard. Keep only the pending language override; other
+      // accessibility changes are account-specific and must be reset.
+      const pendingLanguageOverrides = {};
+      if (Object.prototype.hasOwnProperty.call(localOverridesRef.current, "language")) {
+        pendingLanguageOverrides.language = localOverridesRef.current.language;
+      }
+      if (Object.prototype.hasOwnProperty.call(localOverridesRef.current, "preferredLanguage")) {
+        pendingLanguageOverrides.preferredLanguage =
+          localOverridesRef.current.preferredLanguage;
+      }
+
+      localOverridesRef.current = pendingLanguageOverrides;
+      setLocalOverrides(pendingLanguageOverrides);
+
       // Keep the browser's selected language available on public pages
       // while the next account's own saved preference is being restored.
       let browserLanguage = "en";
@@ -159,10 +176,17 @@ export function AccessibilityProvider({ children }) {
         browserLanguage = "en";
       }
       const normalizedBrowserLanguage =
-        normalizePreferredLanguage(browserLanguage);
+        normalizePreferredLanguage(
+          pendingLanguageOverrides.language ??
+            pendingLanguageOverrides.preferredLanguage ??
+            browserLanguage
+        );
       setLanguageState(normalizedBrowserLanguage);
       void i18n.changeLanguage(normalizedBrowserLanguage).catch((error) => {
-        console.error("Unable to restore browser language during account change:", error);
+        console.error(
+          "Unable to restore browser language during account change:",
+          error
+        );
       });
       saveSequenceRef.current += 1;
       setSaveStatus("idle");
