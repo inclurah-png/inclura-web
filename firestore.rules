@@ -62,6 +62,7 @@ service cloud.firestore {
                     && request.resource.data.text == get(/databases/$(database)/documents/posts/$(postId)).data.text
                     && request.resource.data.imageUrl == get(/databases/$(database)/documents/posts/$(postId)).data.imageUrl
                     && request.resource.data.videoUrl == get(/databases/$(database)/documents/posts/$(postId)).data.videoUrl
+                    && request.resource.data.imageAlt == get(/databases/$(database)/documents/posts/$(postId)).data.get('imageAlt', '')
                     && request.resource.data.userName is string
                     && request.resource.data.userName.size() <= 100
                     && request.resource.data.text is string
@@ -164,6 +165,22 @@ service cloud.firestore {
                     && request.resource.data.videoUrl is string
                     && request.resource.data.imagePublicId is string
                     && request.resource.data.videoPublicId is string
+                    && request.resource.data.imageAlt is string
+                    && request.resource.data.imageAlt.size() <= 300
+                    && request.resource.data.captionsUrl is string
+                    && request.resource.data.captionsUrl.size() <= 2000
+                    && request.resource.data.captionsLanguage is string
+                    && request.resource.data.captionsLanguage.size() <= 10
+                    && request.resource.data.captionsLabel is string
+                    && request.resource.data.captionsLabel.size() <= 80
+                    && (request.resource.data.imageUrl == ''
+                        || request.resource.data.imageAlt.size() >= 5)
+                    && (request.resource.data.captionsUrl == ''
+                        || (
+                          request.resource.data.videoUrl.size() > 0
+                          && request.resource.data.captionsUrl.matches('https://res\\.cloudinary\\.com/.*')
+                          && request.resource.data.captionsLanguage in ['en', 'fr', 'yo', 'ig', 'ha', 'sw', 'pt', 'es', 'ar', 'zh']
+                        ))
                     && request.resource.data.mediaProvider is string
                     && (
                       request.resource.data.imageUrl == ''
@@ -183,6 +200,7 @@ service cloud.firestore {
                       'accessibilityNeeds', 'accessibilityTags', 'verified',
                       'badgeType', 'premium', 'premiumTier',
                       'imageUrl', 'videoUrl', 'imagePublicId', 'videoPublicId',
+                      'imageAlt', 'captionsUrl', 'captionsLanguage', 'captionsLabel',
                       'mediaProvider', 'likes', 'comments', 'reactions',
                       'userReactions', 'creatorScore', 'commentCount', 'crossPosts',
                       'saveCount', 'createdAt'
