@@ -161,7 +161,7 @@ function CrossPost() {
       if (typeof navigator !== "undefined" && navigator.share) {
         try {
           await navigator.share({
-            title: "Inclura — A social world where everyone belongs",
+            title: t("crossPost.watermarkBrand"),
             text: shareText,
             url: publicPostUrl,
           });
@@ -836,8 +836,8 @@ function PublicationStatusCard({ item }) {
       </p>
       <p style={styles.helper}>
         {t("crossPost.mediaWatermark")}: {item.watermark?.required === true
-          ? (item.watermark?.status === "completed" ? "prepared" : "not yet confirmed")
-          : "not required"}
+          ? (item.watermark?.status === "completed" ? t("crossPost.watermarkPrepared") : t("crossPost.watermarkNotReady"))
+          : t("crossPost.textReady")}
       </p>
     </div>
   );
