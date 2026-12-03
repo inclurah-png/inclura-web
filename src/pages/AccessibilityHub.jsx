@@ -76,7 +76,7 @@ function AccessibilityHub() {
     <main id="accessibility-hub-main" style={styles.shell} aria-labelledby="accessibility-hub-title">
         <nav aria-label={t("accessibilityHubQuickAccessTitle")} style={styles.topNav}>
           <Link to="/" style={styles.topLink}>Inclura</Link>
-          <Link to="/login" style={styles.topLink}>{t("signIn", { defaultValue: "Sign in" })}</Link>
+          <Link to="/login" style={styles.topLink}>{t("login")}</Link>
         </nav>
         <div style={styles.page}>
         <header style={styles.header}>
