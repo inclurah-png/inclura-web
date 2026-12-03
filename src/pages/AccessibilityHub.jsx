@@ -5,10 +5,14 @@ import { addDoc, collection, serverTimestamp } from "firebase/firestore";
 import { auth, db } from "../firebase";
 import { useAccessibility } from "../context/AccessibilityProvider";
 import AccessibilitySettings from "../components/AccessibilitySettings";
+import DashboardLayout from "../components/DashboardLayout";
+import { useAuth } from "../context/AuthContext";
 
 function AccessibilityHub() {
   const { t } = useTranslation();
   const { language } = useAccessibility();
+  const { user, loading: authLoading } = useAuth();
+  const isAuthenticated = !authLoading && Boolean(user);
   const [requestPage, setRequestPage] = useState("");
   const [requestBarrier, setRequestBarrier] = useState("");
   const [requestAccommodation, setRequestAccommodation] = useState("");
