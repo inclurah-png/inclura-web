@@ -279,6 +279,7 @@ export function AccessibilityProvider({ children }) {
       ),
 
       colorBlind: hasNeed("color blind", "colour blind", "color blindness", "colour blindness"),
+      simplifiedReading: hasNeed("simplified reading", "easy read", "plain language"),
       screenReader: hasNeed("screen reader", "screenreader"),
       braille: hasNeed("braille"),
       voiceNavigation: hasNeed("voice navigation", "voice control", "voice access"),
@@ -537,6 +538,7 @@ export function AccessibilityProvider({ children }) {
         { key: "dyslexia", values: ["Dyslexia"] },
         { key: "adhd", values: ["ADHD"] },
         { key: "autism", values: ["Autism"] },
+        { key: "simplifiedReading", values: ["Simplified Reading"] },
         { key: "colorBlind", values: ["Color Blind Support"] },
         { key: "screenReader", values: ["Screen Reader"] },
         { key: "braille", values: ["Braille"] },
