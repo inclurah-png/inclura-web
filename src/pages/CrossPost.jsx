@@ -153,7 +153,7 @@ function CrossPost() {
 
     const destinations = {
       telegram: `https://t.me/share/url?url=${encodedUrl}&text=${encodedText}`,
-      whatsapp: `https://wa.me/?text=${encodeURIComponent(`${shareText}\n\nJoin Inclura: ${publicPostUrl}`)}`,
+      whatsapp: `https://wa.me/?text=${encodeURIComponent(`${shareText}\n\n${t("crossPost.joinInclura")}: ${publicPostUrl}`)}`,
       facebook: `https://www.facebook.com/sharer/sharer.php?u=${encodedUrl}&quote=${encodeURIComponent(shareText)}`,
       x: `https://twitter.com/intent/tweet?text=${encodedXText}&url=${encodedUrl}`,
       linkedin: `https://www.linkedin.com/sharing/share-offsite/?url=${encodedUrl}`,
@@ -176,7 +176,7 @@ function CrossPost() {
         }
       } else {
         try {
-          await navigator.clipboard.writeText(`${shareText}\n\nJoin Inclura: ${publicPostUrl}`);
+          await navigator.clipboard.writeText(`${shareText}\n\n${t("crossPost.joinInclura")}: ${publicPostUrl}`);
           setError(t("crossPost.shareCopied"));
         } catch {
           setError(t("crossPost.shareFallback", { url: publicPostUrl }));
