@@ -1,6 +1,7 @@
 import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import Icon from "./Icon";
+import { getVerificationMetadata } from "../config/verificationTypes";
 
 import {
 collection,
@@ -226,9 +227,7 @@ async function submitMediaStory(file, mediaType) {
       : 100 * 1024 * 1024;
 
     if (file.size > maxBytes) {
-      alert(mediaType === "image"
-        ? "Image must be 10 MB or smaller."
-        : "Video must be 100 MB or smaller.");
+      alert(t(mediaType === "image" ? "storyImageTooLarge" : "storyVideoTooLarge"));
       return;
     }
 
@@ -298,9 +297,7 @@ async function submitMediaStory(file, mediaType) {
     });
 
     setStoryText("");
-    alert(mediaType === "image"
-      ? "Image story posted successfully."
-      : "Video story posted successfully.");
+    alert(t("storyPosted"));
   } catch (error) {
     console.error("Media story upload failed:", error);
     alert(t("storyPostFailed"));
