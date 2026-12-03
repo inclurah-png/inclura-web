@@ -37,6 +37,14 @@ function normalizeLanguageCode(code = "") {
   return normalized || "en";
 }
 
+function normalizeCaptionLanguageCode(value = "") {
+  const normalized = String(value).trim().toLowerCase().replace(/_/g, "-");
+  const match = SUPPORTED_LANGUAGES.find((language) =>
+    normalized === language.code || normalized.startsWith(language.code + "-")
+  );
+  return match?.code || "en";
+}
+
 function getProfileName(profile, user) {
   const fullName =
     typeof profile?.fullName === "string"
@@ -145,7 +153,7 @@ async function uploadPostMedia(file, category, user) {
 function CreatePost() {
   const { t, i18n } = useTranslation();
   const [captionsLanguage, setCaptionsLanguage] = useState(() =>
-    normalizeLanguageCode(i18n.resolvedLanguage || i18n.language || "en")
+    normalizeCaptionLanguageCode(i18n.resolvedLanguage || i18n.language || "en")
   );
   const [postText, setPostText] = useState("");
   const [category, setCategory] = useState("General");
