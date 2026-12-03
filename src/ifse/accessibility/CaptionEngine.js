@@ -90,7 +90,7 @@ export function evaluateCaption(request = {}) {
 
     },
 
-    supportedFormats: {
+    plannedFormats: {
 
       srt:
         true,
