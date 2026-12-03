@@ -309,12 +309,27 @@ export function AccessibilityProvider({ children }) {
       localOverridesRef.current = nextOverrides;
       setLocalOverrides(nextOverrides);
 
+      // Keep guest preferences on this device too. This means the
+      // accessibility controls remain active after sign-out and on the
+      // public login/signup pages, without writing guest data to Firestore.
+      try {
+        if (typeof window !== "undefined") {
+          const current = JSON.parse(
+            window.localStorage.getItem("inclura-accessibility-preferences") || "{}"
+          );
+          window.localStorage.setItem(
+            "inclura-accessibility-preferences",
+            JSON.stringify({ ...current, ...settings })
+          );
+        }
+      } catch (storageError) {
+        console.warn("Unable to persist local accessibility preferences:", storageError);
+      }
+
       if (!uid) {
-        setSaveStatus("error");
-        setSaveMessage(
-          "Your setting is active temporarily, but you must sign in to save it to your account."
-        );
-        return false;
+        setSaveStatus("saved");
+        setSaveMessage("Accessibility settings saved on this device. Sign in to sync them to your account.");
+        return true;
       }
 
       setSaveStatus("saving");
@@ -600,10 +615,26 @@ export function AccessibilityProvider({ children }) {
           });
         }
 
-        setFontScaleState(1);
-        setHighContrastState(false);
-        setReducedMotionState(false);
-        setVoiceEnabledState(false);
+        let guestPreferences = {};
+        try {
+          if (typeof window !== "undefined") {
+            guestPreferences = JSON.parse(
+              window.localStorage.getItem("inclura-accessibility-preferences") || "{}"
+            );
+          }
+        } catch (storageError) {
+          console.warn("Unable to restore local accessibility preferences:", storageError);
+        }
+
+        const guestFontScale = Number(guestPreferences.fontScale);
+        setFontScaleState(
+          Number.isFinite(guestFontScale)
+            ? Math.min(1.6, Math.max(0.8, guestFontScale))
+            : 1
+        );
+        setHighContrastState(Boolean(guestPreferences.highContrast));
+        setReducedMotionState(Boolean(guestPreferences.reducedMotion));
+        setVoiceEnabledState(Boolean(guestPreferences.voiceEnabled));
       shutdownAccessibilityRuntime();
       return;
     }
