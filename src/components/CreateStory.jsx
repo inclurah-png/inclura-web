@@ -393,8 +393,7 @@ marginBottom:
           )
         }
       />
-      {" "}
-      🎨 {t("highContrast")}
+      <Icon name="contrast" size={17} /> {t("highContrast")}
     </label>
 
     <label>
@@ -410,8 +409,7 @@ marginBottom:
           )
         }
       />
-      {" "}
-      🔠 {t("largeTextMode")}
+      <Icon name="type" size={17} /> {t("largeTextMode")}
     </label>
   </div>
 
@@ -441,7 +439,7 @@ marginBottom:
         buttonStyle
       }
     >
-      📷 {t("imageStory")}
+      <Icon name="image" size={17} /> {t("imageStory")}
     </button>
 
     <button
@@ -451,7 +449,7 @@ marginBottom:
         buttonStyle
       }
     >
-      🎥 {t("videoStory")}
+      <Icon name="video" size={17} /> {t("videoStory")}
     </button>
   </div>
 
