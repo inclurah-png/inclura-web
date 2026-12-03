@@ -301,3 +301,16 @@ export async function uploadProfileGalleryMedia(file) {
   if (!uploadedResponse.ok || !uploaded.secure_url || !uploaded.public_id) throw new Error(uploaded.error?.message || "Cloudinary could not complete the upload.");
   return { secureUrl: uploaded.secure_url, publicId: uploaded.public_id };
 }
+
+export async function deleteProfileGalleryMedia(itemId) {
+  const user = auth.currentUser;
+  if (!user) throw new Error("Please sign in before removing gallery media.");
+  const token = await user.getIdToken();
+  const response = await fetch(`${IFSE_API_BASE}/api/media/profile-gallery-delete`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+    body: JSON.stringify({ itemId }),
+  });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok || !data.success) throw new Error(data.message || "The gallery media could not be deleted.");
+}
