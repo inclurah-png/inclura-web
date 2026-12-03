@@ -836,7 +836,7 @@ function PostPage() {
                 src={
                   post.imageUrl
                 }
-                alt={post.imageAlt || t("shared.imageAlt")}
+                alt={post.imageAlt || String(post.text || "").slice(0, 300) || t("shared.imageAlt")}
                 style={{
                   width:
                     "100%",
