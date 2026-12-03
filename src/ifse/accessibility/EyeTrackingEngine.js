@@ -52,9 +52,13 @@ export function evaluateEyeTracking(
     engine:
       "Eye Tracking Engine",
 
-    enabled,
+    requested: enabled,
+    implemented: false,
+    status: enabled ? "preference-recorded" : "not-requested",
 
-    features: {
+    
+
+    requestedFeatures: {
 
       gazeNavigation:
         enabled,
@@ -85,7 +89,7 @@ export function evaluateEyeTracking(
 
     },
 
-    compatibility: {
+    compatibilityTargets: {
 
       tobii:
         true,
@@ -101,13 +105,11 @@ export function evaluateEyeTracking(
 
     },
 
-    score:
-      100,
+    score: null,
 
-    passed:
-      true,
+    passed: false,
 
-    issues: [],
+    issues: enabled ? ["Preference recorded; implementation is not verified by this module."] : [],
 
   };
 
