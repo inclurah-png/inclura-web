@@ -1,7 +1,10 @@
-import { useRef, useState } from "react";
+import { useState } from "react";
 import { Link } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import DashboardLayout from "../components/DashboardLayout";
+import { addDoc, collection, serverTimestamp } from "firebase/firestore";
+import { auth, db } from "../firebase";
+import { useAccessibility } from "../context/AccessibilityProvider";
 import AccessibilitySettings from "../components/AccessibilitySettings";
 
 function AccessibilityHub() {
@@ -75,20 +78,24 @@ function AccessibilityHub() {
             {t("accessibilityHubRequestTitle")}
           </h2>
           <p style={styles.description}>{t("accessibilityHubRequestDesc")}</p>
-          <label htmlFor="inclura-accessibility-request" style={styles.label}>
-            {t("accessibilityHubRequestTitle")}
-          </label>
-          <textarea
-            ref={requestRef}
-            id="inclura-accessibility-request"
-            defaultValue={requestTemplate}
-            rows={8}
-            style={styles.textarea}
-          />
-          <button type="button" onClick={copySupportRequest} style={styles.button}>
-            {t("accessibilityHubCopyRequest")}
-          </button>
-          <p role="status" aria-live="polite" style={styles.status}>{copyStatus}</p>
+          <form onSubmit={submitAccessibilityRequest} style={styles.requestForm}>
+            <label htmlFor="inclura-request-page" style={styles.label}>{t("accessibilityHubPageLabel")}</label>
+            <input id="inclura-request-page" value={requestPage} onChange={(event) => setRequestPage(event.target.value)} maxLength={160} style={styles.input} />
+            <label htmlFor="inclura-request-barrier" style={styles.label}>{t("accessibilityHubBarrierLabel")}</label>
+            <textarea id="inclura-request-barrier" value={requestBarrier} onChange={(event) => setRequestBarrier(event.target.value)} minLength={15} maxLength={3000} rows={5} required style={styles.textarea} />
+            <label htmlFor="inclura-request-accommodation" style={styles.label}>{t("accessibilityHubAccommodationLabel")}</label>
+            <textarea id="inclura-request-accommodation" value={requestAccommodation} onChange={(event) => setRequestAccommodation(event.target.value)} maxLength={1500} rows={3} style={styles.textarea} />
+            <div style={styles.requestActions}>
+              <button type="submit" disabled={requestBusy} style={styles.button}>
+                {requestBusy ? t("savingAccessibility") : t("accessibilityHubSubmitRequest")}
+              </button>
+              <button type="button" onClick={copySupportRequest} style={styles.secondaryButton}>
+                {t("accessibilityHubCopyRequest")}
+              </button>
+            </div>
+          </form>
+          <p role="status" aria-live="polite" style={styles.status}>{requestStatus}</p>
+          {requestReference && <p style={styles.reference}>Request reference: <code>{requestReference}</code></p>}
         </section>
 
         <section aria-labelledby="accessibility-resources-heading" style={styles.panel}>
@@ -122,6 +129,11 @@ const styles = {
   emergencyLink: { display: "inline-flex", alignItems: "center", minHeight: "44px", padding: "10px 14px", borderRadius: "10px", border: "2px solid #fca5a5", background: "#7f1d1d", color: "#fff", textDecoration: "underline", fontWeight: 800 },
   emergencyNote: { marginTop: "14px", padding: "12px", borderRadius: "10px", background: "#422006", color: "#fef3c7", lineHeight: 1.6 },
   label: { display: "block", fontWeight: 700, margin: "12px 0 8px" },
+  requestForm: { display: "grid", gap: "6px" },
+  input: { width: "100%", minHeight: "44px", padding: "10px 12px", borderRadius: "10px", border: "1px solid #64748b", background: "#020617", color: "#fff", font: "inherit" },
+  requestActions: { display: "flex", flexWrap: "wrap", gap: "10px" },
+  secondaryButton: { marginTop: "12px", minHeight: "44px", padding: "10px 16px", borderRadius: "10px", border: "1px solid #94a3b8", background: "#1e293b", color: "#fff", fontWeight: 700, cursor: "pointer" },
+  reference: { color: "#99f6e4", overflowWrap: "anywhere", marginTop: "8px" },
   textarea: { display: "block", width: "100%", minHeight: "170px", resize: "vertical", padding: "12px", borderRadius: "10px", border: "1px solid #64748b", background: "#020617", color: "#fff", font: "inherit", lineHeight: 1.5 },
   button: { marginTop: "12px", minHeight: "44px", padding: "10px 16px", borderRadius: "10px", border: "1px solid #5eead4", background: "#134e4a", color: "#fff", fontWeight: 700, cursor: "pointer" },
   status: { minHeight: "22px", marginTop: "8px", color: "#99f6e4" },
