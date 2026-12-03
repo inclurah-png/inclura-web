@@ -28,7 +28,7 @@ function CrossPost() {
   const [post, setPost] = useState(null);
   const [loading, setLoading] = useState(true);
   const [selectedPlatforms, setSelectedPlatforms] = useState([]);
-  const [message, setMessage] = useState("One post can travel further. One community can make the difference.\n\nInclura brings social connection, accessibility, inclusion, trusted identity, creator opportunities, community support and everyday digital services together in one place.\n\nConnect. Create. Participate. Grow.");
+  const [message, setMessage] = useState(() => t("crossPost.subtitle"));
   const [visibility, setVisibility] = useState("public");
   const [creatingRequest, setCreatingRequest] = useState(false);
   const [requestCreated, setRequestCreated] = useState(false);
@@ -80,7 +80,7 @@ function CrossPost() {
       setError(t("crossPost.missingId"));
       setLoading(false);
     }
-  }, [id]);
+  }, [id, t]);
 
   useEffect(() => {
     const uid = auth.currentUser?.uid;
@@ -133,9 +133,9 @@ function CrossPost() {
 
     const publicPostUrl = `https://inclura-prod-90734.web.app/share/${post.id}`;
     const brandInvitation = [
-      "🌍 INCLURA — A social world where everyone belongs.",
-      "Connect across abilities. Communicate across languages. Create with purpose. Be seen, heard and included.",
-      "Discover a community built around accessibility, meaningful connection and participation."
+      t("crossPost.watermarkBrand"),
+      t("crossPost.watermarkLine1"),
+      t("crossPost.watermarkLine2"),
     ].join("\n\n");
     const shareText = [message.trim(), post?.text || "", brandInvitation]
       .map((part) => String(part || "").trim())
@@ -143,8 +143,12 @@ function CrossPost() {
       .join("\n\n");
     const encodedUrl = encodeURIComponent(publicPostUrl);
     const encodedText = encodeURIComponent(shareText);
-    const encodedTitle = encodeURIComponent("Inclura — A social world where everyone belongs");
-    const shortXText = "🌍 A social world where everyone belongs. Connect across abilities, communicate across languages, and find your place with Inclura.";
+    const encodedTitle = encodeURIComponent(t("crossPost.watermarkBrand"));
+    const shortXText = [
+      t("crossPost.watermarkBrand"),
+      t("crossPost.watermarkLine1"),
+      t("crossPost.watermarkLine2"),
+    ].join(" ");
     const encodedXText = encodeURIComponent(shortXText);
 
     const destinations = {
