@@ -86,7 +86,11 @@ export function evaluateScreenReader(request = {}) {
     engine:
       "Screen Reader Engine",
 
-    enabled,
+    requested: enabled,
+    implemented: false,
+    status: enabled ? "preference-recorded" : "not-requested",
+
+    requested: enabled,
 
     supportedReaders: {
 
@@ -110,7 +114,7 @@ export function evaluateScreenReader(request = {}) {
 
     },
 
-    features: {
+    requestedFeatures: {
 
       semanticNavigation:
         enabled,
@@ -135,14 +139,11 @@ export function evaluateScreenReader(request = {}) {
 
     },
 
-    score:
-      100,
+    score: null,
 
-    passed:
-      true,
+    passed: false,
 
-    issues:
-      [],
+    issues: enabled ? ["Preference recorded; implementation is not verified by this module."] : [],
 
   };
 
