@@ -690,6 +690,15 @@ function App() {
       />
 
       <Route
+        path="/admin/accessibility-requests"
+        element={
+          <AdminRoute>
+            <AdminAccessibilityRequests />
+          </AdminRoute>
+        }
+      />
+
+      <Route
         path="/verification-manager"
         element={
           <AdminRoute>
