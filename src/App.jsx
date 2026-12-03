@@ -22,7 +22,7 @@ const FamilyEmergencyMap = lazy(() => import("./pages/FamilyEmergencyMap"));
 const FamilyEmergencyNotifications = lazy(() => import("./pages/FamilyEmergencyNotifications"));
 const IFSERiskPanel = lazy(() => import("./pages/IFSERiskPanel.jsx"));
 const SOSResponderDashboard = lazy(() => import("./pages/SOSResponderDashboard"));
-import { Routes, Route, Navigate } from "react-router-dom";
+import { Routes, Route, Navigate, useLocation } from "react-router-dom";
 
 import ProtectedRoute from "./components/ProtectedRoute";
 import CreatorRoute from "./components/CreatorRoute";
@@ -94,6 +94,22 @@ const SOS = lazy(() => import("./pages/SOS"));
 const BiometricsDemoPage = lazy(() => import("./pages/BiometricsDemoPage"));
 const ResponderAssignments = lazy(() => import("./pages/ResponderAssignments"));
 function App() {
+  const location = useLocation();
+
+  // Add a consistent skip target to whichever route is currently rendered.
+  // The observer also catches lazy-loaded pages after their suspense fallback.
+  useEffect(() => {
+    const applyMainLandmark = () => {
+      const main = document.querySelector("main");
+      if (main && !main.id) main.id = "inclura-main-content";
+      if (main && !main.hasAttribute("tabindex")) main.setAttribute("tabindex", "-1");
+    };
+    applyMainLandmark();
+    const observer = new MutationObserver(applyMainLandmark);
+    observer.observe(document.body, { childList: true, subtree: true });
+    return () => observer.disconnect();
+  }, [location.pathname]);
+
   useEffect(() => {
     window.addEventListener(
       "online",
@@ -181,6 +197,8 @@ function App() {
   }, []);
 
   return (
+    <>
+    <a className="inclura-skip-link" href="#inclura-main-content">Skip to main content</a>
     <Suspense fallback={<main role="status" aria-live="polite" style={{ minHeight: "100vh", display: "grid", placeItems: "center", background: "#020617", color: "#fff", fontSize: "18px" }}>Loading Inclura…</main>}>
     <RouteErrorBoundary>
     <Routes>
@@ -802,6 +820,7 @@ function App() {
     <AccessibilityButton />
     </RouteErrorBoundary>
     </Suspense>
+    </>
   );
 }
 
