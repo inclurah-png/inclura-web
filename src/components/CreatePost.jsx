@@ -10,6 +10,7 @@ import {
 } from "firebase/firestore";
 
 import { db, auth } from "../firebase";
+import { SUPPORTED_LANGUAGES } from "../config/languages";
 
 import {
   addVideoPost,
@@ -143,6 +144,9 @@ async function uploadPostMedia(file, category, user) {
 
 function CreatePost() {
   const { t, i18n } = useTranslation();
+  const [captionsLanguage, setCaptionsLanguage] = useState(() =>
+    normalizeLanguageCode(i18n.resolvedLanguage || i18n.language || "en")
+  );
   const [postText, setPostText] = useState("");
   const [category, setCategory] = useState("General");
   const [loading, setLoading] = useState(false);
@@ -334,7 +338,7 @@ function CreatePost() {
           imagePublicId,
           videoPublicId,
           captionsUrl,
-          captionsLanguage: normalizeLanguageCode(i18n.resolvedLanguage || i18n.language || "en"),
+          captionsLanguage,
           captionsLabel: t("feed.captions"),
           mediaProvider: imageUrl || videoUrl ? "cloudinary" : "",
 
@@ -569,6 +573,24 @@ function CreatePost() {
         <div style={{ marginTop: "10px", color: "#99f6e4" }} role="status">
           {t("feed.captions")}: {captionsFile.name}
         </div>
+      )}
+
+      {captionsFile && (
+        <label style={{ display: "grid", gap: "6px", marginTop: "10px", color: "#e2e8f0", maxWidth: "320px" }}>
+          <span>{t("postCaptionsLanguage")}</span>
+          <select
+            value={captionsLanguage}
+            onChange={(event) => setCaptionsLanguage(event.target.value)}
+            aria-label={t("postCaptionsLanguage")}
+            style={{ minHeight: "44px", padding: "10px", borderRadius: "10px", background: "#020617", color: "#fff", border: "1px solid #64748b", font: "inherit" }}
+          >
+            {SUPPORTED_LANGUAGES.map((languageOption) => (
+              <option key={languageOption.code} value={languageOption.code}>
+                {languageOption.nativeName}
+              </option>
+            ))}
+          </select>
+        </label>
       )}
 
       <div
