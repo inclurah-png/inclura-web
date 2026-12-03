@@ -200,7 +200,7 @@ function OpportunityCard({ opportunity }) {
               fontWeight: "700",
             }}
           >
-            📍{" "}
+            <Icon name="mapPin" size={16} />{" "}
             {t("opportunities.details.location", {
               defaultValue: "Location",
             })}
@@ -226,7 +226,7 @@ function OpportunityCard({ opportunity }) {
               fontWeight: "700",
             }}
           >
-            💼{" "}
+            <Icon name="briefcase" size={16} />{" "}
             {t(
               "opportunities.details.employment",
               {
@@ -255,7 +255,7 @@ function OpportunityCard({ opportunity }) {
               fontWeight: "700",
             }}
           >
-            💰{" "}
+            <Icon name="dollar" size={16} />{" "}
             {t("opportunities.details.salary", {
               defaultValue: "Salary",
             })}
@@ -281,7 +281,7 @@ function OpportunityCard({ opportunity }) {
               fontWeight: "700",
             }}
           >
-            📅{" "}
+            <Icon name="calendar" size={16} />{" "}
             {t("opportunities.details.deadline", {
               defaultValue: "Deadline",
             })}
@@ -335,7 +335,7 @@ function OpportunityCard({ opportunity }) {
               fontWeight: "700",
             }}
           >
-            🟢{" "}
+            <Icon name="check" size={16} />{" "}
             {t("opportunities.details.status", {
               defaultValue: "Status",
             })}
