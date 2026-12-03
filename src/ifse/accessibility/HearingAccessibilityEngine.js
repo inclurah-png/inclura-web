@@ -71,7 +71,7 @@ export function evaluateHearingAccessibility(
     implemented: false,
     status: enabled ? "preference-recorded" : "not-requested",
 
-    requested: enabled,
+    
 
     profile: {
 
