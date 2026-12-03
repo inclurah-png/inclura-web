@@ -286,20 +286,19 @@ export async function uploadProfileGalleryMedia(file) {
   const maxSize = isImage ? 5 * 1024 * 1024 : 30 * 1024 * 1024;
   if (!file.size || file.size > maxSize) throw new Error(isImage ? "Images must be 5 MB or smaller." : "Videos must be 30 MB or smaller.");
   const token = await user.getIdToken();
-  const response = await fetch(`${IFSE_API_BASE}/api/media/sign-upload`, {
-    method: "POST", headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
-    body: JSON.stringify({ category: "profileGallery", mimeType: file.type }),
-  });
-  const signed = await response.json().catch(() => ({}));
-  if (!response.ok || !signed.success) throw new Error(signed.message || "The server could not authorize this upload.");
   const form = new FormData();
-  form.append("file", file); form.append("api_key", signed.apiKey);
-  Object.entries(signed.params || {}).forEach(([key, value]) => form.append(key, String(value)));
-  form.append("signature", signed.signature);
-  const uploadedResponse = await fetch(signed.uploadUrl, { method: "POST", body: form });
-  const uploaded = await uploadedResponse.json().catch(() => ({}));
-  if (!uploadedResponse.ok || !uploaded.secure_url || !uploaded.public_id) throw new Error(uploaded.error?.message || "Cloudinary could not complete the upload.");
-  return { secureUrl: uploaded.secure_url, publicId: uploaded.public_id };
+  form.append("category", "profileGallery");
+  form.append("file", file);
+  const response = await fetch(`${IFSE_API_BASE}/api/media/upload`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${token}` },
+    body: form,
+  });
+  const uploaded = await response.json().catch(() => ({}));
+  if (!response.ok || !uploaded.success || !uploaded.secureUrl || !uploaded.publicId) {
+    throw new Error(uploaded.message || "The server could not complete this gallery upload.");
+  }
+  return { secureUrl: uploaded.secureUrl, publicId: uploaded.publicId };
 }
 
 export async function deleteProfileGalleryMedia(itemId) {
