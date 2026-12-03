@@ -262,55 +262,95 @@ function ProfileHeader({
       : null;
 
   return (
-    <div
-      style={{
-        background: "#0f172a",
-        borderRadius: "24px",
-        padding: "24px",
-        marginBottom: "24px",
-        color: "white",
-      }}
-    >
-      <div
-        style={{
-          display: "flex",
-          gap: "20px",
-          alignItems: "center",
-          flexWrap: "wrap",
-        }}
-      >
-        <div
-          style={{
-            display: "flex",
-            flexDirection: "column",
-            alignItems: "center",
-          }}
-        >
+    <div className="inclura-profile-header-card">
+      <style>{`
+        .inclura-profile-header-card {
+          background: #0f172a;
+          border-radius: 24px;
+          padding: 24px;
+          margin-bottom: 24px;
+          color: white;
+          box-sizing: border-box;
+          width: 100%;
+        }
+        .inclura-profile-header-layout {
+          display: grid;
+          grid-template-columns: 120px minmax(0, 1fr);
+          gap: 20px;
+          align-items: center;
+          width: 100%;
+        }
+        .inclura-profile-photo-column {
+          display: flex;
+          flex-direction: column;
+          align-items: center;
+          min-width: 0;
+        }
+        .inclura-profile-photo {
+          width: 120px;
+          height: 120px;
+          border-radius: 50%;
+          object-fit: cover;
+          border: 4px solid #38bdf8;
+          box-sizing: border-box;
+        }
+        .inclura-profile-details {
+          min-width: 0;
+          overflow-wrap: anywhere;
+        }
+        .inclura-profile-details h2 {
+          margin-top: 0;
+          overflow-wrap: anywhere;
+        }
+        @media (max-width: 600px) {
+          .inclura-profile-header-card {
+            padding: 16px;
+            border-radius: 18px;
+          }
+          .inclura-profile-header-layout {
+            grid-template-columns: 88px minmax(0, 1fr);
+            gap: 12px;
+            align-items: start;
+          }
+          .inclura-profile-photo {
+            width: 88px;
+            height: 88px;
+          }
+          .inclura-profile-photo-column button {
+            max-width: 100%;
+            padding: 8px 6px !important;
+            font-size: 11px;
+            white-space: normal;
+          }
+          .inclura-profile-details h2 {
+            font-size: 18px;
+            line-height: 1.3;
+            margin-bottom: 8px;
+          }
+          .inclura-profile-details p {
+            margin-top: 8px;
+            margin-bottom: 8px;
+          }
+        }
+      `}</style>
+      <div className="inclura-profile-header-layout">
+        <div className="inclura-profile-photo-column">
           {uploadedPhotoURL ? (
             <img
               src={uploadedPhotoURL}
               alt={`${profileName} ${t("profile")}`}
-              style={{
-                width: "120px",
-                height: "120px",
-                borderRadius: "50%",
-                objectFit: "cover",
-                border: "4px solid #38bdf8",
-              }}
+              className="inclura-profile-photo"
             />
           ) : (
             <div
               role="img"
               aria-label={`${profileName} ${t("profile")} initials`}
+              className="inclura-profile-photo"
               style={{
-                width: "120px",
-                height: "120px",
-                borderRadius: "50%",
                 display: "grid",
                 placeItems: "center",
                 background: "#134e4a",
                 color: "#facc15",
-                border: "4px solid #38bdf8",
                 fontSize: "44px",
                 fontWeight: 800,
               }}
@@ -350,7 +390,7 @@ function ProfileHeader({
           />
         </div>
 
-        <div>
+        <div className="inclura-profile-details">
           <h2>
             {profileName}
           </h2>
