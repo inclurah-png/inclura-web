@@ -18,7 +18,7 @@ import {
 import { auth, db } from "../firebase";
 import { useTranslation } from "react-i18next";
 
-const INCLURA_WATERMARK = "INCLURA — Inclusion comes first. Connect across languages. Create with purpose. Be seen, heard and included. Built for accessibility and meaningful connection, with support for 10 languages.";
+const INCLURA_WATERMARK = "INCLURA — Inclusion comes first. {t("crossPost.watermarkLine1")} {t("crossPost.watermarkLine2")}";
 
 function CrossPost() {
   const { id } = useParams();
@@ -167,15 +167,15 @@ function CrossPost() {
           });
         } catch (shareError) {
           if (shareError?.name !== "AbortError") {
-            setError("Your device could not open its sharing menu. Copy the Inclura invitation and public post link, then share them from your preferred app.");
+            setError("{t("crossPost.shareMenuError")}");
           }
         }
       } else {
         try {
           await navigator.clipboard.writeText(`${shareText}\n\nJoin Inclura: ${publicPostUrl}`);
-          setError("The branded Inclura invitation and post link were copied. Open Instagram or another app and paste them into your post or message.");
+          setError("{t("crossPost.shareCopied")}");
         } catch {
-          setError("Open Instagram's sharing options and share this public Inclura post: " + publicPostUrl);
+          setError("t("crossPost.shareFallback", { url: publicPostUrl }));
         }
       }
       return;
@@ -194,7 +194,7 @@ function CrossPost() {
     try {
       const user = auth.currentUser;
       if (!user) {
-        throw new Error("Your session has expired. Please sign in again before retrying.");
+        throw new Error("t("crossPost.sessionExpired")");
       }
 
       const idToken = await user.getIdToken();
@@ -214,7 +214,7 @@ function CrossPost() {
       if (!processingResponse.ok || processingResult.success !== true) {
         const reason = typeof processingResult.message === "string"
           ? processingResult.message
-          : `Watermark processing failed (HTTP ${processingResponse.status}).`;
+          : `t("crossPost.watermarkHttpError", { status: processingResponse.status })`;
         throw new Error(reason);
       }
 
@@ -222,7 +222,7 @@ function CrossPost() {
       if (status === "completed") {
         const preparedUrl = processingResult.watermark?.secureUrl || "";
         if (!preparedUrl) {
-          throw new Error("The watermark service confirmed processing but did not return a prepared media link.");
+          throw new Error("t("crossPost.watermarkMissingUrl")");
         }
         // Public visitors must see the watermarked copy, never the original upload.
         if (visibility === "public" && post?.id) {
@@ -245,13 +245,13 @@ function CrossPost() {
         return;
       }
 
-      throw new Error("The server did not confirm that the watermarked copy is ready.");
+      throw new Error("t("crossPost.watermarkNotConfirmed")");
     } catch (processingError) {
       console.error("Cross-post watermark processing was not confirmed:", processingError);
       setWatermarkStatus("unconfirmed");
       setWatermarkError(
         processingError?.message ||
-        "The secure media-processing service did not confirm completion. Please try again later."
+        "t("crossPost.watermarkServiceError")"
       );
     }
   }
@@ -299,7 +299,7 @@ function CrossPost() {
           await setDoc(publicShareRef, {
             ownerId: uid,
             sourcePostId: post.id,
-            userName: String(post.userName || "Inclura member").slice(0, 100),
+            userName: String(post.userName || "t("crossPost.memberFallback")").slice(0, 100),
             text: String(post.text || "").slice(0, 10000),
             imageUrl: String(post.imageUrl || ""),
             videoUrl: String(post.videoUrl || ""),
@@ -365,13 +365,13 @@ function CrossPost() {
       const errorCode = typeof err?.code === "string" ? err.code : "unknown";
       const safeMessage = typeof err?.message === "string"
         ? err.message.slice(0, 180)
-        : "No additional error details were provided.";
+        : "t("crossPost.noErrorDetails")";
       if (processingStage === "prepare_public_share") {
-        setError(`Inclura could not prepare the approved public post ( ${errorCode} ). ${safeMessage}`);
+        setError(`t("crossPost.prepareError", { code: errorCode, message: safeMessage })`);
       } else if (processingStage === "create_cross_post_request") {
-        setError(`Inclura could not save the cross-post request ( ${errorCode} ). ${safeMessage}`);
+        setError(`t("crossPost.requestError", { code: errorCode, message: safeMessage })`);
       } else {
-        setError(`The request was created, but media preparation needs attention ( ${errorCode} ). ${safeMessage}`);
+        setError(`t("crossPost.mediaError", { code: errorCode, message: safeMessage })`);
       }
     } finally {
       setCreatingRequest(false);
@@ -411,8 +411,7 @@ function CrossPost() {
         <div>
           <h1 style={styles.title}>{t("crossPost.title")}</h1>
           <p style={styles.subtitle}>
-            Share an Inclura post to selected external platforms through a controlled,
-            secure workflow.
+            {t("crossPost.subtitle")}
           </p>
         </div>
       </header>
@@ -541,10 +540,10 @@ function CrossPost() {
 
           {post.imageUrl || post.videoUrl ? (
             <div style={styles.watermarkPreview}>
-              <strong>🌍 INCLURA — INCLUSION COMES FIRST</strong>
-              <span>Connect across languages. Create with purpose. Be seen, heard and included.</span>
-              <span>Built for accessibility and meaningful connection, with support for 10 languages.</span>
-              <span>Preview only; the permanent watermark is applied to the separate media copy.</span>
+              <strong>🌍 {t("crossPost.watermarkBrand")}</strong>
+              <span>{t("crossPost.watermarkLine1")}</span>
+              <span>{t("crossPost.watermarkLine2")}</span>
+              <span>{t("crossPost.watermarkPreview")}</span>
             </div>
           ) : (
             <p style={styles.helper}>
@@ -556,9 +555,7 @@ function CrossPost() {
         <div style={styles.securityNotice}>
           <strong>🔐 {t("crossPost.security")}</strong>
           <p>
-            Inclura does not store external platform passwords or publish directly
-            from the user's browser. Watermarking and external publishing are
-            reserved for an authorized backend workflow.
+            {t("crossPost.securityDetail")}
           </p>
         </div>
       </section>
