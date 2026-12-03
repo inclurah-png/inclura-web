@@ -58,12 +58,16 @@ export function evaluateAutismSupport(request = {}) {
     implemented: false,
     status: enabled ? "preference-recorded" : "not-requested",
 
+    
+    implemented: false,
+    status: enabled ? "preference-recorded" : "not-requested",
+
     requested: enabled,
 
     requestedFeatures: {
 
       predictableNavigation:
-        enabled,
+        requested: enabled,
 
       simplifiedInterface:
         enabled,
