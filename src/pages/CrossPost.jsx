@@ -439,7 +439,7 @@ function CrossPost() {
             <div style={styles.avatar}>
               {post.userName?.charAt(0)?.toUpperCase() || "I"}
             </div>
-            <strong>{post.userName || "Inclura Creator"}</strong>
+            <strong>{post.userName || t("crossPost.creator")}</strong>
           </div>
 
           {post.text && (
@@ -465,8 +465,7 @@ function CrossPost() {
       <section style={styles.card}>
         <h2 style={styles.sectionTitle}>{t("crossPost.step1")}</h2>
         <p style={styles.helper}>
-          Select one or more destinations. Inclura will create a secure publishing
-          request; the browser will never receive external platform credentials.
+          {t("crossPost.selectDestinationsHelp")}
         </p>
 
         <div style={styles.platformGrid}>
@@ -510,7 +509,7 @@ function CrossPost() {
         <div style={styles.counter}>{message.length}/1000</div>
 
         <label htmlFor="crosspost-visibility" style={styles.label}>
-          Visibility
+          {t("crossPost.visibility")}
         </label>
         <select
           id="crosspost-visibility"
@@ -519,7 +518,7 @@ function CrossPost() {
           style={styles.select}
         >
           <option value="public">{t("crossPost.public")}</option>
-          <option value="followers">Followers / connections</option>
+          <option value="followers">{t("crossPost.followersConnections")}</option>
         </select>
       </section>
 
@@ -528,7 +527,7 @@ function CrossPost() {
 
         <div style={styles.previewBox}>
           <div style={styles.previewHeader}>
-            <span>Inclura Creator</span>
+            <span>{t("crossPost.creator")}</span>
             <span>→ {selectedPlatforms.length || 0} {t("crossPost.destinations")}</span>
           </div>
 
@@ -624,7 +623,7 @@ function CrossPost() {
                 </p>
                 {watermarkError && (
                   <p role="alert" style={{ ...styles.helper, color: "#fecaca" }}>
-                    Processing detail: {watermarkError}
+                    {t("crossPost.processingDetail", { message: watermarkError })}
                   </p>
                 )}
                 <button
@@ -667,7 +666,7 @@ function CrossPost() {
                         style={{ ...styles.platformButton, ...styles.platformSelected, opacity: isReady ? 1 : 0.55 }}
                       >
                         <span aria-hidden="true">{platform?.icon || "↗"}</span>
-                        <span>Share to {platform?.label || platformId}</span>
+                        <span>{t("crossPost.shareTo", { platform: platform?.label || platformId })}</span>
                       </button>
                     );
                   })}
@@ -677,7 +676,7 @@ function CrossPost() {
                   onClick={() => shareToPlatform("native")}
                   style={{ ...styles.primaryButton, marginTop: "12px" }}
                 >
-                  ↗ Share using another app
+                  ↗ {t("crossPost.shareAnotherApp")}
                 </button>
                 <p style={styles.helper}>
                   {t("crossPost.publicationBoundary")}
@@ -768,7 +767,7 @@ function CrossPost() {
 function RequestActivityCard({ item, onRetry, processing, prepared = false }) {
   const { t } = useTranslation();
   const watermarkStatus = item.watermark?.status || "awaiting confirmation";
-  const platforms = Array.isArray(item.platforms) ? item.platforms.join(", ") : "No destination recorded";
+  const platforms = Array.isArray(item.platforms) ? item.platforms.join(", ") : t("crossPost.noDestinationRecorded");
 
   return (
     <div
@@ -781,7 +780,7 @@ function RequestActivityCard({ item, onRetry, processing, prepared = false }) {
       }}
     >
       <p style={styles.helper}>
-        Request <span style={styles.code}>{item.id}</span>
+        {t("crossPost.request")} <span style={styles.code}>{item.id}</span>
       </p>
       <p style={styles.helper}>{t("crossPost.watermarkStatus", { status: prepared ? "completed" : watermarkStatus })}</p>
       <p style={styles.helper}>{t("crossPost.destinationsLabel", { platforms })}</p>
@@ -833,13 +832,13 @@ function PublicationStatusCard({ item }) {
         background: "rgba(15, 23, 42, 0.55)",
       }}
     >
-      <p style={styles.helper}>Request <span style={styles.code}>{item.id}</span></p>
+      <p style={styles.helper}>{t("crossPost.request")} <span style={styles.code}>{item.id}</span></p>
       <p style={styles.helper}>{t("crossPost.destinationsLabel", { platforms })}</p>
       <p style={{ ...styles.helper, color: confirmed ? "#86efac" : failed ? "#fca5a5" : "#fcd34d" }}>
         {t("crossPost.externalPublication", { statusText })}
       </p>
       <p style={styles.helper}>
-        Media watermark: {item.watermark?.required === true
+        {t("crossPost.mediaWatermark")}: {item.watermark?.required === true
           ? (item.watermark?.status === "completed" ? "prepared" : "not yet confirmed")
           : "not required"}
       </p>
