@@ -26,6 +26,7 @@ import {
 } from "firebase/firestore";
 
 import { db } from "../firebase";
+import { MotionConfig } from "framer-motion";
 import i18n from "../i18n";
 import { getLanguageDirection, SUPPORTED_LANGUAGES } from "../config/languages";
 
@@ -985,16 +986,18 @@ export function AccessibilityProvider({ children }) {
 
   return (
     <AccessibilityContext.Provider value={value}>
-      <div
-        style={{
-          background: highContrast ? "#000000" : undefined,
-          color: highContrast ? "#ffffff" : undefined,
-          minHeight: "100%",
-          transition: reducedMotion ? "none" : "all 0.3s ease",
-        }}
-      >
-        {children}
-      </div>
+      <MotionConfig reducedMotion={reducedMotion ? "always" : "user"}>
+        <div
+          style={{
+            background: highContrast ? "#000000" : undefined,
+            color: highContrast ? "#ffffff" : undefined,
+            minHeight: "100%",
+            transition: reducedMotion ? "none" : "all 0.3s ease",
+          }}
+        >
+          {children}
+        </div>
+      </MotionConfig>
     </AccessibilityContext.Provider>
   );
 }
