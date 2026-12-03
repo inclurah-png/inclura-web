@@ -84,8 +84,12 @@ function ReelsSystem() {
   }
 
   async function shareReel(reelId) {
-    const url = window.location.origin + "/post/" + reelId;
     try {
+      const publicShare = await getDoc(doc(db, "publicSharedPosts", reelId));
+      if (!publicShare.exists() || publicShare.data().active !== true) {
+        throw new Error("This Reel has not been made publicly shareable by its author.");
+      }
+      const url = window.location.origin + "/share/" + encodeURIComponent(reelId);
       if (navigator.share) {
         await navigator.share({ title: t("reelsFeed.title"), url });
       } else if (navigator.clipboard?.writeText) {
