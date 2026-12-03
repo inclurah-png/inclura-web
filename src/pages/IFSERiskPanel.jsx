@@ -11,6 +11,7 @@ import {
 } from "firebase/firestore";
 
 import { auth, db } from "../firebase";
+import { useTranslation } from "react-i18next";
 
 function getRiskColor(level) {
   switch (String(level || "").toUpperCase()) {
@@ -27,8 +28,8 @@ function getRiskColor(level) {
   }
 }
 
-function formatDate(value) {
-  if (!value) return "Not recorded";
+function formatDate(value, locale) {
+  if (!value) return null;
 
   const date =
     typeof value?.toDate === "function"
@@ -38,13 +39,14 @@ function formatDate(value) {
         : null;
 
   if (!date || Number.isNaN(date.getTime())) {
-    return "Date unavailable";
+    return null;
   }
 
-  return date.toLocaleString();
+  return date.toLocaleString(locale || undefined);
 }
 
 export default function IFSERiskPanel() {
+  const { t, i18n } = useTranslation();
   const [events, setEvents] = useState([]);
   const [loading, setLoading] = useState(true);
   const [authorized, setAuthorized] = useState(false);
@@ -66,7 +68,7 @@ export default function IFSERiskPanel() {
 
         if (!currentUser) {
           throw new Error(
-            "Sign in with an authorized administrator account to access IFSE monitoring."
+            t("ifseRisk.authorizationRequired")
           );
         }
 
@@ -74,7 +76,7 @@ export default function IFSERiskPanel() {
 
         if (tokenResult.claims.admin !== true) {
           throw new Error(
-            "Administrator permission is required to access IFSE security events."
+            t("ifseRisk.adminRequired")
           );
         }
 
@@ -109,8 +111,8 @@ export default function IFSERiskPanel() {
 
             setError(
               err?.code === "permission-denied"
-                ? "Firebase denied access to IFSE security events. Check administrator claims and Firestore rules."
-                : "IFSE security events could not be loaded. Monitoring data is currently unavailable."
+                ? t("ifseRisk.permissionDenied")
+                : t("ifseRisk.monitoringUnavailable")
             );
 
             setLoading(false);
@@ -122,7 +124,7 @@ export default function IFSERiskPanel() {
         if (!cancelled) {
           setError(
             err?.message ||
-              "Unable to authorize access to IFSE monitoring."
+              t("ifseRisk.unavailable")
           );
           setLoading(false);
         }
@@ -135,7 +137,7 @@ export default function IFSERiskPanel() {
       cancelled = true;
       unsubscribe();
     };
-  }, []);
+  }, [t]);
 
   const updateEvent = useCallback(
     async (eventId, action) => {
@@ -159,14 +161,14 @@ export default function IFSERiskPanel() {
         const currentUser = auth.currentUser;
 
         if (!currentUser) {
-          throw new Error("Your session has expired. Please sign in again.");
+          throw new Error(t("ifseRisk.sessionExpired"));
         }
 
         const tokenResult = await getIdTokenResult(currentUser, true);
 
         if (tokenResult.claims.admin !== true) {
           throw new Error(
-            "Administrator permission is required for this action."
+            t("ifseRisk.actionPermissionRequired")
           );
         }
 
@@ -194,9 +196,9 @@ export default function IFSERiskPanel() {
           ...previous,
           [eventId]:
             err?.code === "permission-denied"
-              ? "Firebase denied this change. Check the security rules."
+              ? t("ifseRisk.changeDenied")
               : err?.message ||
-                "The action failed. The event has not been confirmed as updated.",
+                t("ifseRisk.actionFailed"),
         }));
       } finally {
         setBusyActions((previous) => ({
@@ -205,38 +207,37 @@ export default function IFSERiskPanel() {
         }));
       }
     },
-    [authorized, busyActions]
+    [authorized, busyActions, t]
   );
 
   return (
     <main style={page}>
-      <h1>IFSE Risk Monitoring</h1>
+      <h1>{t("ifseRisk.title")}</h1>
 
       <p style={notice}>
-        Security events are shown only after the administrator claim check.
-        Access to the underlying data must also be enforced by Firebase rules.
+        {t("ifseRisk.notice")}
       </p>
 
       {loading && (
-        <p role="status">Authorizing access and loading security events…</p>
+        <p role="status">{t("ifseRisk.loading")}</p>
       )}
 
       {!loading && error && (
         <div role="alert" style={errorBox}>
-          <strong>IFSE monitoring unavailable</strong>
+          <strong>{t("ifseRisk.unavailable")}</strong>
           <p>{error}</p>
           <button
             type="button"
             onClick={() => window.location.reload()}
             style={button}
           >
-            Retry
+            {t("ifseRisk.retry")}
           </button>
         </div>
       )}
 
       {!loading && !error && authorized && events.length === 0 && (
-        <p>No security events were returned by Firestore.</p>
+        <p>{t("ifseRisk.empty")}</p>
       )}
 
       {!loading &&
@@ -273,44 +274,44 @@ export default function IFSERiskPanel() {
                 <span style={{ color: getRiskColor(level) }}>
                   {level}
                 </span>{" "}
-                Risk
+                {t("ifseRisk.risk")}
               </h2>
 
               <p>
-                <strong>Risk Score:</strong>{" "}
+                <strong>{t("ifseRisk.score")}:</strong>{" "}
                 {typeof event.riskScore === "number"
                   ? event.riskScore
-                  : "Not available"}
+                  : t("ifseRisk.notAvailable")}
               </p>
 
               <p>
-                <strong>User ID:</strong>{" "}
-                {event.userId || "Unknown"}
+                <strong>{t("ifseRisk.userId")}:</strong>{" "}
+                {event.userId || t("ifseRisk.unknown")}
               </p>
 
               <p>
-                <strong>Verification ID:</strong>{" "}
-                {event.verificationId || "N/A"}
+                <strong>{t("ifseRisk.verificationId")}:</strong>{" "}
+                {event.verificationId || t("ifseRisk.notAvailable")}
               </p>
 
               <p>
-                <strong>Created:</strong>{" "}
-                {formatDate(event.createdAt)}
+                <strong>{t("ifseRisk.created")}:</strong>{" "}
+                {formatDate(event.createdAt, i18n.language) || t("ifseRisk.notRecorded")}
               </p>
 
               <p>
-                <strong>Review status:</strong>{" "}
-                {event.reviewed ? "Reviewed" : "Pending review"}
+                <strong>{t("ifseRisk.reviewStatus")}:</strong>{" "}
+                {event.reviewed ? t("ifseRisk.reviewed") : t("ifseRisk.pendingReview")}
               </p>
 
               <p>
-                <strong>Resolution status:</strong>{" "}
+                <strong>{t("ifseRisk.resolutionStatus")}:</strong>{" "}
                 {event.resolved
-                  ? "Marked resolved"
-                  : "Open"}
+                  ? t("ifseRisk.resolved")
+                  : t("ifseRisk.open")}
               </p>
 
-              <h3>Reasons</h3>
+              <h3>{t("ifseRisk.reasons")}</h3>
 
               {reasons.length > 0 ? (
                 <ul>
@@ -321,13 +322,13 @@ export default function IFSERiskPanel() {
                   ))}
                 </ul>
               ) : (
-                <p>No reasons were recorded for this event.</p>
+                <p>{t("ifseRisk.noReasons")}</p>
               )}
 
               {event.resolved && (
                 <p>
-                  <strong>Resolved at:</strong>{" "}
-                  {formatDate(event.resolvedAt)}
+                  <strong>{t("ifseRisk.resolvedAt")}:</strong>{" "}
+                  {formatDate(event.resolvedAt, i18n.language) || t("ifseRisk.notRecorded")}
                 </p>
               )}
 
@@ -346,8 +347,8 @@ export default function IFSERiskPanel() {
                     style={button}
                   >
                     {reviewBusy
-                      ? "Saving review…"
-                      : "Mark Reviewed"}
+                      ? t("ifseRisk.savingReview")
+                      : t("ifseRisk.markReviewed")}
                   </button>
                 )}
 
@@ -359,8 +360,8 @@ export default function IFSERiskPanel() {
                     style={button}
                   >
                     {resolveBusy
-                      ? "Saving resolution…"
-                      : "Mark Resolved"}
+                      ? t("ifseRisk.savingResolution")
+                      : t("ifseRisk.markResolved")}
                   </button>
                 )}
               </div>

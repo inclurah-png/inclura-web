@@ -8,6 +8,7 @@ import { startRegistration, startAuthentication } from "@simplewebauthn/browser"
 import { useNavigate } from "react-router-dom";
 import { signInWithCustomToken } from "firebase/auth";
 import { auth } from "../firebase";
+import { useTranslation } from "react-i18next";
 
 const MODEL_ASSET_URL =
   "https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task";
@@ -17,15 +18,16 @@ const WASM_URL =
 
 export default function BiometricsDemo() {
   const navigate = useNavigate();
+  const { t } = useTranslation();
   const videoRef = useRef(null);
   const canvasRef = useRef(null);
 
   const [status, setStatus] = useState(
-    "Loading MediaPipe face landmarking..."
+    t("biometrics.loading")
   );
 
   const [passkeyStatus, setPasskeyStatus] = useState(
-    "Passkeys are ready to be tested from this browser."
+    t("biometrics.ready")
   );
 
   const [cameraReady, setCameraReady] = useState(false);
@@ -47,7 +49,7 @@ export default function BiometricsDemo() {
           setPasskeySupported(false);
 
           setPasskeyStatus(
-            "This browser does not expose WebAuthn platform authenticator support."
+            t("biometrics.noWebAuthn")
           );
         }
 
@@ -63,7 +65,7 @@ export default function BiometricsDemo() {
 
           if (!available) {
             setPasskeyStatus(
-              "This device does not currently expose a platform authenticator for passkeys."
+              t("biometrics.noPlatformAuthenticator")
             );
           }
         }
@@ -72,7 +74,7 @@ export default function BiometricsDemo() {
           setPasskeySupported(false);
 
           setPasskeyStatus(
-            `Passkey support check failed: ${error.message}`
+            t("biometrics.supportCheckFailed", { message: error.message })
           );
         }
       }
@@ -97,7 +99,7 @@ export default function BiometricsDemo() {
     async function initialize() {
       if (!navigator.mediaDevices?.getUserMedia) {
         setStatus(
-          "Camera access is not supported by this browser."
+          t("biometrics.cameraUnsupported")
         );
 
         setCameraReady(false);
@@ -145,7 +147,7 @@ export default function BiometricsDemo() {
 
         if (!video || !canvas) {
           throw new Error(
-            "Biometrics camera elements could not be initialized."
+            t("biometrics.cameraInitFailed")
           );
         }
 
@@ -153,7 +155,7 @@ export default function BiometricsDemo() {
 
         if (!ctx) {
           throw new Error(
-            "Could not create the camera canvas context."
+            t("biometrics.canvasFailed")
           );
         }
 
@@ -254,7 +256,7 @@ export default function BiometricsDemo() {
         render();
 
         setStatus(
-          "Face landmarking is active. Move your face into view."
+          t("biometrics.landmarkActive")
         );
 
         setCameraReady(true);
@@ -268,21 +270,19 @@ export default function BiometricsDemo() {
 
         if (error?.name === "NotAllowedError") {
           setStatus(
-            "Camera permission was denied. Please allow camera access in your browser settings."
+            t("biometrics.cameraDenied")
           );
         } else if (error?.name === "NotFoundError") {
           setStatus(
-            "No camera was found on this device."
+            t("biometrics.noCamera")
           );
         } else if (error?.name === "NotReadableError") {
           setStatus(
-            "The camera is already being used by another application."
+            t("biometrics.cameraBusy")
           );
         } else {
           setStatus(
-            `MediaPipe/camera initialization failed: ${
-              error?.message || "Unknown error"
-            }`
+            t("biometrics.cameraFailed", { message: error?.message || t("biometrics.unknownError") })
           );
         }
       }
@@ -328,10 +328,10 @@ export default function BiometricsDemo() {
     try {
       const user = auth.currentUser;
       if (!user || !user.email) {
-        throw new Error("Please sign in with a verified email before registering a passkey.");
+        throw new Error(t("biometrics.verifiedEmailRequired"));
       }
 
-      setPasskeyStatus("Connecting to Inclura IFSE and creating a secure registration challenge...");
+      setPasskeyStatus(t("biometrics.connectingRegistration"));
       const idToken = await user.getIdToken();
 
       const response = await fetch(
@@ -353,12 +353,12 @@ export default function BiometricsDemo() {
         throw new Error(backend.message || `IFSE registration-options request failed (${response.status}).`);
       }
 
-      setPasskeyStatus("IFSE challenge created. Your browser is now requesting a passkey...");
+      setPasskeyStatus(t("biometrics.challengeCreated"));
       const attestation = await startRegistration({
         optionsJSON: backend.optionsJSON,
       });
 
-      setPasskeyStatus("Passkey created. Sending the registration response to IFSE for verification...");
+      setPasskeyStatus(t("biometrics.verifyingRegistration"));
       const verifyResponse = await fetch(
         "https://inclura-ifse-backend.onrender.com/api/identity/register/verify",
         {
@@ -381,10 +381,10 @@ export default function BiometricsDemo() {
         throw new Error(verification.message || `IFSE registration verification failed (${verifyResponse.status}).`);
       }
 
-      setPasskeyStatus("Passkey registered and verified for your Inclura account.");
+      setPasskeyStatus(t("biometrics.registrationSuccess"));
     } catch (error) {
       console.error("IFSE passkey registration error:", error);
-      setPasskeyStatus(`Registration failed: ${error?.message || "Unknown error"}`);
+      setPasskeyStatus(t("biometrics.registrationFailed", { message: error?.message || t("biometrics.unknownError") }));
     }
   };
 
@@ -398,15 +398,15 @@ export default function BiometricsDemo() {
   const handleAuthenticatePasskey = async () => {
     try {
       if (!passkeySupported) {
-        throw new Error("Passkey authentication is not available on this browser or device.");
+        throw new Error(t("biometrics.passkeyUnavailable"));
       }
 
       const user = auth.currentUser;
       if (!user?.email) {
-        throw new Error("Please enter your email on the Inclura login page to use a passkey.");
+        throw new Error(t("biometrics.loginEmailRequired"));
       }
 
-      setPasskeyStatus("Requesting a fresh authentication challenge from IFSE...");
+      setPasskeyStatus(t("biometrics.requestingAuthentication"));
       const optionsResponse = await fetch(
         "https://inclura-ifse-backend.onrender.com/api/identity/authentication/options",
         {
@@ -420,7 +420,7 @@ export default function BiometricsDemo() {
         throw new Error(optionsResult.message || "IFSE could not create passkey authentication options.");
       }
 
-      setPasskeyStatus("Complete the passkey prompt on your device...");
+      setPasskeyStatus(t("biometrics.completePrompt"));
       const assertion = await startAuthentication({
         optionsJSON: optionsResult.optionsJSON,
       });
@@ -448,11 +448,11 @@ export default function BiometricsDemo() {
       }
 
       await signInWithCustomToken(auth, verifyResult.customToken);
-      setPasskeyStatus("Passkey verified. Your secure Inclura session is active.");
+      setPasskeyStatus(t("biometrics.authenticationSuccess"));
       navigate("/profile");
     } catch (error) {
       console.error("IFSE passkey authentication error:", error);
-      setPasskeyStatus(`Authentication failed: ${error?.message || "Unknown error"}`);
+      setPasskeyStatus(t("biometrics.authenticationFailed", { message: error?.message || t("biometrics.unknownError") }));
     }
   };
 
@@ -473,7 +473,7 @@ export default function BiometricsDemo() {
           marginBottom: "8px",
         }}
       >
-        Camera Preview & Passkey Management
+        {t("biometrics.pageTitle")}
       </h1>
 
       <p
@@ -482,9 +482,7 @@ export default function BiometricsDemo() {
           marginBottom: "24px",
         }}
       >
-        Passkey registration and authentication are verified by the IFSE backend.
-        The camera preview only detects facial landmarks locally; it does not
-        identify or verify a person, and the camera stream is not uploaded.
+        {t("biometrics.privacyNotice")}
       </p>
 
       <div
@@ -513,7 +511,7 @@ export default function BiometricsDemo() {
               marginTop: 0,
             }}
           >
-Local Face-Landmark Preview (Not Identity Verification)
+{t("biometrics.localPreviewTitle")}
           </h2>
 
           <p
@@ -567,8 +565,8 @@ Local Face-Landmark Preview (Not Identity Verification)
             }}
           >
             {cameraReady
-              ? "Camera streaming and landmark detection are running."
-              : "Waiting for camera access..."}
+              ? t("biometrics.cameraRunning")
+              : t("biometrics.waitingCamera")}
           </p>
 
           <p
@@ -578,8 +576,7 @@ Local Face-Landmark Preview (Not Identity Verification)
               marginTop: "8px",
             }}
           >
-            The face model runs with the CPU delegate
-            for wider browser compatibility.
+            {t("biometrics.cpuNote")}
           </p>
         </section>
 
@@ -637,7 +634,7 @@ Local Face-Landmark Preview (Not Identity Verification)
                   : 0.8,
               }}
             >
-              Register a passkey
+              {t("biometrics.registerPasskey")}
             </button>
 
             <button
@@ -657,7 +654,7 @@ Local Face-Landmark Preview (Not Identity Verification)
                   : 0.8,
               }}
             >
-Test Passkey Re-authentication
+{t("biometrics.testPasskey")}
             </button>
           </div>
         </section>

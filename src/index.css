@@ -84,6 +84,40 @@ html[data-inclura-reduced-motion="true"] *::after {
   transition-duration: 0.01ms !important;
 }
 
+/* Small motion sample makes the Reduce Motion preference observable in settings. */
+.inclura-motion-preview {
+  position: relative;
+  height: 12px;
+  width: 100%;
+  overflow: hidden;
+  border-radius: 999px;
+  background: #334155;
+}
+.inclura-motion-preview-dot {
+  position: absolute;
+  left: 0;
+  top: 0;
+  display: block;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: #38bdf8;
+  animation: inclura-motion-demo 1.6s ease-in-out infinite alternate;
+}
+.inclura-motion-preview-static .inclura-motion-preview-dot {
+  animation: none !important;
+  left: 0 !important;
+  transform: none !important;
+}
+@keyframes inclura-motion-demo {
+  from { left: 0; }
+  to { left: calc(100% - 12px); }
+}
+html[data-inclura-reduced-motion="true"] .inclura-motion-preview-dot {
+  animation: none !important;
+  transform: translateX(0) !important;
+}
+
 /* Visible keyboard focus for keyboard and switch-device navigation. */
 :focus-visible {
   outline: 3px solid #facc15;
@@ -117,4 +151,106 @@ html[data-inclura-reduced-motion="true"] *::after {
   animation-duration: 0.01ms !important;
   animation-iteration-count: 1 !important;
   transition-duration: 0.01ms !important;
+}
+
+
+/* Skip navigation: visible on keyboard focus and available on every route. */
+.inclura-skip-link {
+  position: fixed;
+  top: 8px;
+  left: 8px;
+  z-index: 100000;
+  transform: translateY(-160%);
+  padding: 12px 16px;
+  border: 2px solid #facc15;
+  border-radius: 8px;
+  background: #020617;
+  color: #fff;
+  font-weight: 700;
+  text-decoration: underline;
+}
+.inclura-skip-link:focus {
+  transform: translateY(0);
+}
+
+/* Make native controls usable with touch, keyboard and switch input. */
+button, input, select, textarea, [role="button"] {
+  touch-action: manipulation;
+}
+
+@media (forced-colors: active) {
+  :focus-visible {
+    outline: 3px solid Highlight !important;
+    outline-offset: 3px;
+  }
+  button, a, input, select, textarea {
+    forced-color-adjust: auto;
+  }
+}
+
+
+/* Profile-based accommodations: reinforce meaning without relying on color. */
+html[data-inclura-color-blind="true"] a {
+  text-decoration: underline !important;
+  text-decoration-thickness: 2px;
+  text-underline-offset: 2px;
+}
+html[data-inclura-color-blind="true"] [role="status"],
+html[data-inclura-color-blind="true"] [role="alert"],
+html[data-inclura-color-blind="true"] [aria-pressed],
+html[data-inclura-color-blind="true"] [data-status] {
+  outline: 1px solid currentColor;
+  outline-offset: 2px;
+}
+
+/* Reading comfort for members who select dyslexia support. */
+html[data-inclura-dyslexia-friendly="true"] p,
+html[data-inclura-dyslexia-friendly="true"] li,
+html[data-inclura-dyslexia-friendly="true"] label,
+html[data-inclura-dyslexia-friendly="true"] input,
+html[data-inclura-dyslexia-friendly="true"] textarea,
+html[data-inclura-dyslexia-friendly="true"] button {
+  font-family: Verdana, Arial, sans-serif !important;
+  letter-spacing: 0.025em;
+  word-spacing: 0.08em;
+  line-height: 1.7;
+}
+
+/* Larger activation areas for members selecting mobility support. */
+html[data-inclura-motor-access="true"] button,
+html[data-inclura-motor-access="true"] select,
+html[data-inclura-motor-access="true"] input:not([type="checkbox"]):not([type="radio"]),
+html[data-inclura-motor-access="true"] textarea,
+html[data-inclura-motor-access="true"] [role="button"] {
+  min-height: 44px;
+}
+html[data-inclura-motor-access="true"] input[type="checkbox"],
+html[data-inclura-motor-access="true"] input[type="radio"] {
+  min-width: 24px;
+  min-height: 24px;
+}
+
+
+/* Simplified-reading layout for members who opt into this profile. */
+html[data-inclura-simplified-reading="true"] :is(p, li, label, button, input, select, textarea) {
+  line-height: 1.8;
+  letter-spacing: 0.01em;
+  word-spacing: 0.04em;
+}
+html[data-inclura-simplified-reading="true"] main :is(p, li) {
+  max-width: 75ch;
+}
+
+/* Calm, predictable reading presentation for selected cognitive profiles. */
+html[data-inclura-cognitive-friendly="true"] :is(p, li, label, button, input, select, textarea) {
+  line-height: 1.65;
+}
+html[data-inclura-cognitive-friendly="true"] :focus-visible {
+  outline-width: 3px;
+  outline-offset: 4px;
+}
+html[data-inclura-cognitive-friendly="true"] *,
+html[data-inclura-cognitive-friendly="true"] *::before,
+html[data-inclura-cognitive-friendly="true"] *::after {
+  scroll-behavior: auto;
 }

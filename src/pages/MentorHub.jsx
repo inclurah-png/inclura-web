@@ -3,9 +3,11 @@ import { collection, getDocs, limit, query } from "firebase/firestore";
 import { useNavigate } from "react-router-dom";
 import DashboardLayout from "../components/DashboardLayout";
 import { db } from "../firebase";
+import { useTranslation } from "react-i18next";
 
 function MentorHub() {
   const navigate = useNavigate();
+  const { t } = useTranslation();
   const [mentors, setMentors] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -19,7 +21,7 @@ function MentorHub() {
       setMentors(snapshot.docs.map((item) => ({ id: item.id, ...item.data() })));
     } catch (loadError) {
       console.error("Inclura Mentor Hub Load Error:", loadError);
-      setError("Unable to load mentor profiles right now. Please refresh and try again.");
+      setError(t("mentorHub.loadError"));
     } finally {
       setLoading(false);
     }
@@ -34,37 +36,37 @@ function MentorHub() {
       <main style={page} aria-labelledby="mentor-title">
         <div style={header}>
           <div>
-            <h1 id="mentor-title">🎓 Mentor Hub</h1>
-            <p style={muted}>Find mentors who have chosen the Mentor account type. Only approved public profile fields are shown here.</p>
+            <h1 id="mentor-title">🎓 {t("mentorHub.title")}</h1>
+            <p style={muted}>{t("mentorHub.intro")}</p>
           </div>
           <div style={actions}>
-            <button type="button" style={button} onClick={() => navigate("/edit-profile")}>🙋 Mentor Profile</button>
-            <button type="button" style={secondaryButton} onClick={loadMentors} disabled={loading}>{loading ? "Refreshing..." : "↻ Refresh"}</button>
+            <button type="button" style={button} onClick={() => navigate("/edit-profile")}>{t("mentorHub.profile")}</button>
+            <button type="button" style={secondaryButton} onClick={loadMentors} disabled={loading}>{loading ? t("mentorHub.refreshing") : `↻ ${t("mentorHub.refresh")}`}</button>
           </div>
         </div>
 
         {error && <div role="alert" style={errorBox}>{error}</div>}
 
         <section style={statsGrid}>
-          <Stat label="Mentor accounts" value={mentors.length} />
-          <Stat label="Verified mentors" value={activeMentors.length} />
+          <Stat label={t("mentorHub.mentorAccounts")} value={mentors.length} />
+          <Stat label={t("mentorHub.verifiedMentors")} value={activeMentors.length} />
         </section>
 
-        {loading && !mentors.length && <div style={card} role="status">Loading mentor profiles...</div>}
+        {loading && !mentors.length && <div style={card} role="status">{t("mentorHub.loading")}</div>}
 
         {!loading && !error && mentors.length === 0 && (
           <div style={card}>
-            <h2>No mentor profiles found</h2>
-            <p style={muted}>No public mentor profiles are listed yet. A member with a Mentor account can appear here after saving their profile. Private contact details and non-public accessibility preferences are not displayed.</p>
+            <h2>{t("mentorHub.emptyTitle")}</h2>
+            <p style={muted}>{t("mentorHub.emptyDescription")}</p>
           </div>
         )}
 
         <div style={grid}>
           {mentors.map((mentor) => {
             const name = mentor.fullName || mentor.displayName || mentor.name ||
-              [mentor.firstName, mentor.lastName].filter(Boolean).join(" ") || "Inclura Mentor";
+              [mentor.firstName, mentor.lastName].filter(Boolean).join(" ") || t("mentorHub.fallbackName");
             const expertise = mentor.mentorExpertise || mentor.expertise || mentor.profession ||
-              mentor.occupation || "Mentorship and community support";
+              mentor.occupation || t("mentorHub.fallbackExpertise");
 
             return (
               <article key={mentor.id} style={card}>
@@ -77,7 +79,7 @@ function MentorHub() {
                   <div>
                     <h2 style={{ margin: 0, fontSize: "18px" }}>{name}</h2>
                     <div style={role}>{expertise}</div>
-                    {mentor.verified && <div style={verified}>✓ Verified mentor</div>}
+                    {mentor.verified && <div style={verified}>✓ {t("mentorHub.verified")}</div>}
                   </div>
                 </div>
 
@@ -85,15 +87,15 @@ function MentorHub() {
                 {mentor.bio && <p style={text}>{mentor.bio}</p>}
 
                 {expandedMentorId === mentor.id && (
-                  <section id={`mentor-details-${mentor.id}`} aria-label={`More details about ${name}`} style={{ marginTop: 12, padding: 12, borderRadius: 12, background: "#111c2e", border: "1px solid #475569" }}>
-                    <p style={text}><strong>About:</strong> {mentor.bio || "No biography provided yet."}</p>
-                    <p style={text}><strong>Location:</strong> {mentor.location || "Not specified"}</p>
-                    <p style={text}><strong>Expertise:</strong> {expertise}</p>
+                  <section id={`mentor-details-${mentor.id}`} aria-label={t("mentorHub.moreDetails", { name })} style={{ marginTop: 12, padding: 12, borderRadius: 12, background: "#111c2e", border: "1px solid #475569" }}>
+                    <p style={text}><strong>{t("mentorHub.about")}:</strong> {mentor.bio || t("mentorHub.noBio")}</p>
+                    <p style={text}><strong>{t("mentorHub.location")}:</strong> {mentor.location || t("mentorHub.notSpecified")}</p>
+                    <p style={text}><strong>{t("mentorHub.expertise")}:</strong> {expertise}</p>
                   </section>
                 )}
 
                 {Array.isArray(mentor.accessibilityNeeds) && mentor.accessibilityNeeds.length > 0 && (
-                  <div style={tags} aria-label="Mentor accessibility support">
+                  <div style={tags} aria-label={t("mentorHub.accessibilitySupport")}>
                     {mentor.accessibilityNeeds.map((need) => <span key={need} style={tagStyle}>♿ {need}</span>)}
                   </div>
                 )}
@@ -106,7 +108,7 @@ function MentorHub() {
                     aria-controls={`mentor-details-${mentor.id}`}
                     onClick={() => setExpandedMentorId((current) => current === mentor.id ? null : mentor.id)}
                   >
-                    {expandedMentorId === mentor.id ? "Hide Details" : "View Details"}
+                    {expandedMentorId === mentor.id ? t("mentorHub.hideDetails") : t("mentorHub.viewDetails")}
                   </button>
                   <button
                     type="button"
@@ -123,7 +125,7 @@ function MentorHub() {
                         },
                       },
                     })}
-                  >Message</button>
+                  >{t("mentorHub.message")}</button>
                 </div>
               </article>
             );
@@ -131,9 +133,9 @@ function MentorHub() {
         </div>
 
         <section style={{ ...card, marginTop: "20px" }}>
-          <h2>📅 Sessions</h2>
+          <h2>📅 {t("mentorHub.sessions")}</h2>
           <p style={muted}>
-            Mentor profiles are connected. A booking/session system is not yet backed by an existing Firestore collection, so scheduling is not falsely presented as active.
+            {t("mentorHub.sessionsBoundary")}
           </p>
         </section>
       </main>

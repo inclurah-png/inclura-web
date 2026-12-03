@@ -1,5 +1,7 @@
 import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import Icon from "./Icon";
+import { getVerificationMetadata } from "../config/verificationTypes";
 
 import {
 collection,
@@ -15,6 +17,7 @@ getDoc,
 import {
 db,
 auth,
+storage,
 } from "../firebase";
 
 import {
@@ -225,9 +228,7 @@ async function submitMediaStory(file, mediaType) {
       : 100 * 1024 * 1024;
 
     if (file.size > maxBytes) {
-      alert(mediaType === "image"
-        ? "Image must be 10 MB or smaller."
-        : "Video must be 100 MB or smaller.");
+      alert(t(mediaType === "image" ? "storyImageTooLarge" : "storyVideoTooLarge"));
       return;
     }
 
@@ -297,9 +298,7 @@ async function submitMediaStory(file, mediaType) {
     });
 
     setStoryText("");
-    alert(mediaType === "image"
-      ? "Image story posted successfully."
-      : "Video story posted successfully.");
+    alert(t("storyPosted"));
   } catch (error) {
     console.error("Media story upload failed:", error);
     alert(t("storyPostFailed"));
@@ -394,8 +393,7 @@ marginBottom:
           )
         }
       />
-      {" "}
-      🎨 {t("highContrast")}
+      <Icon name="contrast" size={17} /> {t("highContrast")}
     </label>
 
     <label>
@@ -411,8 +409,7 @@ marginBottom:
           )
         }
       />
-      {" "}
-      🔠 {t("largeTextMode")}
+      <Icon name="type" size={17} /> {t("largeTextMode")}
     </label>
   </div>
 
@@ -432,7 +429,7 @@ marginBottom:
         buttonStyle
       }
     >
-      📝 {t("postStory")}
+      <Icon name="fileText" size={17} /> {t("postStory")}
     </button>
 
     <button
@@ -442,7 +439,7 @@ marginBottom:
         buttonStyle
       }
     >
-      📷 {t("imageStory")}
+      <Icon name="image" size={17} /> {t("imageStory")}
     </button>
 
     <button
@@ -452,7 +449,7 @@ marginBottom:
         buttonStyle
       }
     >
-      🎥 {t("videoStory")}
+      <Icon name="video" size={17} /> {t("videoStory")}
     </button>
   </div>
 

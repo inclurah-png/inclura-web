@@ -27,6 +27,7 @@ import {
   saveTranslation,
 } from "../translation/textTranslator";
 import { useAccessibility } from "../context/AccessibilityProvider";
+import Icon from "./Icon";
 
 const API_BASE_URL = (
   import.meta.env.VITE_AI_BACKEND_URL ||
@@ -1034,9 +1035,7 @@ function Feed() {
                     {post.imageUrl && (
                       <img
                         src={post.imageUrl}
-                        alt={`Image shared by ${
-                          authorName || "user"
-                        }`}
+                        alt={post.imageAlt || String(post.text || "").slice(0, 300) || t("feed.imageSharedBy", { author: authorName || "user" })}
                         style={{
                           width: "100%",
                           borderRadius: "16px",
@@ -1048,9 +1047,7 @@ function Feed() {
                     {post.videoUrl && (
                       <video
                         controls
-                        aria-label={`Video shared by ${
-                          authorName || "user"
-                        }`}
+                        aria-label={t("feed.videoSharedBy", { author: authorName || "user" })}
                         style={{
                           width: "100%",
                           borderRadius: "16px",
@@ -1061,7 +1058,21 @@ function Feed() {
                           src={post.videoUrl}
                           type="video/mp4"
                         />
+                        {typeof post.captionsUrl === "string" && post.captionsUrl.trim() && (
+                          <track
+                            kind="captions"
+                            src={post.captionsUrl}
+                            srcLang={post.captionsLanguage || activeLanguage}
+                            label={post.captionsLabel || t("feed.captions")}
+                            default
+                          />
+                        )}
                       </video>
+                    )}
+                    {post.videoUrl && hearingNeedEnabled && !post.captionsUrl && (
+                      <p role="note" style={{ marginTop: "8px", color: "#fde68a", fontSize: "13px" }}>
+                        {t("feed.captionsUnavailable")}
+                      </p>
                     )}
                   </>
                 )}
@@ -1354,7 +1365,7 @@ function Feed() {
                             currentAccessibility.textOnly
                           )}
                         >
-                          📝{" "}
+                          <Icon name="fileText" size={16} />{" "}
                           {currentAccessibility.textOnly
                             ? t("showMedia", { defaultValue: "Show Media" })
                             : t("textOnly", { defaultValue: "Text Only" })}
@@ -1407,7 +1418,7 @@ function Feed() {
                       disabled={Boolean(
                         reactingPosts[post.id]
                       )}
-                      aria-label={`React ${emoji} to this post`}
+                      aria-label={t("feed.reactWith", { emoji })}
                       aria-pressed={myReaction === emoji}
                       style={{
                         padding: "8px 12px",
@@ -1448,7 +1459,7 @@ function Feed() {
                       navigate(`/post/${post.id}`)
                     }
                   >
-                    💬 {t("feed.comment")}
+                    <Icon name="comment" size={17} /> {t("feed.comment")}
                   </button>
 
                   <button
@@ -1457,21 +1468,21 @@ function Feed() {
                       navigate(`/crosspost/${post.id}`)
                     }
                   >
-                    🔀 {t("feed.crossPost")}
+                    <Icon name="shuffle" size={17} /> {t("feed.crossPost")}
                   </button>
 
                   <button
                     type="button"
                     onClick={() => savePost(post)}
                   >
-                    📌 {t("feed.save")}
+                    <Icon name="bookmark" size={17} /> {t("feed.save")}
                   </button>
 
                   <button
                     type="button"
                     onClick={() => handleShare(post.id)}
                   >
-                    🔗 {t("feed.share")}
+                    <Icon name="share" size={17} /> {t("feed.share")}
                   </button>
                 </div>
 

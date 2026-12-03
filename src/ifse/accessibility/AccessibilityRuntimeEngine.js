@@ -63,7 +63,7 @@ let runtimeState = {
 
   accessibilityProfile: null,
 
-  activeModules: {},
+  evaluatedModules: {},
 
   lastUpdated: null,
 
@@ -199,7 +199,7 @@ export function shutdownAccessibilityRuntime() {
 
     accessibilityProfile: null,
 
-    activeModules: {},
+    evaluatedModules: {},
 
     lastUpdated: null,
 
@@ -289,7 +289,7 @@ export function loadAccessibilityModules(
   runtimeState.accessibilityProfile =
     profile;
 
-  runtimeState.activeModules = {
+  runtimeState.evaluatedModules = {
 
     profile,
 

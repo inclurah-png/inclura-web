@@ -1,8 +1,11 @@
 import { useCallback, useEffect, useState } from "react";
+import { useTranslation } from "react-i18next";
 import { auth } from "../firebase";
 import DashboardLayout from "../components/DashboardLayout";
+import Icon from "../components/Icon";
 
 export default function CreatorAnalytics() {
+  const { t, i18n } = useTranslation();
   const [report, setReport] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -26,36 +29,50 @@ export default function CreatorAnalytics() {
     } catch (e) {
       console.error("Admin creator analytics load failed:", e);
       setError(e.message === "permission-denied"
-        ? "Your account is not authorised to view private creator analytics."
-        : "The secure creator analytics report is currently unavailable. No figures have been estimated.");
+        ? t("creatorAnalytics.unauthorized")
+        : t("creatorAnalytics.unavailable"));
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [t]);
 
   useEffect(() => { loadAnalytics(); }, [loadAnalytics]);
+
   const metrics = [
-    ["activeCreators", "Active creators"],
-    ["verifiedCreators", "Verified creators"],
-    ["qualifiedCreators", "Qualified creators"],
+    ["activeCreators", "creatorAnalytics.active"],
+    ["verifiedCreators", "creatorAnalytics.verified"],
+    ["qualifiedCreators", "creatorAnalytics.qualified"],
   ];
 
   return (
     <DashboardLayout>
       <main style={page}>
-        <h1>📊 Creator Analytics</h1>
-        <p style={muted}>Private administrator view of platform-wide creator performance indicators.</p>
-        <div style={notice}><strong>Administrator only</strong><p style={{ margin: "6px 0 0" }}>This report is not available to creator accounts. Creators can view only their own activity through My Creator Activity.</p></div>
-        <button type="button" onClick={loadAnalytics} disabled={loading} style={button}>{loading ? "Refreshing..." : "↻ Refresh report"}</button>
+        <h1><Icon name="chart" size={24} /> {t("creatorAnalytics.title")}</h1>
+        <p style={muted}>{t("creatorAnalytics.subtitle")}</p>
+        <div style={notice}>
+          <strong>{t("creatorAnalytics.adminOnly")}</strong>
+          <p style={{ margin: "6px 0 0" }}>{t("creatorAnalytics.restricted")}</p>
+        </div>
+        <button type="button" onClick={loadAnalytics} disabled={loading} style={button}>
+          {loading ? t("creatorAnalytics.refreshing") : <><Icon name="refresh" size={16} /> {t("creatorAnalytics.refresh")}</>}
+        </button>
         {error && <div role="alert" style={errorStyle}>{error}</div>}
-        {loading && <div style={card}>Loading secure creator report...</div>}
-        {!loading && report && <section style={grid}>{metrics.map(([key, label]) => (
-          <article key={key} style={card}>
-            <div style={muted}>{label}</div>
-            <strong style={value}>{report[key] === undefined || report[key] === null ? "Not recorded" : Number(report[key]).toLocaleString()}</strong>
-          </article>
-        ))}</section>}
-        {!loading && !report && !error && <div style={card}>No creator report is available yet.</div>}
+        {loading && <div style={card} role="status">{t("creatorAnalytics.loading")}</div>}
+        {!loading && report && (
+          <section style={grid}>
+            {metrics.map(([key, labelKey]) => (
+              <article key={key} style={card}>
+                <div style={muted}>{t(labelKey)}</div>
+                <strong style={value}>
+                  {report[key] === undefined || report[key] === null
+                    ? t("creatorAnalytics.notRecorded")
+                    : Number(report[key]).toLocaleString(i18n.resolvedLanguage || i18n.language)}
+                </strong>
+              </article>
+            ))}
+          </section>
+        )}
+        {!loading && !report && !error && <div style={card}>{t("creatorAnalytics.noReport")}</div>}
       </main>
     </DashboardLayout>
   );

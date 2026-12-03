@@ -103,7 +103,7 @@ function PostPage() {
 
   const { t, i18n } =
     useTranslation();
-  const { reducedMotion } = useAccessibility();
+  const { reducedMotion, accessibilityProfile } = useAccessibility();
 
   const [
     translatedText,
@@ -836,7 +836,7 @@ function PostPage() {
                 src={
                   post.imageUrl
                 }
-                alt=""
+                alt={post.imageAlt || String(post.text || "").slice(0, 300) || t("shared.imageAlt")}
                 style={{
                   width:
                     "100%",
@@ -847,8 +847,10 @@ function PostPage() {
             )}
 
             {post.videoUrl && (
+              <>
               <video
                 controls
+                aria-label={t("feed.videoSharedBy", { author: post.userName || t("reelsFeed.fallbackAuthor") })}
                 style={{
                   width:
                     "100%",
@@ -862,7 +864,22 @@ function PostPage() {
                   }
                   type="video/mp4"
                 />
+                {typeof post.captionsUrl === "string" && post.captionsUrl.trim() && (
+                  <track
+                    kind="captions"
+                    src={post.captionsUrl}
+                    srcLang={post.captionsLanguage || "en"}
+                    label={post.captionsLabel || t("feed.captions")}
+                    default
+                  />
+                )}
               </video>
+              {(accessibilityProfile?.deaf || accessibilityProfile?.hardOfHearing || accessibilityProfile?.captions) && !post.captionsUrl && (
+                <p role="note" style={{ color: "#fde68a", fontSize: "13px", lineHeight: 1.5 }}>
+                  {t("feed.captionsUnavailable")}
+                </p>
+              )}
+              </>
             )}
 
             {/* REACTIONS */}

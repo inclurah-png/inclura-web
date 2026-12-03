@@ -20,21 +20,31 @@ function DashboardSidebar() {
 const [role, setRole] = useState("");
 
 useEffect(() => {
+  let active = true;
+
   async function loadRole() {
-    if (!user) return;
+    if (!user) {
+      setRole("");
+      return;
+    }
 
-    const snap = await getDoc(
-      doc(db, "users", user.uid)
-    );
-
-    if (snap.exists()) {
-      setRole(snap.data().role || "creator");
+    try {
+      const snap = await getDoc(doc(db, "users", user.uid));
+      if (!active) return;
+      setRole(snap.exists() ? snap.data().role || "creator" : "creator");
+    } catch (error) {
+      console.error("Unable to load dashboard navigation role:", error);
+      if (active) setRole("creator");
     }
   }
 
+  setRole("");
   loadRole();
+
+  return () => {
+    active = false;
+  };
 }, [user]);
-const isCreator = role === "creator";
 const isAdvertiser = role === "advertiser";
 const isEnterprise = role === "enterprise";
 const isAdmin = role === "admin";

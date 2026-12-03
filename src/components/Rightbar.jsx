@@ -11,6 +11,7 @@ import {
 } from "firebase/firestore";
 import { auth, db } from "../firebase";
 import FollowButton from "./FollowButton";
+import Icon from "./Icon";
 
 function isUsableName(value) {
   if (typeof value !== "string") return false;
@@ -172,7 +173,7 @@ function Rightbar() {
     >
       <section aria-labelledby="trending-heading" style={panel}>
         <h3 id="trending-heading" style={{ marginTop: 0, marginBottom: "14px" }}>
-          <span aria-hidden="true">🔥 </span>{t("communityTrending")}
+          <Icon name="chart" size={19} /> <span>{t("communityTrending")}</span>
         </h3>
         {loading ? (
           <p role="status">{t("loading")}</p>
@@ -197,7 +198,7 @@ function Rightbar() {
         style={{ ...panel, marginBottom: 0 }}
       >
         <h3 id="suggested-connections-heading" style={{ marginTop: 0, marginBottom: "14px" }}>
-          <span aria-hidden="true">🤝 </span>{t("communitySuggestedConnections")}
+          <Icon name="handshake" size={19} /> <span>{t("communitySuggestedConnections")}</span>
         </h3>
         {loading ? (
           <p role="status">{t("loading")}</p>

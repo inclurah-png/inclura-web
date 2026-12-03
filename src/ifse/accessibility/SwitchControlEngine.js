@@ -55,9 +55,13 @@ export function evaluateSwitchControl(request = {}) {
     engine:
       "Switch Control Engine",
 
-    enabled,
+    requested: enabled,
+    implemented: false,
+    status: enabled ? "preference-recorded" : "not-requested",
 
-    features: {
+    
+
+    requestedFeatures: {
 
       singleSwitchInput:
         enabled,
@@ -85,14 +89,11 @@ export function evaluateSwitchControl(request = {}) {
 
     },
 
-    score:
-      100,
+    score: null,
 
-    passed:
-      true,
+    passed: false,
 
-    issues:
-      [],
+    issues: enabled ? ["Preference recorded; implementation is not verified by this module."] : [],
 
   };
 

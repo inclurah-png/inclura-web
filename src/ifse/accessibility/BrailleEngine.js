@@ -82,9 +82,13 @@ export function evaluateBraille(request = {}) {
     engine:
       "Braille Engine",
 
-    enabled,
+    requested: enabled,
+    implemented: false,
+    status: enabled ? "preference-recorded" : "not-requested",
 
-    features: {
+    
+
+    requestedFeatures: {
 
       refreshableBrailleDisplay:
         enabled,
@@ -106,7 +110,7 @@ export function evaluateBraille(request = {}) {
 
     },
 
-    supportedStandards: {
+    targetStandards: {
 
       grade1:
         true,
@@ -119,14 +123,11 @@ export function evaluateBraille(request = {}) {
 
     },
 
-    score:
-      100,
+    score: null,
 
-    passed:
-      true,
+    passed: false,
 
-    issues:
-      [],
+    issues: enabled ? ["Preference recorded; implementation is not verified by this module."] : [],
 
   };
 

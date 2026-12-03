@@ -54,9 +54,13 @@ export function evaluateADHDSupport(request = {}) {
     engine:
       "ADHD Support Engine",
 
-    enabled,
+    requested: enabled,
+    implemented: false,
+    status: enabled ? "preference-recorded" : "not-requested",
 
-    features: {
+    
+
+    requestedFeatures: {
 
       focusMode:
         enabled,
@@ -124,14 +128,11 @@ export function evaluateADHDSupport(request = {}) {
 
     },
 
-    score:
-      100,
+    score: null,
 
-    passed:
-      true,
+    passed: false,
 
-    issues:
-      [],
+    issues: enabled ? ["Preference recorded; implementation is not verified by this module."] : [],
 
   };
 

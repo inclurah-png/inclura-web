@@ -62,6 +62,7 @@ service cloud.firestore {
                     && request.resource.data.text == get(/databases/$(database)/documents/posts/$(postId)).data.text
                     && request.resource.data.imageUrl == get(/databases/$(database)/documents/posts/$(postId)).data.imageUrl
                     && request.resource.data.videoUrl == get(/databases/$(database)/documents/posts/$(postId)).data.videoUrl
+                    && request.resource.data.imageAlt == get(/databases/$(database)/documents/posts/$(postId)).data.get('imageAlt', '')
                     && request.resource.data.userName is string
                     && request.resource.data.userName.size() <= 100
                     && request.resource.data.text is string
@@ -70,11 +71,25 @@ service cloud.firestore {
                     && request.resource.data.videoUrl is string
                     && request.resource.data.imageAlt is string
                     && request.resource.data.imageAlt.size() <= 300
+                    && (!request.resource.data.keys().hasAny(['captionsUrl'])
+                        || (
+                          request.resource.data.captionsUrl is string
+                          && request.resource.data.captionsUrl.size() <= 2000
+                          && request.resource.data.captionsUrl.matches('https://res\\.cloudinary\\.com/.*')
+                          && request.resource.data.captionsUrl == get(/databases/$(database)/documents/posts/$(postId)).data.captionsUrl
+                          && request.resource.data.captionsLanguage is string
+                          && request.resource.data.captionsLanguage.size() <= 10
+                          && request.resource.data.captionsLanguage == get(/databases/$(database)/documents/posts/$(postId)).data.captionsLanguage
+                          && request.resource.data.captionsLabel is string
+                          && request.resource.data.captionsLabel.size() <= 80
+                          && request.resource.data.captionsLabel == get(/databases/$(database)/documents/posts/$(postId)).data.captionsLabel
+                        ))
                     && request.resource.data.active == true
                     && request.resource.data.sharedAt is timestamp
                     && request.resource.data.keys().hasOnly([
                       'ownerId', 'sourcePostId', 'userName', 'text',
-                      'imageUrl', 'videoUrl', 'imageAlt', 'active', 'sharedAt'
+                      'imageUrl', 'videoUrl', 'imageAlt', 'active', 'sharedAt',
+                      'captionsUrl', 'captionsLanguage', 'captionsLabel'
                     ])
                     && (
                       request.resource.data.imageUrl == ''
@@ -150,6 +165,20 @@ service cloud.firestore {
                     && request.resource.data.videoUrl is string
                     && request.resource.data.imagePublicId is string
                     && request.resource.data.videoPublicId is string
+                    && request.resource.data.get('imageAlt', '') is string
+                    && request.resource.data.get('imageAlt', '').size() <= 300
+                    && request.resource.data.get('captionsUrl', '') is string
+                    && request.resource.data.get('captionsUrl', '').size() <= 2000
+                    && request.resource.data.get('captionsLanguage', '') is string
+                    && request.resource.data.get('captionsLanguage', '').size() <= 10
+                    && request.resource.data.get('captionsLabel', '') is string
+                    && request.resource.data.get('captionsLabel', '').size() <= 80
+                    && (request.resource.data.get('captionsUrl', '') == ''
+                        || (
+                          request.resource.data.videoUrl.size() > 0
+                          && request.resource.data.get('captionsUrl', '').matches('https://res\\.cloudinary\\.com/.*')
+                          && request.resource.data.get('captionsLanguage', '') in ['en', 'fr', 'yo', 'ig', 'ha', 'sw', 'pt', 'es', 'ar', 'zh']
+                        ))
                     && request.resource.data.mediaProvider is string
                     && (
                       request.resource.data.imageUrl == ''
@@ -169,6 +198,7 @@ service cloud.firestore {
                       'accessibilityNeeds', 'accessibilityTags', 'verified',
                       'badgeType', 'premium', 'premiumTier',
                       'imageUrl', 'videoUrl', 'imagePublicId', 'videoPublicId',
+                      'imageAlt', 'captionsUrl', 'captionsLanguage', 'captionsLabel',
                       'mediaProvider', 'likes', 'comments', 'reactions',
                       'userReactions', 'creatorScore', 'commentCount', 'crossPosts',
                       'saveCount', 'createdAt'
@@ -1605,6 +1635,43 @@ service cloud.firestore {
         ]);
       allow delete: if isOwnAnonymousGuest()
         && resource.data.uid == guestUid;
+    }
+
+
+    // Private accessibility requests: members can submit and read their own
+    // requests; verified administrators can review them. No client updates.
+    match /accessibilityRequests/{requestId} {
+      allow create: if isActiveAccount()
+        && request.auth != null
+        && request.resource.data.userId == request.auth.uid
+        && request.resource.data.language in ['en', 'fr', 'yo', 'ig', 'ha', 'sw', 'pt', 'es', 'ar', 'zh']
+        && request.resource.data.page is string
+        && request.resource.data.page.size() <= 160
+        && request.resource.data.barrier is string
+        && request.resource.data.barrier.size() >= 15
+        && request.resource.data.barrier.size() <= 3000
+        && request.resource.data.accommodation is string
+        && request.resource.data.accommodation.size() <= 1500
+        && request.resource.data.status == 'submitted'
+        && request.resource.data.createdAt is timestamp
+        && request.resource.data.keys().hasOnly([
+          'userId', 'language', 'page', 'barrier',
+          'accommodation', 'status', 'createdAt'
+        ]);
+      allow get, list: if isActiveAccount()
+        && (resource.data.userId == request.auth.uid || isVerifiedAdmin());
+      allow update: if isVerifiedAdmin()
+        && request.resource.data.userId == resource.data.userId
+        && request.resource.data.language == resource.data.language
+        && request.resource.data.page == resource.data.page
+        && request.resource.data.barrier == resource.data.barrier
+        && request.resource.data.accommodation == resource.data.accommodation
+        && request.resource.data.createdAt == resource.data.createdAt
+        && request.resource.data.status in ['submitted', 'reviewed', 'resolved']
+        && request.resource.data.reviewedAt is timestamp
+        && request.resource.data.diff(resource.data).affectedKeys()
+          .hasOnly(['status', 'reviewedAt']);
+      allow delete: if false;
     }
 
     // A member can register and manage only their own FCM device tokens.

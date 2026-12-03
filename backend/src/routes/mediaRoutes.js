@@ -34,11 +34,12 @@ const MIME_RESOURCE_TYPES = {
   "application/vnd.ms-excel": "raw",
   "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": "raw",
   "text/plain": "raw",
+  "text/vtt": "raw",
 };
 
 const CATEGORY_RULES = {
   profilePhoto: { folder: "profilePhotos", private: false, resources: ["image"] },
-  post: { folder: "posts", private: false, resources: ["image", "video"] },
+  post: { folder: "posts", private: false, resources: ["image", "video", "raw"] },
   story: { folder: "stories", private: false, resources: ["image"] },
   chat: { folder: "chat", private: false, resources: ["image", "video", "raw"] },
   voiceNote: { folder: "voiceNotes", private: false, resources: ["video"] },
@@ -124,23 +125,38 @@ router.post("/upload", requireMediaUser, upload.single("file"), async (req, res)
       });
     }
 
+    const isCaptionTrack = category === "post" && resourceType === "raw";
+    if (isCaptionTrack) {
+      const isWebVttName = /\.vtt$/i.test(String(req.file.originalname || ""));
+      const vttHeader = req.file.buffer.toString("utf8", 0, 256).replace(/^\uFEFF/, "").trimStart();
+      if (!isWebVttName || !["text/vtt", "text/plain"].includes(mimeType) || !vttHeader.startsWith("WEBVTT")) {
+        return res.status(400).json({ success: false, message: "Caption uploads must be valid WebVTT (.vtt) files." });
+      }
+    }
+
     const maxSize = resourceType === "image"
       ? 5 * 1024 * 1024
       : resourceType === "video"
         ? 50 * 1024 * 1024
-        : 10 * 1024 * 1024;
+        : isCaptionTrack
+          ? 1 * 1024 * 1024
+          : 10 * 1024 * 1024;
 
     if (req.file.size > maxSize) {
       return res.status(413).json({
         success: false,
         message: resourceType === "image"
           ? "Image must be 5 MB or smaller."
-          : "Video must be 50 MB or smaller.",
+          : isCaptionTrack
+            ? "WebVTT captions must be 1 MB or smaller."
+            : resourceType === "video"
+              ? "Video must be 50 MB or smaller."
+              : "File is too large.",
       });
     }
 
     const timestamp = Math.floor(Date.now() / 1000);
-    const publicId = randomUUID();
+    const publicId = randomUUID() + (isCaptionTrack ? ".vtt" : "");
     const folder = "inclura/" + rule.folder + "/" + decoded.uid;
     const type = rule.private ? "authenticated" : "upload";
     const params = {

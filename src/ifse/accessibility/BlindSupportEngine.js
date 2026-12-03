@@ -52,9 +52,13 @@ export function evaluateBlindSupport(request = {}) {
     engine:
       "Blind Support Engine",
 
-    enabled,
+    requested: enabled,
+    implemented: false,
+    status: enabled ? "preference-recorded" : "not-requested",
 
-    features: {
+    
+
+    requestedFeatures: {
 
       screenReader:
         enabled,
@@ -76,14 +80,11 @@ export function evaluateBlindSupport(request = {}) {
 
     },
 
-    score:
-      100,
+    score: null,
 
-    passed:
-      true,
+    passed: false,
 
-    issues:
-      [],
+    issues: enabled ? ["Preference recorded; implementation is not verified by this module."] : [],
 
   };
 

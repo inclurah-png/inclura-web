@@ -22,7 +22,7 @@ import {
 getAuthErrorInfo,
 } from "../services/authErrorMessages";
 
-import { useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import LanguageSelector from "../components/LanguageSelector";
 
 const googleProvider =
@@ -786,6 +786,12 @@ style={{ ...googleButton, opacity: !acceptedStandards ? 0.55 : 1 }}
 >
 
 🔵 {t("continueWithGoogle")} </button>
+
+<p style={{ textAlign: "center", marginTop: "18px" }}>
+  <Link to="/accessibility" style={{ color: "#99f6e4", fontWeight: 700 }}>
+    ♿ {t("accessibilityHub")}
+  </Link>
+</p>
 
 </div>
 

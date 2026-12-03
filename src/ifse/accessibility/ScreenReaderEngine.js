@@ -86,31 +86,15 @@ export function evaluateScreenReader(request = {}) {
     engine:
       "Screen Reader Engine",
 
-    enabled,
+    requested: enabled,
+    implemented: false,
+    status: enabled ? "preference-recorded" : "not-requested",
 
-    supportedReaders: {
+    
 
-      talkBack:
-        true,
+    commonAssistiveTechnologies: ["TalkBack", "VoiceOver", "NVDA", "JAWS", "Narrator", "Orca"],
 
-      voiceOver:
-        true,
-
-      nvda:
-        true,
-
-      jaws:
-        true,
-
-      narrator:
-        true,
-
-      orca:
-        true,
-
-    },
-
-    features: {
+    requestedFeatures: {
 
       semanticNavigation:
         enabled,
@@ -135,14 +119,11 @@ export function evaluateScreenReader(request = {}) {
 
     },
 
-    score:
-      100,
+    score: null,
 
-    passed:
-      true,
+    passed: false,
 
-    issues:
-      [],
+    issues: enabled ? ["Preference recorded; implementation is not verified by this module."] : [],
 
   };
 

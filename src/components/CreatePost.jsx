@@ -10,6 +10,7 @@ import {
 } from "firebase/firestore";
 
 import { db, auth } from "../firebase";
+import { SUPPORTED_LANGUAGES } from "../config/languages";
 
 import {
   addVideoPost,
@@ -34,6 +35,14 @@ function normalizeLanguageCode(code = "") {
   }
 
   return normalized || "en";
+}
+
+function normalizeCaptionLanguageCode(value = "") {
+  const normalized = String(value).trim().toLowerCase().replace(/_/g, "-");
+  const match = SUPPORTED_LANGUAGES.find((language) =>
+    normalized === language.code || normalized.startsWith(language.code + "-")
+  );
+  return match?.code || "en";
 }
 
 function getProfileName(profile, user) {
@@ -112,6 +121,7 @@ function getErrorMessage(error) {
 const MEDIA_API_BASE = "https://inclura-ifse-backend.onrender.com/api/media";
 const MAX_IMAGE_SIZE = 5 * 1024 * 1024;
 const MAX_VIDEO_SIZE = 50 * 1024 * 1024;
+const MAX_CAPTIONS_SIZE = 1 * 1024 * 1024;
 
 async function uploadPostMedia(file, category, user) {
   const token = await user.getIdToken();
@@ -141,13 +151,18 @@ async function uploadPostMedia(file, category, user) {
 }
 
 function CreatePost() {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const [captionsLanguage, setCaptionsLanguage] = useState(() =>
+    normalizeCaptionLanguageCode(i18n.resolvedLanguage || i18n.language || "en")
+  );
   const [postText, setPostText] = useState("");
   const [category, setCategory] = useState("General");
   const [loading, setLoading] = useState(false);
 
   const [imageFile, setImageFile] = useState(null);
+  const [imageAlt, setImageAlt] = useState("");
   const [videoFile, setVideoFile] = useState(null);
+  const [captionsFile, setCaptionsFile] = useState(null);
 
   const [showAccessibilityOptions, setShowAccessibilityOptions] =
     useState(false);
@@ -157,6 +172,7 @@ function CreatePost() {
 
   const imageInputRef = useRef(null);
   const videoInputRef = useRef(null);
+  const captionsInputRef = useRef(null);
 
   async function handlePost() {
     if (loading) return;
@@ -165,6 +181,16 @@ function CreatePost() {
 
     if (!cleanPostText && !imageFile && !videoFile) {
       alert(t("postAddContent"));
+      return;
+    }
+
+    if (imageFile && imageAlt.trim().length < 5) {
+      alert(t("postImageAltRequired"));
+      return;
+    }
+
+    if (captionsFile && !videoFile) {
+      alert(t("postCaptionsRequiresVideo"));
       return;
     }
 
@@ -256,6 +282,7 @@ function CreatePost() {
       let videoUrl = "";
       let imagePublicId = "";
       let videoPublicId = "";
+      let captionsUrl = "";
 
       if (imageFile) {
         operation = "image upload";
@@ -269,6 +296,12 @@ function CreatePost() {
         const uploadedVideo = await uploadPostMedia(videoFile, "post", user);
         videoUrl = uploadedVideo.secureUrl;
         videoPublicId = uploadedVideo.publicId;
+      }
+
+      if (captionsFile) {
+        operation = "captions upload";
+        const uploadedCaptions = await uploadPostMedia(captionsFile, "post", user);
+        captionsUrl = uploadedCaptions.secureUrl;
       }
 
       // 4. Prepare the existing verification fields.
@@ -315,9 +348,13 @@ function CreatePost() {
           premiumTier: profile?.premiumTier || "",
 
           imageUrl,
+          imageAlt: imageFile ? imageAlt.trim().slice(0, 300) : "",
           videoUrl,
           imagePublicId,
           videoPublicId,
+          captionsUrl,
+          captionsLanguage,
+          captionsLabel: t("feed.captions"),
           mediaProvider: imageUrl || videoUrl ? "cloudinary" : "",
 
           likes: [],
@@ -367,7 +404,9 @@ function CreatePost() {
       // 7. Reset the form as soon as the post is saved.
       setPostText("");
       setImageFile(null);
+      setImageAlt("");
       setVideoFile(null);
+      setCaptionsFile(null);
       setSelectedAccessibilityTags([]);
 
       if (imageInputRef.current) {
@@ -376,6 +415,9 @@ function CreatePost() {
 
       if (videoInputRef.current) {
         videoInputRef.current.value = "";
+      }
+      if (captionsInputRef.current) {
+        captionsInputRef.current.value = "";
       }
 
       alert(t("postCreated"));
@@ -423,7 +465,10 @@ function CreatePost() {
     }
 
     setImageFile(file);
+    setImageAlt("");
     setVideoFile(null);
+    setCaptionsFile(null);
+    if (captionsInputRef.current) captionsInputRef.current.value = "";
 
     if (videoInputRef.current) {
       videoInputRef.current.value = "";
@@ -455,10 +500,31 @@ function CreatePost() {
 
     setVideoFile(file);
     setImageFile(null);
+    setCaptionsFile(null);
+    if (captionsInputRef.current) captionsInputRef.current.value = "";
 
     if (imageInputRef.current) {
       imageInputRef.current.value = "";
     }
+  }
+
+  function handleCaptionsSelect(event) {
+    const file = event.target.files?.[0];
+    if (!file) return;
+
+    if (!/\.vtt$/i.test(file.name) || !["text/vtt", "text/plain"].includes(file.type)) {
+      alert(t("postCaptionsUnsupported"));
+      event.target.value = "";
+      return;
+    }
+
+    if (file.size > MAX_CAPTIONS_SIZE) {
+      alert(t("postCaptionsTooLarge"));
+      event.target.value = "";
+      return;
+    }
+
+    setCaptionsFile(file);
   }
 
   function toggleAccessibilityTag(tag) {
@@ -511,6 +577,29 @@ function CreatePost() {
         </div>
       )}
 
+      {imageFile && (
+        <div style={{ display: "grid", gap: "8px", marginTop: "12px" }}>
+          <label htmlFor="inclura-post-image-alt" style={{ fontWeight: 700, color: "#e2e8f0" }}>
+            {t("postImageAltLabel")}
+          </label>
+          <textarea
+            id="inclura-post-image-alt"
+            value={imageAlt}
+            onChange={(event) => setImageAlt(event.target.value.slice(0, 300))}
+            maxLength={300}
+            minLength={5}
+            rows={3}
+            required
+            disabled={loading}
+            aria-describedby="inclura-post-image-alt-help"
+            style={{ width: "100%", boxSizing: "border-box", minHeight: "84px", padding: "12px", borderRadius: "10px", border: "1px solid #64748b", background: "#020617", color: "#fff", font: "inherit", lineHeight: 1.5 }}
+          />
+          <p id="inclura-post-image-alt-help" style={{ margin: 0, color: "#cbd5e1", fontSize: "12px" }}>
+            {t("postImageAltHelp", { defaultValue: "Describe the important visual information; avoid repeating the post text." })}
+          </p>
+        </div>
+      )}
+
       {videoFile && (
         <div
           style={{ marginTop: "10px", color: "#38bdf8" }}
@@ -518,6 +607,30 @@ function CreatePost() {
         >
           🎥 {videoFile.name}
         </div>
+      )}
+
+      {captionsFile && (
+        <div style={{ marginTop: "10px", color: "#99f6e4" }} role="status">
+          {t("feed.captions")}: {captionsFile.name}
+        </div>
+      )}
+
+      {captionsFile && (
+        <label style={{ display: "grid", gap: "6px", marginTop: "10px", color: "#e2e8f0", maxWidth: "320px" }}>
+          <span>{t("postCaptionsLanguage")}</span>
+          <select
+            value={captionsLanguage}
+            onChange={(event) => setCaptionsLanguage(event.target.value)}
+            aria-label={t("postCaptionsLanguage")}
+            style={{ minHeight: "44px", padding: "10px", borderRadius: "10px", background: "#020617", color: "#fff", border: "1px solid #64748b", font: "inherit" }}
+          >
+            {SUPPORTED_LANGUAGES.map((languageOption) => (
+              <option key={languageOption.code} value={languageOption.code}>
+                {languageOption.nativeName}
+              </option>
+            ))}
+          </select>
+        </label>
       )}
 
       <div
@@ -564,6 +677,18 @@ function CreatePost() {
         >
           🎥 {t("postVideo")}
         </button>
+
+        {videoFile && (
+          <button
+            type="button"
+            style={actionBtn}
+            onClick={() => captionsInputRef.current?.click()}
+            disabled={loading}
+            aria-label={t("postCaptionsChoose")}
+          >
+            {t("postCaptionsChoose")}
+          </button>
+        )}
 
         <button
           type="button"
@@ -641,6 +766,16 @@ function CreatePost() {
         style={{ display: "none" }}
         disabled={loading}
         aria-label={t("postChooseVideo")}
+      />
+
+      <input
+        type="file"
+        accept=".vtt,text/vtt"
+        ref={captionsInputRef}
+        onChange={handleCaptionsSelect}
+        style={{ display: "none" }}
+        disabled={loading || !videoFile}
+        aria-label={t("postCaptionsChoose")}
       />
 
       <button

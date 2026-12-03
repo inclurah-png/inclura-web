@@ -51,9 +51,13 @@ export function evaluateDeafSupport(
     engine:
       "Deaf Support Engine",
 
-    enabled,
+    requested: enabled,
+    implemented: false,
+    status: enabled ? "preference-recorded" : "not-requested",
 
-    features: {
+    
+
+    requestedFeatures: {
 
       captions:
         enabled,
@@ -81,13 +85,11 @@ export function evaluateDeafSupport(
 
     },
 
-    score:
-      100,
+    score: null,
 
-    passed:
-      true,
+    passed: false,
 
-    issues: [],
+    issues: enabled ? ["Preference recorded; implementation is not verified by this module."] : [],
 
   };
 

@@ -16,17 +16,20 @@ import {
 } from "firebase/firestore";
 
 import { auth, db } from "../firebase";
+import { useTranslation } from "react-i18next";
+import Icon from "../components/Icon";
 
-const INCLURA_WATERMARK = "INCLURA — Inclusion comes first. Connect across languages. Create with purpose. Be seen, heard and included. Built for accessibility and meaningful connection, with support for 10 languages.";
+const INCLURA_WATERMARK = "INCLURA — Inclusion comes first.";
 
 function CrossPost() {
   const { id } = useParams();
   const navigate = useNavigate();
+  const { t } = useTranslation();
 
   const [post, setPost] = useState(null);
   const [loading, setLoading] = useState(true);
   const [selectedPlatforms, setSelectedPlatforms] = useState([]);
-  const [message, setMessage] = useState("One post can travel further. One community can make the difference.\n\nInclura brings social connection, accessibility, inclusion, trusted identity, creator opportunities, community support and everyday digital services together in one place.\n\nConnect. Create. Participate. Grow.");
+  const [message, setMessage] = useState(() => t("crossPost.subtitle"));
   const [visibility, setVisibility] = useState("public");
   const [creatingRequest, setCreatingRequest] = useState(false);
   const [requestCreated, setRequestCreated] = useState(false);
@@ -56,17 +59,17 @@ function CrossPost() {
         if (snap.exists()) {
           const sourcePost = { id: snap.id, ...snap.data() };
           if (!auth.currentUser || sourcePost.userId !== auth.currentUser.uid) {
-            setError("You can only cross-post content that you created.");
+            setError(t("crossPost.ownContent"));
             setPost(null);
           } else {
             setPost(sourcePost);
           }
         } else {
-          setError("This source post could not be found.");
+          setError(t("crossPost.notFound"));
         }
       } catch (err) {
         console.error("Unable to load cross-post source:", err);
-        setError("Unable to load this post.");
+        setError(t("crossPost.loadError"));
       } finally {
         setLoading(false);
       }
@@ -75,10 +78,10 @@ function CrossPost() {
     if (id) {
       loadPost();
     } else {
-      setError("This cross-post link is missing its source post ID.");
+      setError(t("crossPost.missingId"));
       setLoading(false);
     }
-  }, [id]);
+  }, [id, t]);
 
   useEffect(() => {
     const uid = auth.currentUser?.uid;
@@ -121,19 +124,19 @@ function CrossPost() {
 
   async function shareToPlatform(platformId) {
     if (visibility !== "public") {
-      setError("Choose Public visibility before sharing a post link outside Inclura.");
+      setError(t("crossPost.publicRequired"));
       return;
     }
     if ((post?.imageUrl || post?.videoUrl) && watermarkStatus !== "completed") {
-      setError("Wait until Inclura confirms the watermarked media copy is ready.");
+      setError(t("crossPost.watermarkWait"));
       return;
     }
 
     const publicPostUrl = `https://inclura-prod-90734.web.app/share/${post.id}`;
     const brandInvitation = [
-      "🌍 INCLURA — A social world where everyone belongs.",
-      "Connect across abilities. Communicate across languages. Create with purpose. Be seen, heard and included.",
-      "Discover a community built around accessibility, meaningful connection and participation."
+      t("crossPost.watermarkBrand"),
+      t("crossPost.watermarkLine1"),
+      t("crossPost.watermarkLine2"),
     ].join("\n\n");
     const shareText = [message.trim(), post?.text || "", brandInvitation]
       .map((part) => String(part || "").trim())
@@ -141,13 +144,17 @@ function CrossPost() {
       .join("\n\n");
     const encodedUrl = encodeURIComponent(publicPostUrl);
     const encodedText = encodeURIComponent(shareText);
-    const encodedTitle = encodeURIComponent("Inclura — A social world where everyone belongs");
-    const shortXText = "🌍 A social world where everyone belongs. Connect across abilities, communicate across languages, and find your place with Inclura.";
+    const encodedTitle = encodeURIComponent(t("crossPost.watermarkBrand"));
+    const shortXText = [
+      t("crossPost.watermarkBrand"),
+      t("crossPost.watermarkLine1"),
+      t("crossPost.watermarkLine2"),
+    ].join(" ");
     const encodedXText = encodeURIComponent(shortXText);
 
     const destinations = {
       telegram: `https://t.me/share/url?url=${encodedUrl}&text=${encodedText}`,
-      whatsapp: `https://wa.me/?text=${encodeURIComponent(`${shareText}\n\nJoin Inclura: ${publicPostUrl}`)}`,
+      whatsapp: `https://wa.me/?text=${encodeURIComponent(`${shareText}\n\n${t("crossPost.joinInclura")}: ${publicPostUrl}`)}`,
       facebook: `https://www.facebook.com/sharer/sharer.php?u=${encodedUrl}&quote=${encodeURIComponent(shareText)}`,
       x: `https://twitter.com/intent/tweet?text=${encodedXText}&url=${encodedUrl}`,
       linkedin: `https://www.linkedin.com/sharing/share-offsite/?url=${encodedUrl}`,
@@ -159,21 +166,21 @@ function CrossPost() {
       if (typeof navigator !== "undefined" && navigator.share) {
         try {
           await navigator.share({
-            title: "Inclura — A social world where everyone belongs",
+            title: t("crossPost.watermarkBrand"),
             text: shareText,
             url: publicPostUrl,
           });
         } catch (shareError) {
           if (shareError?.name !== "AbortError") {
-            setError("Your device could not open its sharing menu. Copy the Inclura invitation and public post link, then share them from your preferred app.");
+            setError(t("crossPost.shareMenuError"));
           }
         }
       } else {
         try {
-          await navigator.clipboard.writeText(`${shareText}\n\nJoin Inclura: ${publicPostUrl}`);
-          setError("The branded Inclura invitation and post link were copied. Open Instagram or another app and paste them into your post or message.");
+          await navigator.clipboard.writeText(`${shareText}\n\n${t("crossPost.joinInclura")}: ${publicPostUrl}`);
+          setError(t("crossPost.shareCopied"));
         } catch {
-          setError("Open Instagram's sharing options and share this public Inclura post: " + publicPostUrl);
+          setError(t("crossPost.shareFallback", { url: publicPostUrl }));
         }
       }
       return;
@@ -192,7 +199,7 @@ function CrossPost() {
     try {
       const user = auth.currentUser;
       if (!user) {
-        throw new Error("Your session has expired. Please sign in again before retrying.");
+        throw new Error(t("crossPost.sessionExpired"));
       }
 
       const idToken = await user.getIdToken();
@@ -212,7 +219,7 @@ function CrossPost() {
       if (!processingResponse.ok || processingResult.success !== true) {
         const reason = typeof processingResult.message === "string"
           ? processingResult.message
-          : `Watermark processing failed (HTTP ${processingResponse.status}).`;
+          : t("crossPost.watermarkHttpError", { status: processingResponse.status });
         throw new Error(reason);
       }
 
@@ -220,7 +227,7 @@ function CrossPost() {
       if (status === "completed") {
         const preparedUrl = processingResult.watermark?.secureUrl || "";
         if (!preparedUrl) {
-          throw new Error("The watermark service confirmed processing but did not return a prepared media link.");
+          throw new Error(t("crossPost.watermarkMissingUrl"));
         }
         // Public visitors must see the watermarked copy, never the original upload.
         if (visibility === "public" && post?.id) {
@@ -243,13 +250,13 @@ function CrossPost() {
         return;
       }
 
-      throw new Error("The server did not confirm that the watermarked copy is ready.");
+      throw new Error(t("crossPost.watermarkNotConfirmed"));
     } catch (processingError) {
       console.error("Cross-post watermark processing was not confirmed:", processingError);
       setWatermarkStatus("unconfirmed");
       setWatermarkError(
         processingError?.message ||
-        "The secure media-processing service did not confirm completion. Please try again later."
+        t("crossPost.watermarkServiceError")
       );
     }
   }
@@ -261,25 +268,25 @@ function CrossPost() {
 
     const uid = auth.currentUser?.uid;
     if (!uid) {
-      setError("Please sign in before creating a cross-post request.");
+      setError(t("crossPost.signIn"));
       return;
     }
 
     if (!post?.id) {
-      setError("Post information is unavailable.");
+      setError(t("crossPost.notFound"));
       return;
     }
 
     const hasImage = Boolean(post.imageUrl);
     const hasVideo = Boolean(post.videoUrl);
     if (hasImage && hasVideo) {
-      setError("This cross-post flow currently supports text-only posts or one media file at a time. Please use a post with either one image or one video.");
+      setError(t("crossPost.createError"));
       return;
     }
     const hasMedia = hasImage || hasVideo;
 
     if (selectedPlatforms.length === 0) {
-      setError("Select at least one destination.");
+      setError(t("crossPost.selectPlatform"));
       return;
     }
 
@@ -297,11 +304,18 @@ function CrossPost() {
           await setDoc(publicShareRef, {
             ownerId: uid,
             sourcePostId: post.id,
-            userName: String(post.userName || "Inclura member").slice(0, 100),
+            userName: String(post.userName || t("crossPost.memberFallback")).slice(0, 100),
             text: String(post.text || "").slice(0, 10000),
             imageUrl: String(post.imageUrl || ""),
             videoUrl: String(post.videoUrl || ""),
             imageAlt: String(post.imageAlt || "").slice(0, 300),
+            ...(typeof post.captionsUrl === "string" && post.captionsUrl.trim()
+              ? {
+                  captionsUrl: post.captionsUrl,
+                  captionsLanguage: String(post.captionsLanguage || "en").slice(0, 10),
+                  captionsLabel: String(post.captionsLabel || t("feed.captions")).slice(0, 80),
+                }
+              : {}),
             active: true,
             sharedAt: serverTimestamp(),
           });
@@ -363,13 +377,13 @@ function CrossPost() {
       const errorCode = typeof err?.code === "string" ? err.code : "unknown";
       const safeMessage = typeof err?.message === "string"
         ? err.message.slice(0, 180)
-        : "No additional error details were provided.";
+        : t("crossPost.noErrorDetails");
       if (processingStage === "prepare_public_share") {
-        setError(`Inclura could not prepare the approved public post ( ${errorCode} ). ${safeMessage}`);
+        setError(t("crossPost.prepareError", { code: errorCode, message: safeMessage }));
       } else if (processingStage === "create_cross_post_request") {
-        setError(`Inclura could not save the cross-post request ( ${errorCode} ). ${safeMessage}`);
+        setError(t("crossPost.requestError", { code: errorCode, message: safeMessage }));
       } else {
-        setError(`The request was created, but media preparation needs attention ( ${errorCode} ). ${safeMessage}`);
+        setError(t("crossPost.mediaError", { code: errorCode, message: safeMessage }));
       }
     } finally {
       setCreatingRequest(false);
@@ -379,7 +393,7 @@ function CrossPost() {
   if (loading) {
     return (
       <main style={styles.page}>
-        <p aria-live="polite">Loading cross-post…</p>
+        <p aria-live="polite">{t("crossPost.loading")}</p>
       </main>
     );
   }
@@ -388,11 +402,11 @@ function CrossPost() {
     return (
       <main style={styles.page}>
         <button type="button" onClick={() => navigate(-1)} style={styles.backButton}>
-          ← Back
+          ← {t("back", { defaultValue: "Back" })}
         </button>
         <section style={styles.card}>
-          <h1>Cross-Post</h1>
-          <p>Post not found.</p>
+          <h1>{t("crossPost.title")}</h1>
+          <p>{t("crossPost.notFound")}</p>
         </section>
       </main>
     );
@@ -401,26 +415,25 @@ function CrossPost() {
   return (
     <main style={styles.page}>
       <button type="button" onClick={() => navigate(-1)} style={styles.backButton}>
-        ← Back
+        ← {t("back", { defaultValue: "Back" })}
       </button>
 
       <header style={styles.header}>
-        <span aria-hidden="true" style={styles.headerIcon}>📤</span>
+        <span aria-hidden="true" style={styles.headerIcon}><Icon name="share" size={32} /></span>
         <div>
-          <h1 style={styles.title}>Cross-Post</h1>
+          <h1 style={styles.title}>{t("crossPost.title")}</h1>
           <p style={styles.subtitle}>
-            Share an Inclura post to selected external platforms through a controlled,
-            secure workflow.
+            {t("crossPost.subtitle")}
           </p>
         </div>
       </header>
 
-      <section style={styles.steps} aria-label="Cross-post steps">
+      <section style={styles.steps} aria-label={t("crossPost.steps")}>
         {[
-          ["1", "Choose destination"],
-          ["2", "Add message"],
-          ["3", "Preview"],
-          ["4", "Confirm request"],
+          ["1", t("crossPost.chooseDestination")],
+          ["2", t("crossPost.addMessage")],
+          ["3", t("crossPost.preview")],
+          ["4", t("crossPost.confirmRequest")],
         ].map(([number, label]) => (
           <div key={number} style={styles.step}>
             <span style={styles.stepNumber}>{number}</span>
@@ -430,14 +443,14 @@ function CrossPost() {
       </section>
 
       <section style={styles.card}>
-        <h2 style={styles.sectionTitle}>Original Inclura Post</h2>
+        <h2 style={styles.sectionTitle}>{t("crossPost.originalPost")}</h2>
 
         <div style={styles.postPreview}>
           <div style={styles.creator}>
             <div style={styles.avatar}>
               {post.userName?.charAt(0)?.toUpperCase() || "I"}
             </div>
-            <strong>{post.userName || "Inclura Creator"}</strong>
+            <strong>{post.userName || t("crossPost.creator")}</strong>
           </div>
 
           {post.text && (
@@ -447,7 +460,7 @@ function CrossPost() {
           {post.imageUrl && (
             <img
               src={post.imageUrl}
-              alt={post.imageAlt || "Inclura post image"}
+              alt={post.imageAlt || t("postImage")}
               style={styles.media}
             />
           )}
@@ -461,10 +474,9 @@ function CrossPost() {
       </section>
 
       <section style={styles.card}>
-        <h2 style={styles.sectionTitle}>1. Choose destination</h2>
+        <h2 style={styles.sectionTitle}>{t("crossPost.step1")}</h2>
         <p style={styles.helper}>
-          Select one or more destinations. Inclura will create a secure publishing
-          request; the browser will never receive external platform credentials.
+          {t("crossPost.selectDestinationsHelp")}
         </p>
 
         <div style={styles.platformGrid}>
@@ -492,15 +504,15 @@ function CrossPost() {
       </section>
 
       <section style={styles.card}>
-        <h2 style={styles.sectionTitle}>2. Add optional message</h2>
+        <h2 style={styles.sectionTitle}>{t("crossPost.step2")}</h2>
         <label htmlFor="crosspost-message" style={styles.label}>
-          Message or caption
+          {t("crossPost.messageLabel")}
         </label>
         <textarea
           id="crosspost-message"
           value={message}
           onChange={(event) => setMessage(event.target.value.slice(0, 1000))}
-          placeholder="Add a short message for the external post…"
+          placeholder={t("crossPost.messagePlaceholder")}
           maxLength={1000}
           rows={5}
           style={styles.textarea}
@@ -508,7 +520,7 @@ function CrossPost() {
         <div style={styles.counter}>{message.length}/1000</div>
 
         <label htmlFor="crosspost-visibility" style={styles.label}>
-          Visibility
+          {t("crossPost.visibility")}
         </label>
         <select
           id="crosspost-visibility"
@@ -516,18 +528,18 @@ function CrossPost() {
           onChange={(event) => setVisibility(event.target.value)}
           style={styles.select}
         >
-          <option value="public">Public</option>
-          <option value="followers">Followers / connections</option>
+          <option value="public">{t("crossPost.public")}</option>
+          <option value="followers">{t("crossPost.followersConnections")}</option>
         </select>
       </section>
 
       <section style={styles.card}>
-        <h2 style={styles.sectionTitle}>3. Preview</h2>
+        <h2 style={styles.sectionTitle}>{t("crossPost.step3")}</h2>
 
         <div style={styles.previewBox}>
           <div style={styles.previewHeader}>
-            <span>Inclura Creator</span>
-            <span>→ {selectedPlatforms.length || 0} destination(s)</span>
+            <span>{t("crossPost.creator")}</span>
+            <span>→ {selectedPlatforms.length || 0} {t("crossPost.destinations")}</span>
           </div>
 
           {message.trim() && (
@@ -540,24 +552,22 @@ function CrossPost() {
 
           {post.imageUrl || post.videoUrl ? (
             <div style={styles.watermarkPreview}>
-              <strong>🌍 INCLURA — INCLUSION COMES FIRST</strong>
-              <span>Connect across languages. Create with purpose. Be seen, heard and included.</span>
-              <span>Built for accessibility and meaningful connection, with support for 10 languages.</span>
-              <span>Preview only; the permanent watermark is applied to the separate media copy.</span>
+              <strong>🌍 {t("crossPost.watermarkBrand")}</strong>
+              <span>{t("crossPost.watermarkLine1")}</span>
+              <span>{t("crossPost.watermarkLine2")}</span>
+              <span>{t("crossPost.watermarkPreview")}</span>
             </div>
           ) : (
             <p style={styles.helper}>
-              Text-only post: no media watermark is needed. The original text will be included in the cross-post request.
+              {t("crossPost.textOnly")}
             </p>
           )}
         </div>
 
         <div style={styles.securityNotice}>
-          <strong>🔐 Security</strong>
+          <strong>🔐 {t("crossPost.security")}</strong>
           <p>
-            Inclura does not store external platform passwords or publish directly
-            from the user's browser. Watermarking and external publishing are
-            reserved for an authorized backend workflow.
+            {t("crossPost.securityDetail")}
           </p>
         </div>
       </section>
@@ -569,14 +579,13 @@ function CrossPost() {
       )}
 
       <section style={styles.card}>
-        <h2 style={styles.sectionTitle}>4. Confirm cross-post request</h2>
+        <h2 style={styles.sectionTitle}>{t("crossPost.step4")}</h2>
 
         {!requestCreated ? (
           <>
             <p style={styles.helper}>
               {selectedPlatforms.length === 0
-                ? "Select at least one destination before continuing."
-                : "Review your selections, then create the secure request."}
+                ? t("crossPost.selectDestination") : t("crossPost.reviewRequest")}
             </p>
 
             <button
@@ -591,28 +600,27 @@ function CrossPost() {
               aria-busy={creatingRequest}
             >
               {creatingRequest
-                ? "Creating secure request…"
-                : "Confirm & Prepare Cross-Post"}
+                ? t("crossPost.creating") : t("crossPost.confirmPrepare")}
             </button>
           </>
         ) : (
           <div style={styles.success} role="status">
-            <strong>✓ Cross-post request created</strong>
+            <strong>✓ {t("crossPost.requestCreated")}</strong>
             <p>
-              Request <span style={styles.code}>{requestId}</span> has been created.
+              Request <span style={styles.code}>{requestId}</span> {t("crossPost.hasBeenCreated")}
             </p>
             {watermarkStatus === "not_required" && (
-              <p style={styles.helper}>✓ Text-only cross-post request is ready. No image or video watermark is needed.</p>
+              <p style={styles.helper}>✓ {t("crossPost.textReady")}</p>
             )}
             {watermarkStatus === "processing" && (
-              <p style={styles.helper}>Inclura is creating the permanent watermark copy…</p>
+              <p style={styles.helper}>{t("crossPost.watermarkProcessing")}</p>
             )}
             {watermarkStatus === "completed" && (
               <div>
-                <p style={styles.helper}>✓ Permanent watermark copy prepared successfully. Your original Inclura post remains unchanged.</p>
+                <p style={styles.helper}>✓ {t("crossPost.watermarkSuccess")}</p>
                 {watermarkedMediaUrl && (
                   <a href={watermarkedMediaUrl} target="_blank" rel="noopener noreferrer" style={{ color: "#86efac", overflowWrap: "anywhere" }}>
-                    View watermarked copy
+                    {t("crossPost.viewWatermarked")}
                   </a>
                 )}
               </div>
@@ -620,11 +628,11 @@ function CrossPost() {
             {watermarkStatus === "unconfirmed" && (
               <div>
                 <p style={{ ...styles.helper, color: "#fca5a5" }}>
-                  Watermark processing was not confirmed. Do not share this copy yet. Your original post remains unchanged.
+                  {t("crossPost.watermarkUnconfirmed")}
                 </p>
                 {watermarkError && (
                   <p role="alert" style={{ ...styles.helper, color: "#fecaca" }}>
-                    Processing detail: {watermarkError}
+                    {t("crossPost.processingDetail", { message: watermarkError })}
                   </p>
                 )}
                 <button
@@ -633,26 +641,26 @@ function CrossPost() {
                   disabled={watermarkStatus === "processing"}
                   style={{ ...styles.primaryButton, marginTop: "10px" }}
                 >
-                  Retry secure watermark processing
+                  {t("crossPost.retryWatermark")}
                 </button>
               </div>
             )}
             {watermarkStatus === "processing" && requestCreated && (
               <p role="status" aria-live="polite" style={styles.helper}>
-                Secure watermark processing is in progress. Keep this page open until it finishes.
+                {t("crossPost.watermarkInProgress")}
               </p>
             )}
             <p style={styles.helper}>
-              This prepares the media only; it does not publish automatically to external platforms.
+              {t("crossPost.prepareOnly")}
             </p>
             {selectedPlatforms.length > 0 && visibility !== "public" && (
-              <p style={styles.helper}>External sharing requires Public visibility so recipients can open the approved post without signing in. Followers / connections visibility remains inside Inclura.</p>
+              <p style={styles.helper}>{t("crossPost.publicRequired")} {t("crossPost.followers")}.</p>
             )}
             {selectedPlatforms.length > 0 && visibility === "public" && (
               <div style={{ marginTop: "14px" }}>
-                <h3 style={{ marginBottom: "8px" }}>Share your Inclura invitation</h3>
+                <h3 style={{ marginBottom: "8px" }}>{t("crossPost.shareInvitation")}</h3>
                 <p style={styles.helper}>
-                  Every destination receives Inclura's consistent green, teal and gold brand identity through the public post page and its invitation. Captions are adapted to each platform: Telegram and WhatsApp carry the full invitation, X uses a concise version, and link-preview platforms use the branded Inclura page. Review the content and press Send or Post there. Instagram uses your phone's sharing menu.
+                  {t("crossPost.shareInvitation")}
                 </p>
                 <div style={styles.platformGrid}>
                   {selectedPlatforms.map((platformId) => {
@@ -667,7 +675,7 @@ function CrossPost() {
                         style={{ ...styles.platformButton, ...styles.platformSelected, opacity: isReady ? 1 : 0.55 }}
                       >
                         <span aria-hidden="true">{platform?.icon || "↗"}</span>
-                        <span>Share to {platform?.label || platformId}</span>
+                        <span>{t("crossPost.shareTo", { platform: platform?.label || platformId })}</span>
                       </button>
                     );
                   })}
@@ -677,10 +685,10 @@ function CrossPost() {
                   onClick={() => shareToPlatform("native")}
                   style={{ ...styles.primaryButton, marginTop: "12px" }}
                 >
-                  ↗ Share using another app
+                  ↗ {t("crossPost.shareAnotherApp")}
                 </button>
                 <p style={styles.helper}>
-                  Inclura prepares the public post and invitation, but cannot confirm that an external platform accepted your post. External publication is not marked as confirmed unless an authorised publishing service reports success.
+                  {t("crossPost.publicationBoundary")}
                 </p>
               </div>
             )}
@@ -689,18 +697,18 @@ function CrossPost() {
       </section>
 
       <section style={styles.card}>
-        <h2 style={styles.sectionTitle}>Cross-Post Activity</h2>
+        <h2 style={styles.sectionTitle}>{t("crossPost.activity")}</h2>
 
         <div style={styles.statsGrid}>
-          <StatCard title="Recent requests" value={stats.requests} />
-          <StatCard title="Awaiting secure processing" value={stats.pending} />
+          <StatCard title={t("crossPost.recentRequests")} value={stats.requests} />
+          <StatCard title={t("crossPost.awaitingProcessing")} value={stats.pending} />
         </div>
 
         {requestStats.length > 0 && (
           <div style={{ marginTop: "18px" }}>
-            <h3 style={{ marginBottom: "8px" }}>External publication status</h3>
+            <h3 style={{ marginBottom: "8px" }}>{t("crossPost.externalStatus")}</h3>
             <p style={styles.helper}>
-              Watermark preparation does not publish a post. Publication is confirmed only when an authorized external service reports success.
+              {t("crossPost.externalPublication")}
             </p>
             {requestStats.map((item) => (
               <PublicationStatusCard key={item.id} item={item} />
@@ -713,9 +721,9 @@ function CrossPost() {
           item.watermark?.status !== "completed"
         ).length > 0 && (
           <div style={{ marginTop: "18px" }}>
-            <h3 style={{ marginBottom: "8px" }}>Watermark processing needs attention</h3>
+            <h3 style={{ marginBottom: "8px" }}>{t("crossPost.watermarkAttention")}</h3>
             <p style={styles.helper}>
-              You can retry any unfinished media request here, including requests created during an earlier visit.
+              {t("crossPost.retryInfo")}
             </p>
             {requestStats
               .filter((item) =>
@@ -738,9 +746,9 @@ function CrossPost() {
           item.watermark?.status === "completed"
         ).length > 0 && (
           <div style={{ marginTop: "18px" }}>
-            <h3 style={{ marginBottom: "8px" }}>Watermark prepared</h3>
+            <h3 style={{ marginBottom: "8px" }}>{t("crossPost.watermarkPrepared")}</h3>
             <p style={styles.helper}>
-              These media copies have been securely prepared. The original Inclura posts remain unchanged.
+              {t("crossPost.preparedInfo")}
             </p>
             {requestStats
               .filter((item) =>
@@ -758,8 +766,7 @@ function CrossPost() {
         )}
 
         <p style={styles.helper}>
-          These figures count requests only. A request marked as watermark prepared is not the same as external publication.
-          A post is counted as published only after an authorized external publishing service confirms publication.
+          {t("crossPost.publicationBoundary")}
         </p>
       </section>
     </main>
@@ -767,8 +774,9 @@ function CrossPost() {
 }
 
 function RequestActivityCard({ item, onRetry, processing, prepared = false }) {
-  const watermarkStatus = item.watermark?.status || "awaiting confirmation";
-  const platforms = Array.isArray(item.platforms) ? item.platforms.join(", ") : "No destination recorded";
+  const { t } = useTranslation();
+  const watermarkStatus = item.watermark?.status || t("crossPost.unconfirmed");
+  const platforms = Array.isArray(item.platforms) ? item.platforms.join(", ") : t("crossPost.noDestinationRecorded");
 
   return (
     <div
@@ -781,10 +789,10 @@ function RequestActivityCard({ item, onRetry, processing, prepared = false }) {
       }}
     >
       <p style={styles.helper}>
-        Request <span style={styles.code}>{item.id}</span>
+        {t("crossPost.request")} <span style={styles.code}>{item.id}</span>
       </p>
-      <p style={styles.helper}>Watermark: {prepared ? "completed" : watermarkStatus}</p>
-      <p style={styles.helper}>Destination(s): {platforms}</p>
+      <p style={styles.helper}>{t("crossPost.watermarkStatus")}: {prepared ? t("crossPost.ready") : watermarkStatus}</p>
+      <p style={styles.helper}>{t("crossPost.destinationsLabel")}: {platforms}</p>
       {prepared && item.watermark?.secureUrl && (
         <a
           href={item.watermark.secureUrl}
@@ -792,7 +800,7 @@ function RequestActivityCard({ item, onRetry, processing, prepared = false }) {
           rel="noopener noreferrer"
           style={{ color: "#86efac", overflowWrap: "anywhere" }}
         >
-          View prepared watermarked copy
+          {t("crossPost.viewPrepared")}
         </a>
       )}
       {!prepared && (
@@ -805,7 +813,7 @@ function RequestActivityCard({ item, onRetry, processing, prepared = false }) {
             opacity: processing ? 0.6 : 1,
           }}
         >
-          {processing ? "Processing securely…" : "Retry secure watermark processing"}
+          {processing ? t("crossPost.processing") : t("crossPost.retryWatermark")}
         </button>
       )}
     </div>
@@ -813,15 +821,15 @@ function RequestActivityCard({ item, onRetry, processing, prepared = false }) {
 }
 
 function PublicationStatusCard({ item }) {
+  const { t } = useTranslation();
   const publishing = item.publishing || {};
   const confirmed = publishing.status === "published" && publishing.completed === true;
   const failed = publishing.status === "failed";
   const statusText = confirmed
-    ? "Published — confirmed by external service"
+    ? t("crossPost.publishedConfirmed")
     : failed
-      ? "Publication failed — not published"
-      : "Not published — awaiting authorized publishing service";
-  const platforms = Array.isArray(item.platforms) ? item.platforms.join(", ") : "No destination recorded";
+      ? t("crossPost.publicationFailed") : t("crossPost.notPublished");
+  const platforms = Array.isArray(item.platforms) ? item.platforms.join(", ") : t("crossPost.noDestinationRecorded");
 
   return (
     <div
@@ -833,15 +841,15 @@ function PublicationStatusCard({ item }) {
         background: "rgba(15, 23, 42, 0.55)",
       }}
     >
-      <p style={styles.helper}>Request <span style={styles.code}>{item.id}</span></p>
-      <p style={styles.helper}>Destination(s): {platforms}</p>
+      <p style={styles.helper}>{t("crossPost.request")} <span style={styles.code}>{item.id}</span></p>
+      <p style={styles.helper}>{t("crossPost.destinationsLabel", { platforms })}</p>
       <p style={{ ...styles.helper, color: confirmed ? "#86efac" : failed ? "#fca5a5" : "#fcd34d" }}>
-        External publication: {statusText}
+        {t("crossPost.externalStatus")}: {statusText}
       </p>
       <p style={styles.helper}>
-        Media watermark: {item.watermark?.required === true
-          ? (item.watermark?.status === "completed" ? "prepared" : "not yet confirmed")
-          : "not required"}
+        {t("crossPost.mediaWatermark")}: {item.watermark?.required === true
+          ? (item.watermark?.status === "completed" ? t("crossPost.watermarkPrepared") : t("crossPost.watermarkNotReady"))
+          : t("crossPost.textReady")}
       </p>
     </div>
   );

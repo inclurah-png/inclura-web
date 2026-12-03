@@ -1,6 +1,10 @@
 import React from "react";
 
 const PATHS = {
+  refresh: "M20 7v5h-5M4 17v-5h5M5.6 9A7 7 0 0 1 18.4 7L20 12M4 12l1.6 5a7 7 0 0 0 12.8-2",
+  image: "M4 4h16v16H4zM4 15l5-5 4 4 3-3 4 4M9 8h.01",
+  contrast: "M12 3a9 9 0 1 0 0 18V3Zm0 0a9 9 0 0 1 0 18",
+  type: "M4 6V4h16v2M12 4v16M8 20h8",
   home: "M3 10.5 12 3l9 7.5v9a1.5 1.5 0 0 1-1.5 1.5h-5v-6h-5v6h-5A1.5 1.5 0 0 1 3 19.5v-9Z",
   bell: "M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9ZM10 21h4",
   message: "M20 11.5a8 8 0 0 1-8 8 8.8 8.8 0 0 1-3.2-.6L4 20l1.1-4.2A8 8 0 1 1 20 11.5Z",
@@ -27,7 +31,25 @@ const PATHS = {
   check: "M5 12.5 9.5 17 19 7",
   admin: "M9 8a3 3 0 1 0 0-6 3 3 0 0 0 0 6ZM3 21v-2a6 6 0 0 1 12 0v2M16 11h5M18.5 8.5v5",
   logout: "M10 5H5v14h5M14 8l4 4-4 4M18 12H9",
-  sos: "M12 3 2.5 20h19L12 3ZM12 9v4M12 17v.1"
+  sos: "M12 3 2.5 20h19L12 3ZM12 9v4M12 17v.1",
+  fileText: "M6 3h9l3 3v15H6V3Zm9 0v4h3M9 11h6M9 15h6",
+  arrowRight: "M5 12h13M13 7l5 5-5 5",
+  wallet: "M3 7.5A2.5 2.5 0 0 1 5.5 5h13A2.5 2.5 0 0 1 21 7.5v11A2.5 2.5 0 0 1 18.5 21h-13A2.5 2.5 0 0 1 3 18.5v-11ZM3 9h18M15 14h3",
+  shield: "M12 3 20 6v5c0 5-3.3 8.2-8 10-4.7-1.8-8-5-8-10V6l8-3Z",
+  tag: "M4 5h7l9 9-6 6-9-9V5Zm4 3h.1",
+  star: "m12 3 2.8 5.7 6.2.9-4.5 4.4 1.1 6.2-5.6-3-5.6 3 1.1-6.2L3 9.6l6.2-.9L12 3Z",
+  upload: "M12 16V4m0 0-4 4m4-4 4 4M5 16v4h14v-4",
+  globe: "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18ZM3 12h18M12 3c2.2 2.4 3.2 5.4 3.2 9s-1 6.6-3.2 9c-2.2-2.4-3.2-6.6-3.2-9S9.8 5.4 12 3Z",
+  menu: "M4 7h16M4 12h16M4 17h16",
+  plus: "M12 5v14M5 12h14",
+  user: "M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8ZM4 21a8 8 0 0 1 16 0",
+  close: "M6 6l12 12M18 6 6 18",
+  comment: "M20 11.5a8 8 0 0 1-8 8 8.8 8.8 0 0 1-3.2-.6L4 20l1.1-4.2A8 8 0 1 1 20 11.5Z",
+  shuffle: "m4 7 5 5-5 5M15 7h5M17 5l3 2-3 2M15 17h5M17 15l3 2-3 2",
+  share: "M7 12v7h10v-7M12 16V4m0 0-4 4m4-4 4 4",
+  heart: "M20.8 8.8c0 5.5-8.8 10.2-8.8 10.2S3.2 14.3 3.2 8.8A4.8 4.8 0 0 1 12 6a4.8 4.8 0 0 1 8.8 2.8Z",
+  mapPin: "M20 10c0 5-8 11-8 11S4 15 4 10a8 8 0 1 1 16 0ZM12 10a2.5 2.5 0 1 0 0 .01Z",
+  calendar: "M7 3v3m10-3v3M4 9h16M5 5h14a1 1 0 0 1 1 1v14H4V6a1 1 0 0 1 1-1Z"
 };
 
 const ICON_COLORS = {
@@ -57,7 +79,25 @@ const ICON_COLORS = {
   check: "#4ade80",
   admin: "#c084fc",
   logout: "#f87171",
-  sos: "#ef4444"
+  sos: "#ef4444",
+  fileText: "#38bdf8",
+  arrowRight: "#60a5fa",
+  wallet: "#34d399",
+  shield: "#f59e0b",
+  tag: "#c084fc",
+  star: "#fde047",
+  upload: "#fb7185",
+  globe: "#2dd4bf",
+  menu: "#38bdf8",
+  plus: "#4ade80",
+  user: "#fbbf24",
+  close: "#fb7185",
+  comment: "#a78bfa",
+  shuffle: "#38bdf8",
+  share: "#fb7185",
+  heart: "#fb7185",
+  mapPin: "#38bdf8",
+  calendar: "#c084fc"
 };
 
 export default function Icon({ name, size = 18, label, color }) {

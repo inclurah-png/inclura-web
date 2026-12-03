@@ -8,6 +8,19 @@
 // an error code into a sentence the user can act on so it can be rendered
 // inline instead.
 
+const GOOGLE_INTERRUPTED_MESSAGES = {
+  en: "Google sign-in was interrupted before it finished. Please try again.",
+  fr: "La connexion Google a été interrompue avant la fin. Veuillez réessayer.",
+  yo: "Wíwọlé Google dáwọ́ dúró kí ó tó parí. Jọ̀wọ́ tún gbìyànjú.",
+  ig: "A kwụsịrị nbanye Google tupu ọ gwụ. Biko nwaa ọzọ.",
+  ha: "An katse shigar Google kafin ta kammala. Da fatan za a sake gwadawa.",
+  sw: "Kuingia kwa Google kulikatizwa kabla hakujakamilika. Tafadhali jaribu tena.",
+  pt: "O início de sessão do Google foi interrompido antes de terminar. Tente novamente.",
+  es: "El inicio de sesión con Google se interrumpió antes de terminar. Inténtalo de nuevo.",
+  ar: "تمت مقاطعة تسجيل الدخول إلى Google قبل اكتماله. يُرجى المحاولة مرة أخرى.",
+  zh: "Google 登录在完成前被中断。请重试。",
+};
+
 const AUTH_ERROR_MESSAGES = {
   // Credentials
   "auth/invalid-credential":
@@ -50,7 +63,7 @@ const AUTH_ERROR_MESSAGES = {
   "auth/popup-blocked":
     "Your browser blocked the sign-in window. Allow pop-ups for this site and try again.",
   "auth/popup-closed-by-user":
-    "The sign-in window was closed before finishing.",
+    "Google sign-in was interrupted before it finished. Please try again.",
   "auth/cancelled-popup-request":
     "Another sign-in window was already open.",
 
@@ -71,16 +84,20 @@ const RETRYABLE_AUTH_ERRORS = [
 // Normalise any thrown value into { code, message, retryable }
 // =======================================================
 
-export function getAuthErrorInfo(error) {
+export function getAuthErrorInfo(error, language = "en") {
   const code =
     error && typeof error === "object" && error.code
       ? String(error.code)
       : "unknown";
 
+  const normalizedLanguage = String(language || "en").toLowerCase().split("-")[0];
+
   const message =
-    AUTH_ERROR_MESSAGES[code] ||
-    (error instanceof Error && error.message) ||
-    "Sign-in failed. Please try again.";
+    code === "auth/popup-closed-by-user"
+      ? GOOGLE_INTERRUPTED_MESSAGES[normalizedLanguage] || GOOGLE_INTERRUPTED_MESSAGES.en
+      : AUTH_ERROR_MESSAGES[code] ||
+        (error instanceof Error && error.message) ||
+        "Sign-in failed. Please try again.";
 
   return {
     code,

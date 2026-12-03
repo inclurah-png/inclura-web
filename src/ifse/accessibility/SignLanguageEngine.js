@@ -54,7 +54,11 @@ export function evaluateSignLanguage(request = {}) {
     engine:
       "Sign Language Engine",
 
-    enabled,
+    requested: enabled,
+    implemented: false,
+    status: enabled ? "preference-recorded" : "not-requested",
+
+    
 
     preferredLanguage:
       typeof source.preferredSignLanguage === "string" &&
@@ -62,7 +66,7 @@ export function evaluateSignLanguage(request = {}) {
         ? source.preferredSignLanguage.trim()
         : "International Sign",
 
-    supportedLanguages: {
+    targetLanguages: {
 
       internationalSign: true,
 
@@ -92,7 +96,7 @@ export function evaluateSignLanguage(request = {}) {
 
     },
 
-    features: {
+    requestedFeatures: {
 
       signLanguageInterpreter:
         enabled,
@@ -117,14 +121,11 @@ export function evaluateSignLanguage(request = {}) {
 
     },
 
-    score:
-      100,
+    score: null,
 
-    passed:
-      true,
+    passed: false,
 
-    issues:
-      [],
+    issues: enabled ? ["Preference recorded; implementation is not verified by this module."] : [],
 
   };
 

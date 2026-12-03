@@ -26,6 +26,7 @@ import {
 } from "firebase/firestore";
 
 import { db } from "../firebase";
+import { MotionConfig } from "framer-motion";
 import i18n from "../i18n";
 import { getLanguageDirection, SUPPORTED_LANGUAGES } from "../config/languages";
 
@@ -145,8 +146,25 @@ export function AccessibilityProvider({ children }) {
 
     if (currentUidRef.current !== nextUid) {
       currentUidRef.current = nextUid;
-      localOverridesRef.current = {};
-      setLocalOverrides({});
+
+      // Do not discard a language selection while Firebase is switching
+      // account state. The previous implementation cleared localOverrides
+      // here, so the account profile could briefly restore its older English
+      // value and overwrite the language the user had just selected on the
+      // dashboard. Keep only the pending language override; other
+      // accessibility changes are account-specific and must be reset.
+      const pendingLanguageOverrides = {};
+      if (Object.prototype.hasOwnProperty.call(localOverridesRef.current, "language")) {
+        pendingLanguageOverrides.language = localOverridesRef.current.language;
+      }
+      if (Object.prototype.hasOwnProperty.call(localOverridesRef.current, "preferredLanguage")) {
+        pendingLanguageOverrides.preferredLanguage =
+          localOverridesRef.current.preferredLanguage;
+      }
+
+      localOverridesRef.current = pendingLanguageOverrides;
+      setLocalOverrides(pendingLanguageOverrides);
+
       // Keep the browser's selected language available on public pages
       // while the next account's own saved preference is being restored.
       let browserLanguage = "en";
@@ -159,10 +177,17 @@ export function AccessibilityProvider({ children }) {
         browserLanguage = "en";
       }
       const normalizedBrowserLanguage =
-        normalizePreferredLanguage(browserLanguage);
+        normalizePreferredLanguage(
+          pendingLanguageOverrides.language ??
+            pendingLanguageOverrides.preferredLanguage ??
+            browserLanguage
+        );
       setLanguageState(normalizedBrowserLanguage);
       void i18n.changeLanguage(normalizedBrowserLanguage).catch((error) => {
-        console.error("Unable to restore browser language during account change:", error);
+        console.error(
+          "Unable to restore browser language during account change:",
+          error
+        );
       });
       saveSequenceRef.current += 1;
       setSaveStatus("idle");
@@ -254,6 +279,7 @@ export function AccessibilityProvider({ children }) {
       ),
 
       colorBlind: hasNeed("color blind", "colour blind", "color blindness", "colour blindness"),
+      simplifiedReading: hasNeed("simplified reading", "easy read", "plain language"),
       screenReader: hasNeed("screen reader", "screenreader"),
       braille: hasNeed("braille"),
       voiceNavigation: hasNeed("voice navigation", "voice control", "voice access"),
@@ -285,16 +311,31 @@ export function AccessibilityProvider({ children }) {
       localOverridesRef.current = nextOverrides;
       setLocalOverrides(nextOverrides);
 
+      // Keep guest preferences on this device too. This means the
+      // accessibility controls remain active after sign-out and on the
+      // public login/signup pages, without writing guest data to Firestore.
+      try {
+        if (typeof window !== "undefined") {
+          const current = JSON.parse(
+            window.localStorage.getItem("inclura-accessibility-preferences") || "{}"
+          );
+          window.localStorage.setItem(
+            "inclura-accessibility-preferences",
+            JSON.stringify({ ...current, ...settings })
+          );
+        }
+      } catch (storageError) {
+        console.warn("Unable to persist local accessibility preferences:", storageError);
+      }
+
       if (!uid) {
-        setSaveStatus("error");
-        setSaveMessage(
-          "Your setting is active temporarily, but you must sign in to save it to your account."
-        );
-        return false;
+        setSaveStatus("saved");
+        setSaveMessage(i18n.t("accessibilitySettingsSavedDevice"));
+        return true;
       }
 
       setSaveStatus("saving");
-      setSaveMessage("Saving accessibility settings…");
+      setSaveMessage(i18n.t("accessibilitySettingsSaving"));
 
       try {
         await setDoc(doc(db, "users", uid), settings, {
@@ -303,9 +344,7 @@ export function AccessibilityProvider({ children }) {
 
         if (saveSequenceRef.current === sequence) {
           setSaveStatus("saved");
-          setSaveMessage(
-            "Accessibility settings saved to your account."
-          );
+          setSaveMessage(i18n.t("accessibilitySettingsSavedAccount"));
         }
 
         return true;
@@ -331,9 +370,7 @@ export function AccessibilityProvider({ children }) {
 
         if (saveSequenceRef.current === sequence) {
           setSaveStatus("error");
-          setSaveMessage(
-            `Save failed (${errorCode}): ${errorMessage}`
-          );
+          setSaveMessage(i18n.t("accessibilitySettingsSaveFailed"));
         }
 
         return false;
@@ -501,6 +538,7 @@ export function AccessibilityProvider({ children }) {
         { key: "dyslexia", values: ["Dyslexia"] },
         { key: "adhd", values: ["ADHD"] },
         { key: "autism", values: ["Autism"] },
+        { key: "simplifiedReading", values: ["Simplified Reading"] },
         { key: "colorBlind", values: ["Color Blind Support"] },
         { key: "screenReader", values: ["Screen Reader"] },
         { key: "braille", values: ["Braille"] },
@@ -576,10 +614,39 @@ export function AccessibilityProvider({ children }) {
           });
         }
 
-        setFontScaleState(1);
-        setHighContrastState(false);
-        setReducedMotionState(false);
-        setVoiceEnabledState(false);
+        let guestPreferences = {};
+        try {
+          if (typeof window !== "undefined") {
+            guestPreferences = JSON.parse(
+              window.localStorage.getItem("inclura-accessibility-preferences") || "{}"
+            );
+          }
+        } catch (storageError) {
+          console.warn("Unable to restore local accessibility preferences:", storageError);
+        }
+
+        const guestFontScale = Number(guestPreferences.fontScale);
+        setFontScaleState(
+          Number.isFinite(guestFontScale)
+            ? Math.min(1.6, Math.max(0.8, guestFontScale))
+            : 1
+        );
+        setHighContrastState(Boolean(guestPreferences.highContrast));
+        setReducedMotionState(Boolean(guestPreferences.reducedMotion));
+        setVoiceEnabledState(Boolean(guestPreferences.voiceEnabled));
+
+        if (
+          Array.isArray(guestPreferences.accessibilityNeeds) &&
+          JSON.stringify(localOverridesRef.current.accessibilityNeeds || []) !==
+            JSON.stringify(guestPreferences.accessibilityNeeds)
+        ) {
+          const guestOverrides = {
+            ...localOverridesRef.current,
+            accessibilityNeeds: guestPreferences.accessibilityNeeds,
+          };
+          localOverridesRef.current = guestOverrides;
+          setLocalOverrides(guestOverrides);
+        }
       shutdownAccessibilityRuntime();
       return;
     }
@@ -690,6 +757,27 @@ export function AccessibilityProvider({ children }) {
         ? savedVoiceEnabled
         : false
     );
+
+    // Refresh the device cache from this account so the same controls remain
+    // available on the public pages after sign-out on this device.
+    try {
+      if (typeof window !== "undefined") {
+        window.localStorage.setItem(
+          "inclura-accessibility-preferences",
+          JSON.stringify({
+            fontScale: typeof savedFontScale === "number" ? savedFontScale : 1,
+            highContrast: Boolean(savedHighContrast),
+            reducedMotion: typeof savedReducedMotion === "boolean" ? savedReducedMotion : false,
+            voiceEnabled: typeof savedVoiceEnabled === "boolean" ? savedVoiceEnabled : false,
+            accessibilityNeeds: normalizeAccessibilityNeeds(
+              overrides.accessibilityNeeds ?? userProfile.accessibilityNeeds
+            ),
+          })
+        );
+      }
+    } catch (storageError) {
+      console.warn("Unable to cache account accessibility preferences:", storageError);
+    }
   }, [userProfile, user?.uid, profileLoading, localOverrides]);
 
   /*
@@ -711,6 +799,13 @@ export function AccessibilityProvider({ children }) {
     root.style.fontSize = `${Math.round(fontScale * 100)}%`;
     root.dataset.incluraHighContrast = String(highContrast);
     root.dataset.incluraReducedMotion = String(reducedMotion);
+    root.dataset.incluraColorBlind = String(accessibilityProfile.colorBlind);
+    root.dataset.incluraDyslexiaFriendly = String(accessibilityProfile.dyslexia);
+    root.dataset.incluraCognitiveFriendly = String(accessibilityProfile.adhd || accessibilityProfile.autism);
+    root.dataset.incluraSimplifiedReading = String(accessibilityProfile.simplifiedReading);
+    root.dataset.incluraMotorAccess = String(
+      accessibilityProfile.motorImpaired || accessibilityProfile.wheelchair
+    );
 
     return () => {
       if (previousLanguage === null) {
@@ -728,8 +823,13 @@ export function AccessibilityProvider({ children }) {
       root.style.fontSize = "";
       delete root.dataset.incluraHighContrast;
       delete root.dataset.incluraReducedMotion;
+      delete root.dataset.incluraColorBlind;
+      delete root.dataset.incluraDyslexiaFriendly;
+      delete root.dataset.incluraCognitiveFriendly;
+      delete root.dataset.incluraSimplifiedReading;
+      delete root.dataset.incluraMotorAccess;
     };
-  }, [language, fontScale, highContrast, reducedMotion]);
+  }, [language, fontScale, highContrast, reducedMotion, accessibilityProfile]);
 
   /*
    * SEND ACCESSIBILITY STATE TO IFSE
@@ -884,13 +984,45 @@ export function AccessibilityProvider({ children }) {
     setSpeaking(false);
   }
 
+  // Optional spoken focus guidance. It speaks control names only, never
+  // typed values, passwords, or page content, and runs only after opt-in.
+  function handleVoiceGuidanceFocus(event) {
+    if (!voiceEnabled || !speechSupported) return;
+    const target = event.target;
+    if (!(target instanceof HTMLElement)) return;
+    if (!target.matches("button, a[href], input, select, textarea, [role='button']")) return;
+    if (target instanceof HTMLInputElement && target.type === "password") return;
+
+    const labelledBy = target.getAttribute("aria-labelledby");
+    const labelledByText = labelledBy
+      ? labelledBy.split(/\\s+/).map((id) => document.getElementById(id)?.textContent || "").join(" ")
+      : "";
+    const formLabels = target instanceof HTMLInputElement || target instanceof HTMLSelectElement || target instanceof HTMLTextAreaElement
+      ? Array.from(target.labels || []).map((label) => label.textContent || "").join(" ")
+      : "";
+    const label = (
+      target.getAttribute("aria-label") ||
+      labelledByText ||
+      formLabels ||
+      target.getAttribute("title") ||
+      (target.matches("button, a[href], [role='button']") ? target.textContent : "")
+    ).replace(/\\s+/g, " ").trim();
+
+    if (label) speakText(label, { language });
+  }
+
   /*
    * EFFECTIVE VOICE ACCESSIBILITY
    */
-  const effectiveVoiceEnabled =
-    voiceEnabled ||
-    accessibilityProfile.blind ||
-    accessibilityProfile.lowVision;
+  const effectiveVoiceEnabled = voiceEnabled;
+
+  useEffect(() => {
+    if (!voiceEnabled || !speechSupported || typeof document === "undefined") {
+      return undefined;
+    }
+    document.addEventListener("focusin", handleVoiceGuidanceFocus);
+    return () => document.removeEventListener("focusin", handleVoiceGuidanceFocus);
+  }, [voiceEnabled, speechSupported, language]);
 
   /*
    * CONTEXT VALUE
@@ -930,16 +1062,18 @@ export function AccessibilityProvider({ children }) {
 
   return (
     <AccessibilityContext.Provider value={value}>
-      <div
-        style={{
-          background: highContrast ? "#000000" : undefined,
-          color: highContrast ? "#ffffff" : undefined,
-          minHeight: "100%",
-          transition: reducedMotion ? "none" : "all 0.3s ease",
-        }}
-      >
-        {children}
-      </div>
+      <MotionConfig reducedMotion={reducedMotion ? "always" : "user"}>
+        <div
+          style={{
+            background: highContrast ? "#000000" : undefined,
+            color: highContrast ? "#ffffff" : undefined,
+            minHeight: "100%",
+            transition: reducedMotion ? "none" : "all 0.3s ease",
+          }}
+        >
+          <div>{children}</div>
+        </div>
+      </MotionConfig>
     </AccessibilityContext.Provider>
   );
 }

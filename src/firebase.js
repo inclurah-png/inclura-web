@@ -3,6 +3,8 @@ import { initializeApp } from "firebase/app";
 import {
   getAuth,
   GoogleAuthProvider,
+  browserLocalPersistence,
+  setPersistence,
 } from "firebase/auth";
 import {
   getFirestore,
@@ -54,8 +56,15 @@ export const appCheck = appCheckSiteKey
     })
   : null;
 
-export const auth =
-  getAuth(app);
+export const auth = getAuth(app);
+
+// Keep the Firebase session across the full-page navigation used by
+// Google redirect sign-in on Android/mobile browsers. This must be
+// established before starting or completing the redirect flow.
+export const authPersistenceReady = setPersistence(
+  auth,
+  browserLocalPersistence
+);
 
 export const db =
   getFirestore(app);

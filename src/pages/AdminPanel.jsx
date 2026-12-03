@@ -275,6 +275,7 @@ function AdminPanel() {
       title: "Security & IFSE",
       links: [
         ["/admin/ifse-risk", "🛡️ IFSE Risk Monitoring"],
+        ["/admin/accessibility-requests", "♿ Accessibility Requests"],
         ["/reports-violations", "🚨 Reports & Violations"],
         ["/sos", "🚨 SOS Monitoring"],
         ["/sos-responder", "🚑 SOS Responder Dashboard"],
