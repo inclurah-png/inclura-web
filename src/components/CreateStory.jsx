@@ -17,6 +17,7 @@ getDoc,
 import {
 db,
 auth,
+storage,
 } from "../firebase";
 
 import {
