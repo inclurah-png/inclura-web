@@ -43,7 +43,9 @@ const PATHS = {
   comment: "M20 11.5a8 8 0 0 1-8 8 8.8 8.8 0 0 1-3.2-.6L4 20l1.1-4.2A8 8 0 1 1 20 11.5Z",
   shuffle: "m4 7 5 5-5 5M15 7h5M17 5l3 2-3 2M15 17h5M17 15l3 2-3 2",
   share: "M7 12v7h10v-7M12 16V4m0 0-4 4m4-4 4 4",
-  heart: "M20.8 8.8c0 5.5-8.8 10.2-8.8 10.2S3.2 14.3 3.2 8.8A4.8 4.8 0 0 1 12 6a4.8 4.8 0 0 1 8.8 2.8Z"
+  heart: "M20.8 8.8c0 5.5-8.8 10.2-8.8 10.2S3.2 14.3 3.2 8.8A4.8 4.8 0 0 1 12 6a4.8 4.8 0 0 1 8.8 2.8Z",
+  mapPin: "M20 10c0 5-8 11-8 11S4 15 4 10a8 8 0 1 1 16 0ZM12 10a2.5 2.5 0 1 0 0 .01Z",
+  calendar: "M7 3v3m10-3v3M4 9h16M5 5h14a1 1 0 0 1 1 1v14H4V6a1 1 0 0 1 1-1Z"
 };
 
 const ICON_COLORS = {
@@ -89,7 +91,9 @@ const ICON_COLORS = {
   comment: "#a78bfa",
   shuffle: "#38bdf8",
   share: "#fb7185",
-  heart: "#fb7185"
+  heart: "#fb7185",
+  mapPin: "#38bdf8",
+  calendar: "#c084fc"
 };
 
 export default function Icon({ name, size = 18, label, color }) {
