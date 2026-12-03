@@ -1035,7 +1035,7 @@ function Feed() {
                     {post.imageUrl && (
                       <img
                         src={post.imageUrl}
-                        alt={`Image shared by ${
+                        alt={post.imageAlt || `Image shared by ${
                           authorName || "user"
                         }`}
                         style={{
@@ -1062,7 +1062,21 @@ function Feed() {
                           src={post.videoUrl}
                           type="video/mp4"
                         />
+                        {typeof post.captionsUrl === "string" && post.captionsUrl.trim() && (
+                          <track
+                            kind="captions"
+                            src={post.captionsUrl}
+                            srcLang={post.captionsLanguage || activeLanguage}
+                            label={post.captionsLabel || t("feed.captions")}
+                            default
+                          />
+                        )}
                       </video>
+                    )}
+                    {post.videoUrl && hearingNeedEnabled && !post.captionsUrl && (
+                      <p role="note" style={{ marginTop: "8px", color: "#fde68a", fontSize: "13px" }}>
+                        {t("feed.captionsUnavailable")}
+                      </p>
                     )}
                   </>
                 )}
