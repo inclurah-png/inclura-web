@@ -211,7 +211,7 @@ function App() {
   return (
     <>
     <a className="inclura-skip-link" href="#inclura-main-content" onClick={skipToMainContent}>{t("accessibilitySkipToMain")}</a>
-    <Suspense fallback={<main role="status" aria-live="polite" style={{ minHeight: "100vh", display: "grid", placeItems: "center", background: "#020617", color: "#fff", fontSize: "18px" }}>Loading Inclura…</main>}>
+    <Suspense fallback={<main role="status" aria-live="polite" style={{ minHeight: "100vh", display: "grid", placeItems: "center", background: "#020617", color: "#fff", fontSize: "18px" }}>{t("loading")}</main>}>
     <RouteErrorBoundary>
     <Routes>
 
