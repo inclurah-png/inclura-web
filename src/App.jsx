@@ -424,11 +424,7 @@ function App() {
 
       <Route
         path="/accessibility"
-        element={
-          <ProtectedRoute>
-            <AccessibilityHub />
-          </ProtectedRoute>
-        }
+        element={<AccessibilityHub />}
       />
 
       <Route
