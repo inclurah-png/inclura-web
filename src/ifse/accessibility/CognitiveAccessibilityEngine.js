@@ -81,7 +81,11 @@ export function evaluateCognitiveAccessibility(
     engine:
       "Cognitive Accessibility Engine",
 
-    enabled,
+    requested: enabled,
+    implemented: false,
+    status: enabled ? "preference-recorded" : "not-requested",
+
+    requested: enabled,
 
     profile: {
 
@@ -99,7 +103,7 @@ export function evaluateCognitiveAccessibility(
 
     },
 
-    features: {
+    requestedFeatures: {
 
       simplifiedReading:
         enabled,
@@ -133,14 +137,11 @@ export function evaluateCognitiveAccessibility(
 
     },
 
-    score:
-      100,
+    score: null,
 
-    passed:
-      true,
+    passed: false,
 
-    issues:
-      [],
+    issues: enabled ? ["Preference recorded; implementation is not verified by this module."] : [],
 
   };
 
