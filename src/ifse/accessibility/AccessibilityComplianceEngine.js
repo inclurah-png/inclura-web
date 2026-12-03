@@ -1,122 +1,25 @@
-// =======================================================
-// Inclura Fortress Security Engine (IFSE)
-// Accessibility Compliance Engine
-// =======================================================
+// Compliance is evidence-based. A requested standard is not considered met
+// until an auditor explicitly records it in verifiedCriteria.
+const REQUIRED_CRITERIA = [
+  "wcag22AA", "aria", "screenReaderCompatibility", "keyboardAccessibility",
+  "captionSupport", "transcriptSupport", "colorContrastCompliance",
+];
 
-export function evaluateAccessibilityCompliance(
-  request = {}
-) {
-  const source =
-    request && typeof request === "object"
-      ? request
-      : {};
-
-  const standards = {
-    wcag21AA: true,
-    wcag22AA: true,
-    aria: true,
-    screenReaderCompatibility: true,
-    keyboardAccessibility: true,
-    captionSupport: true,
-    transcriptSupport: true,
-    colorContrastCompliance: true,
-  };
-
-  const failures = [];
-
-  if (
-    source.hasImages === true &&
-    source.hasAltText !== true
-  ) {
-    failures.push(
-      "Alternative text missing."
-    );
-  }
-
-  if (
-    source.hasVideo === true &&
-    source.hasCaptions !== true
-  ) {
-    failures.push(
-      "Video captions missing."
-    );
-  }
-
-  if (
-    source.hasAudio === true &&
-    source.hasTranscript !== true
-  ) {
-    failures.push(
-      "Audio transcript missing."
-    );
-  }
-
-  if (
-    source.requiresKeyboardNavigation === true &&
-    source.keyboardAccessible !== true
-  ) {
-    failures.push(
-      "Keyboard accessibility requirement not satisfied."
-    );
-  }
-
-  if (
-    source.requiresScreenReader === true &&
-    source.screenReaderCompatible !== true
-  ) {
-    failures.push(
-      "Screen reader compatibility requirement not satisfied."
-    );
-  }
-
-  if (
-    source.requiresAria === true &&
-    source.ariaAccessible !== true
-  ) {
-    failures.push(
-      "ARIA accessibility requirement not satisfied."
-    );
-  }
-
-  if (
-    source.requiresColorContrast === true &&
-    source.colorContrastCompliant !== true
-  ) {
-    failures.push(
-      "Color contrast requirement not satisfied."
-    );
-  }
-
-  const passed =
-    failures.length === 0;
-
-  const score =
-    passed
-      ? 100
-      : Math.max(
-          0,
-          Math.round(
-            100 -
-              (failures.length /
-                Object.keys(standards).length) *
-                100
-          )
-        );
-
+export function evaluateAccessibilityCompliance(request = {}) {
+  const source = request && typeof request === "object" ? request : {};
+  const verified = new Set(Array.isArray(source.verifiedCriteria) ? source.verifiedCriteria : []);
+  const standards = Object.fromEntries(REQUIRED_CRITERIA.map((key) => [key, verified.has(key) ? "verified" : "not-verified"]));
+  const failures = Array.isArray(source.failures) ? source.failures.filter((item) => typeof item === "string") : [];
+  const missingEvidence = REQUIRED_CRITERIA.filter((key) => !verified.has(key));
+  const passed = missingEvidence.length === 0 && failures.length === 0;
   return {
-    engine:
-      "Accessibility Compliance Engine",
-
-    enabled: true,
-
+    engine: "Accessibility Compliance Engine",
+    status: missingEvidence.length ? "not-assessed" : passed ? "passed" : "issues-found",
     standards,
-
     failures,
-
-    score,
-
+    missingEvidence,
+    score: missingEvidence.length ? null : Math.max(0, 100 - failures.length * 10),
     passed,
-
     issues: failures,
   };
 }
