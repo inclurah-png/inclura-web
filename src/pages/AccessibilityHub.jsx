@@ -2,7 +2,6 @@ import { useState } from "react";
 import { Link } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { addDoc, collection, serverTimestamp } from "firebase/firestore";
-import DashboardLayout from "../components/DashboardLayout";
 import { auth, db } from "../firebase";
 import { useAccessibility } from "../context/AccessibilityProvider";
 import AccessibilitySettings from "../components/AccessibilitySettings";
@@ -74,8 +73,12 @@ function AccessibilityHub() {
   }
 
   return (
-    <DashboardLayout>
-      <main id="accessibility-hub-main" style={styles.page} aria-labelledby="accessibility-hub-title">
+    <main id="accessibility-hub-main" style={styles.shell} aria-labelledby="accessibility-hub-title">
+        <nav aria-label={t("accessibilityHubQuickAccessTitle")} style={styles.topNav}>
+          <Link to="/" style={styles.topLink}>Inclura</Link>
+          <Link to="/login" style={styles.topLink}>{t("signIn", { defaultValue: "Sign in" })}</Link>
+        </nav>
+        <div style={styles.page}>
         <header style={styles.header}>
           <h1 id="accessibility-hub-title" style={styles.heading}>
             <span aria-hidden="true">♿ </span>{t("accessibilityHubTitle")}
@@ -151,12 +154,15 @@ function AccessibilityHub() {
             <li><a href="https://www.microsoft.com/accessibility" target="_blank" rel="noreferrer">Microsoft Accessibility</a></li>
           </ul>
         </section>
-      </main>
-    </DashboardLayout>
+        </div>
+    </main>
   );
 }
 
 const styles = {
+  shell: { minHeight: "100vh", background: "#020617", padding: "12px 16px 32px", boxSizing: "border-box" },
+  topNav: { maxWidth: "1100px", margin: "0 auto", display: "flex", justifyContent: "space-between", gap: "12px", alignItems: "center", minHeight: "48px" },
+  topLink: { color: "#99f6e4", fontWeight: 700, minHeight: "44px", display: "inline-flex", alignItems: "center", padding: "8px 12px", textDecoration: "underline" },
   page: { color: "white", maxWidth: "1100px", margin: "0 auto", padding: "20px", display: "grid", gap: "18px" },
   header: { marginBottom: "4px" },
   heading: { margin: "0 0 12px", fontSize: "clamp(24px, 4vw, 32px)" },
