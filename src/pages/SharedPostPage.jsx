@@ -244,6 +244,7 @@ function SharedPostPage() {
                       objectFit: "contain", borderRadius: "14px", marginTop: "16px", background: "#020617" }} />
                 )}
                 {post.videoUrl && (
+                  <>
                   <video controls playsInline preload="metadata" style={{ display: "block", width: "100%",
                     maxHeight: "680px", borderRadius: "14px", marginTop: "16px", background: "#020617" }}>
                     <source src={post.videoUrl} type="video/mp4" />
@@ -263,6 +264,7 @@ function SharedPostPage() {
                       {t("feed.captionsUnavailable")}
                     </p>
                   )}
+                  </>
                 )}
               </article>
 
