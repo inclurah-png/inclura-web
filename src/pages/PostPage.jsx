@@ -877,8 +877,8 @@ function PostPage() {
                 <p role="note" style={{ color: "#fde68a", fontSize: "13px", lineHeight: 1.5 }}>
                   {t("feed.captionsUnavailable")}
                 </p>
-                </>
-            )}
+              )}
+              </>
             )}
 
             {/* REACTIONS */}
