@@ -751,8 +751,6 @@ router.post("/partnership-contract-access", async (req, res) => {
   }
 });
 
-export default router;
-
 router.post("/profile-gallery-delete", requireMediaUser, async (req, res) => {
   try {
     if (!CLOUD_NAME || !API_KEY || !API_SECRET) {
