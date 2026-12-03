@@ -97,6 +97,15 @@ const ResponderAssignments = lazy(() => import("./pages/ResponderAssignments"));
 function App() {
   const location = useLocation();
 
+  function skipToMainContent(event) {
+    event.preventDefault();
+    const main = document.querySelector("main");
+    if (!main) return;
+    if (!main.hasAttribute("tabindex")) main.setAttribute("tabindex", "-1");
+    main.focus();
+    main.scrollIntoView({ block: "start" });
+  }
+
   // Add a consistent skip target to whichever route is currently rendered.
   // The observer also catches lazy-loaded pages after their suspense fallback.
   useEffect(() => {
@@ -199,7 +208,7 @@ function App() {
 
   return (
     <>
-    <a className="inclura-skip-link" href="#inclura-main-content">Skip to main content</a>
+    <a className="inclura-skip-link" href="#inclura-main-content" onClick={skipToMainContent}>Skip to main content</a>
     <Suspense fallback={<main role="status" aria-live="polite" style={{ minHeight: "100vh", display: "grid", placeItems: "center", background: "#020617", color: "#fff", fontSize: "18px" }}>Loading Inclura…</main>}>
     <RouteErrorBoundary>
     <Routes>
