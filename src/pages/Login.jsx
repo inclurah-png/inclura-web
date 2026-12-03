@@ -714,6 +714,12 @@ function Login() {
           </Link>
         </p>
 
+        <p style={{ textAlign: "center", marginTop: "16px" }}>
+          <Link to="/accessibility" style={{ color: "#99f6e4", fontWeight: 700 }}>
+            ♿ {t("accessibilityHub")}
+          </Link>
+        </p>
+
       </div>
     </div>
   );
