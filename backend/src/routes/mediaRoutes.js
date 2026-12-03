@@ -147,7 +147,11 @@ router.post("/upload", requireMediaUser, upload.single("file"), async (req, res)
         success: false,
         message: resourceType === "image"
           ? "Image must be 5 MB or smaller."
-          : "Video must be 50 MB or smaller.",
+          : isCaptionTrack
+            ? "WebVTT captions must be 1 MB or smaller."
+            : resourceType === "video"
+              ? "Video must be 50 MB or smaller."
+              : "File is too large.",
       });
     }
 
