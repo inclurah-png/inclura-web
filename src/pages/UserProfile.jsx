@@ -371,7 +371,7 @@ function UserProfile() {
 
           <button
             type="button"
-            onClick={() => setActiveTab("about")
+            onClick={() => setActiveTab("about")}
             aria-pressed={activeTab === "about"}
           >
             About
