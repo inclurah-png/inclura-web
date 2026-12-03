@@ -1067,7 +1067,7 @@ export function AccessibilityProvider({ children }) {
             transition: reducedMotion ? "none" : "all 0.3s ease",
           }}
         >
-          <div onFocusCapture={handleVoiceGuidanceFocus}>{children}</div>
+          <div>{children}</div>
         </div>
       </MotionConfig>
     </AccessibilityContext.Provider>
