@@ -800,6 +800,7 @@ export function AccessibilityProvider({ children }) {
     root.dataset.incluraColorBlind = String(accessibilityProfile.colorBlind);
     root.dataset.incluraDyslexiaFriendly = String(accessibilityProfile.dyslexia);
     root.dataset.incluraCognitiveFriendly = String(accessibilityProfile.adhd || accessibilityProfile.autism);
+    root.dataset.incluraSimplifiedReading = String(accessibilityProfile.simplifiedReading);
     root.dataset.incluraMotorAccess = String(
       accessibilityProfile.motorImpaired || accessibilityProfile.wheelchair
     );
@@ -823,6 +824,7 @@ export function AccessibilityProvider({ children }) {
       delete root.dataset.incluraColorBlind;
       delete root.dataset.incluraDyslexiaFriendly;
       delete root.dataset.incluraCognitiveFriendly;
+      delete root.dataset.incluraSimplifiedReading;
       delete root.dataset.incluraMotorAccess;
     };
   }, [language, fontScale, highContrast, reducedMotion, accessibilityProfile]);
