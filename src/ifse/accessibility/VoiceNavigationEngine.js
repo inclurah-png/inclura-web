@@ -85,9 +85,13 @@ export function evaluateVoiceNavigation(request = {}) {
     engine:
       "Voice Navigation Engine",
 
-    enabled,
+    requested: enabled,
+    implemented: false,
+    status: enabled ? "preference-recorded" : "not-requested",
 
-    features: {
+    requested: enabled,
+
+    requestedFeatures: {
 
       voiceCommands:
         enabled,
@@ -115,14 +119,11 @@ export function evaluateVoiceNavigation(request = {}) {
 
     },
 
-    score:
-      100,
+    score: null,
 
-    passed:
-      true,
+    passed: false,
 
-    issues:
-      [],
+    issues: enabled ? ["Preference recorded; implementation is not verified by this module."] : [],
 
   };
 
