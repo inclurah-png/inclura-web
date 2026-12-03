@@ -790,3 +790,5 @@ router.post("/profile-gallery-delete", requireMediaUser, async (req, res) => {
     return res.status(500).json({ success: false, message: "Unable to remove this gallery item." });
   }
 });
+
+export default router;
