@@ -329,12 +329,12 @@ export function AccessibilityProvider({ children }) {
 
       if (!uid) {
         setSaveStatus("saved");
-        setSaveMessage("Accessibility settings saved on this device. Sign in to sync them to your account.");
+        setSaveMessage(i18n.t("accessibilitySettingsSavedDevice"));
         return true;
       }
 
       setSaveStatus("saving");
-      setSaveMessage("Saving accessibility settings…");
+      setSaveMessage(i18n.t("accessibilitySettingsSaving"));
 
       try {
         await setDoc(doc(db, "users", uid), settings, {
@@ -343,9 +343,7 @@ export function AccessibilityProvider({ children }) {
 
         if (saveSequenceRef.current === sequence) {
           setSaveStatus("saved");
-          setSaveMessage(
-            "Accessibility settings saved to your account."
-          );
+          setSaveMessage(i18n.t("accessibilitySettingsSavedAccount"));
         }
 
         return true;
@@ -371,9 +369,7 @@ export function AccessibilityProvider({ children }) {
 
         if (saveSequenceRef.current === sequence) {
           setSaveStatus("error");
-          setSaveMessage(
-            `Save failed (${errorCode}): ${errorMessage}`
-          );
+          setSaveMessage(i18n.t("accessibilitySettingsSaveFailed"));
         }
 
         return false;
