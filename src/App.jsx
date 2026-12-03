@@ -21,6 +21,7 @@ const FamilyEmergencyTimeline = lazy(() => import("./pages/FamilyEmergencyTimeli
 const FamilyEmergencyMap = lazy(() => import("./pages/FamilyEmergencyMap"));
 const FamilyEmergencyNotifications = lazy(() => import("./pages/FamilyEmergencyNotifications"));
 const IFSERiskPanel = lazy(() => import("./pages/IFSERiskPanel.jsx"));
+const AdminAccessibilityRequests = lazy(() => import("./pages/AdminAccessibilityRequests"));
 const SOSResponderDashboard = lazy(() => import("./pages/SOSResponderDashboard"));
 import { Routes, Route, Navigate, useLocation } from "react-router-dom";
 
