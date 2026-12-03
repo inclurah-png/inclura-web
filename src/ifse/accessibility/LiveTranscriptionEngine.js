@@ -56,9 +56,13 @@ export function evaluateLiveTranscription(request = {}) {
     engine:
       "Live Transcription Engine",
 
-    enabled,
+    requested: enabled,
+    implemented: false,
+    status: enabled ? "preference-recorded" : "not-requested",
 
-    features: {
+    
+
+    requestedFeatures: {
 
       realtimeSpeechToText:
         enabled,
@@ -89,7 +93,7 @@ export function evaluateLiveTranscription(request = {}) {
 
     },
 
-    supportedSources: {
+    plannedSources: {
 
       voiceCalls:
         true,
@@ -114,14 +118,11 @@ export function evaluateLiveTranscription(request = {}) {
 
     },
 
-    score:
-      100,
+    score: null,
 
-    passed:
-      true,
+    passed: false,
 
-    issues:
-      [],
+    issues: enabled ? ["Preference recorded; implementation is not verified by this module."] : [],
 
   };
 
