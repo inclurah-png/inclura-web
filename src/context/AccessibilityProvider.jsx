@@ -940,13 +940,37 @@ export function AccessibilityProvider({ children }) {
     setSpeaking(false);
   }
 
+  // Optional spoken focus guidance. It speaks control names only, never
+  // typed values, passwords, or page content, and runs only after opt-in.
+  function handleVoiceGuidanceFocus(event) {
+    if (!voiceEnabled || !speechSupported) return;
+    const target = event.target;
+    if (!(target instanceof HTMLElement)) return;
+    if (!target.matches("button, a[href], input, select, textarea, [role='button']")) return;
+    if (target instanceof HTMLInputElement && target.type === "password") return;
+
+    const labelledBy = target.getAttribute("aria-labelledby");
+    const labelledByText = labelledBy
+      ? labelledBy.split(/\\s+/).map((id) => document.getElementById(id)?.textContent || "").join(" ")
+      : "";
+    const formLabels = target instanceof HTMLInputElement || target instanceof HTMLSelectElement || target instanceof HTMLTextAreaElement
+      ? Array.from(target.labels || []).map((label) => label.textContent || "").join(" ")
+      : "";
+    const label = (
+      target.getAttribute("aria-label") ||
+      labelledByText ||
+      formLabels ||
+      target.getAttribute("title") ||
+      (target.matches("button, a[href], [role='button']") ? target.textContent : "")
+    ).replace(/\\s+/g, " ").trim();
+
+    if (label) speakText(label, { language });
+  }
+
   /*
    * EFFECTIVE VOICE ACCESSIBILITY
    */
-  const effectiveVoiceEnabled =
-    voiceEnabled ||
-    accessibilityProfile.blind ||
-    accessibilityProfile.lowVision;
+  const effectiveVoiceEnabled = voiceEnabled;
 
   /*
    * CONTEXT VALUE
@@ -995,7 +1019,7 @@ export function AccessibilityProvider({ children }) {
             transition: reducedMotion ? "none" : "all 0.3s ease",
           }}
         >
-          {children}
+          <div onFocusCapture={handleVoiceGuidanceFocus}>{children}</div>
         </div>
       </MotionConfig>
     </AccessibilityContext.Provider>
