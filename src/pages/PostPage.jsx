@@ -850,6 +850,7 @@ function PostPage() {
               <>
               <video
                 controls
+                aria-label={t("feed.videoSharedBy", { author: post.userName || t("reelsFeed.fallbackAuthor") })}
                 style={{
                   width:
                     "100%",
