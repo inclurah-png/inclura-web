@@ -84,6 +84,36 @@ html[data-inclura-reduced-motion="true"] *::after {
   transition-duration: 0.01ms !important;
 }
 
+/* Small motion sample makes the Reduce Motion preference observable in settings. */
+.inclura-motion-preview {
+  position: relative;
+  height: 12px;
+  width: 100%;
+  overflow: hidden;
+  border-radius: 999px;
+  background: #334155;
+}
+.inclura-motion-preview-dot {
+  display: block;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: #38bdf8;
+  animation: inclura-motion-demo 1.6s ease-in-out infinite alternate;
+}
+.inclura-motion-preview-static .inclura-motion-preview-dot {
+  animation: none !important;
+  transform: translateX(0) !important;
+}
+@keyframes inclura-motion-demo {
+  from { transform: translateX(0); }
+  to { transform: translateX(calc(100vw - 100px)); }
+}
+html[data-inclura-reduced-motion="true"] .inclura-motion-preview-dot {
+  animation: none !important;
+  transform: translateX(0) !important;
+}
+
 /* Visible keyboard focus for keyboard and switch-device navigation. */
 :focus-visible {
   outline: 3px solid #facc15;
