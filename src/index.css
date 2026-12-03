@@ -195,3 +195,18 @@ html[data-inclura-motor-access="true"] input[type="radio"] {
   min-width: 24px;
   min-height: 24px;
 }
+
+
+/* Calm, predictable reading presentation for selected cognitive profiles. */
+html[data-inclura-cognitive-friendly="true"] :is(p, li, label, button, input, select, textarea) {
+  line-height: 1.65;
+}
+html[data-inclura-cognitive-friendly="true"] :focus-visible {
+  outline-width: 3px;
+  outline-offset: 4px;
+}
+html[data-inclura-cognitive-friendly="true"] *,
+html[data-inclura-cognitive-friendly="true"] *::before,
+html[data-inclura-cognitive-friendly="true"] *::after {
+  scroll-behavior: auto;
+}
