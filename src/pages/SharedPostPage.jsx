@@ -239,7 +239,7 @@ function SharedPostPage() {
                   </>
                 )}
                 {post.imageUrl && (
-                  <img src={post.imageUrl} alt={post.imageAlt || t("shared.imageAlt")}
+                  <img src={post.imageUrl} alt={post.imageAlt || String(post.text || "").slice(0, 300) || t("shared.imageAlt")}
                     loading="lazy" style={{ display: "block", width: "100%", maxHeight: "680px",
                       objectFit: "contain", borderRadius: "14px", marginTop: "16px", background: "#020617" }} />
                 )}
