@@ -92,27 +92,7 @@ export function evaluateScreenReader(request = {}) {
 
     requested: enabled,
 
-    supportedReaders: {
-
-      talkBack:
-        true,
-
-      voiceOver:
-        true,
-
-      nvda:
-        true,
-
-      jaws:
-        true,
-
-      narrator:
-        true,
-
-      orca:
-        true,
-
-    },
+    commonAssistiveTechnologies: ["TalkBack", "VoiceOver", "NVDA", "JAWS", "Narrator", "Orca"],
 
     requestedFeatures: {
 
