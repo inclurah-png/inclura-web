@@ -13,6 +13,7 @@ import {
 import {
   auth,
   googleProvider,
+  authPersistenceReady,
 } from "../firebase";
 
 import {
@@ -127,7 +128,7 @@ function serializeAssertion(credential) {
 // =======================================================
 
 function Login() {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const navigate = useNavigate();
 
   const [email, setEmail] = useState("");
@@ -147,7 +148,8 @@ function Login() {
   useEffect(() => {
     let active = true;
 
-    getRedirectResult(auth)
+    authPersistenceReady
+      .then(() => getRedirectResult(auth))
       .then((result) => {
         if (active && result?.user) {
           navigate("/profile");
@@ -159,7 +161,9 @@ function Login() {
           redirectError
         );
         if (active) {
-          setError(getAuthErrorInfo(redirectError));
+          setError(
+            getAuthErrorInfo(redirectError, i18n.language)
+          );
         }
       });
 
@@ -232,6 +236,7 @@ function Login() {
 
     try {
       setLoading(true);
+      await authPersistenceReady;
 
       // Android and other mobile browsers use redirect because
       // popup windows may be blocked or fail to open in embedded browsers.
@@ -272,7 +277,7 @@ function Login() {
       );
 
       setError(
-        getAuthErrorInfo(googleError)
+        getAuthErrorInfo(googleError, i18n.language)
       );
 
     } finally {
