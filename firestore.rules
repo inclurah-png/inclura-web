@@ -1607,6 +1607,32 @@ service cloud.firestore {
         && resource.data.uid == guestUid;
     }
 
+
+    // Private accessibility requests: members can submit and read their own
+    // requests; verified administrators can review them. No client updates.
+    match /accessibilityRequests/{requestId} {
+      allow create: if isActiveAccount()
+        && request.auth != null
+        && request.resource.data.userId == request.auth.uid
+        && request.resource.data.language in ['en', 'fr', 'yo', 'ig', 'ha', 'sw', 'pt', 'es', 'ar', 'zh']
+        && request.resource.data.page is string
+        && request.resource.data.page.size() <= 160
+        && request.resource.data.barrier is string
+        && request.resource.data.barrier.size() >= 15
+        && request.resource.data.barrier.size() <= 3000
+        && request.resource.data.accommodation is string
+        && request.resource.data.accommodation.size() <= 1500
+        && request.resource.data.status == 'submitted'
+        && request.resource.data.createdAt is timestamp
+        && request.resource.data.keys().hasOnly([
+          'userId', 'language', 'page', 'barrier',
+          'accommodation', 'status', 'createdAt'
+        ]);
+      allow get, list: if isActiveAccount()
+        && (resource.data.userId == request.auth.uid || isVerifiedAdmin());
+      allow update, delete: if false;
+    }
+
     // A member can register and manage only their own FCM device tokens.
     // The backend uses Firebase Admin to read tokens for automatic SOS alerts.
 
