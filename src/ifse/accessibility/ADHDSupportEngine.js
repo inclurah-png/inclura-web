@@ -58,7 +58,7 @@ export function evaluateADHDSupport(request = {}) {
     implemented: false,
     status: enabled ? "preference-recorded" : "not-requested",
 
-    requested: enabled,
+    
 
     requestedFeatures: {
 
