@@ -1,70 +1,21 @@
-// =======================================================
-// Inclura Fortress Security Engine (IFSE)
-// Accessibility Integration Engine
-// =======================================================
-
-export function evaluateAccessibilityIntegration(
-  request = {}
-) {
-  const source =
-    request && typeof request === "object"
-      ? request
-      : {};
-
+// This module reports integration targets only. It must never be used as
+// evidence that every listed Inclura page has passed an accessibility audit.
+export function evaluateAccessibilityIntegration() {
   return {
-    engine:
-      "Accessibility Integration Engine",
-
-    enabled: true,
-
-    integratedModules: {
-      authentication: true,
-      profiles: true,
-      feeds: true,
-      comments: true,
-      messaging: true,
-      groups: true,
-      communities: true,
-      marketplace: true,
-      businessCenter: true,
-      creatorCenter: true,
-      verificationCenter: true,
-      education: true,
-      healthcare: true,
-      government: true,
-      organizations: true,
-      liveStreaming: true,
-      voiceCalls: true,
-      videoCalls: true,
-      events: true,
-      notifications: true,
-      search: true,
-      settings: true,
-      dashboard: true,
-      adminPanel: true,
-      analytics: true,
-      moderation: true,
-    },
-
-    supportedAccessibility: {
-      visualAccessibility: true,
-      hearingAccessibility: true,
-      speechAccessibility: true,
-      motorAccessibility: true,
-      cognitiveAccessibility: true,
-    },
-
-    automaticAdaptation: true,
-
-    accessibilityProfileSynchronization:
-      true,
-
-    realtimeAccessibilityUpdates: true,
-
-    score: 100,
-
-    passed: true,
-
-    issues: [],
+    engine: "Accessibility Integration Engine",
+    status: "not-verified",
+    implemented: false,
+    integrationTargets: [
+      "authentication", "profiles", "feeds", "comments", "messaging",
+      "groups", "communities", "marketplace", "businessCenter",
+      "creatorCenter", "verificationCenter", "education", "healthcare",
+      "government", "organizations", "liveStreaming", "voiceCalls",
+      "videoCalls", "events", "notifications", "search", "settings",
+      "dashboard", "adminPanel", "analytics", "moderation"
+    ],
+    verifiedAccessibilityCoverage: [],
+    score: null,
+    passed: false,
+    issues: ["App-wide accessibility coverage has not been independently verified."],
   };
 }
