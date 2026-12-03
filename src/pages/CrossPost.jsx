@@ -17,6 +17,7 @@ import {
 
 import { auth, db } from "../firebase";
 import { useTranslation } from "react-i18next";
+import Icon from "../components/Icon";
 
 const INCLURA_WATERMARK = "INCLURA — Inclusion comes first.";
 
@@ -411,7 +412,7 @@ function CrossPost() {
       </button>
 
       <header style={styles.header}>
-        <span aria-hidden="true" style={styles.headerIcon}>📤</span>
+        <span aria-hidden="true" style={styles.headerIcon}><Icon name="share" size={32} /></span>
         <div>
           <h1 style={styles.title}>{t("crossPost.title")}</h1>
           <p style={styles.subtitle}>
