@@ -45,13 +45,17 @@ export function evaluateSpeechAccessibility(
   return {
     engine: "Speech Accessibility Engine",
 
-    enabled,
+    requested: enabled,
+    implemented: false,
+    status: enabled ? "preference-recorded" : "not-requested",
+
+    requested: enabled,
 
     profile: {
       speechImpairment: enabled,
     },
 
-    features: {
+    requestedFeatures: {
       textToSpeech: enabled,
       speechToText: enabled,
       aacSupport: enabled,
@@ -63,10 +67,10 @@ export function evaluateSpeechAccessibility(
       offlineCommunication: enabled,
     },
 
-    score: 100,
+    score: null,
 
-    passed: true,
+    passed: false,
 
-    issues: [],
+    issues: enabled ? ["Preference recorded; implementation is not verified by this module."] : [],
   };
 }
