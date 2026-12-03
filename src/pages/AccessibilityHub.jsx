@@ -58,12 +58,29 @@ function AccessibilityHub() {
           </h2>
           <p style={styles.description}>{t("accessibilityHubQuickAccessDesc")}</p>
           <nav aria-label={t("accessibilityHubQuickAccessTitle")} style={styles.links}>
-            <Link to="/sos" style={styles.emergencyLink}>{t("accessibilityHubSos")}</Link>
             <Link to="/messages" style={styles.link}>{t("accessibilityHubMessages")}</Link>
             <Link to="/community-alerts" style={styles.link}>{t("accessibilityHubCommunity")}</Link>
             <Link to="/profile" style={styles.link}>{t("accessibilityHubProfile")}</Link>
           </nav>
-          <p role="note" style={styles.emergencyNote}>{t("accessibilityHubEmergencyNote")}</p>
+        </section>
+
+        <section aria-labelledby="accessibility-community-heading" style={styles.panel}>
+          <h2 id="accessibility-community-heading" style={styles.sectionTitle}>
+            {t("accessibilityHubCommunityTitle")}
+          </h2>
+          <p style={styles.description}>{t("accessibilityHubCommunityDesc")}</p>
+          <nav aria-label={t("accessibilityHubCommunityTitle")} style={styles.links}>
+            <Link to="/messages" style={styles.link}>{t("accessibilityHubMessages")}</Link>
+            <Link to="/community-alerts" style={styles.link}>{t("accessibilityHubCommunity")}</Link>
+          </nav>
+        </section>
+
+        <section aria-labelledby="accessibility-emergency-heading" style={styles.emergencyPanel}>
+          <h2 id="accessibility-emergency-heading" style={styles.sectionTitle}>
+            {t("accessibilityHubEmergencyTitle")}
+          </h2>
+          <p style={styles.emergencyNote}>{t("accessibilityHubEmergencyNote")}</p>
+          <Link to="/sos" style={styles.emergencyLink}>{t("accessibilityHubSos")}</Link>
         </section>
 
         <section aria-labelledby="accessibility-keyboard-heading" style={styles.panel}>
@@ -123,6 +140,7 @@ const styles = {
   intro: { color: "#cbd5e1", lineHeight: 1.6, margin: 0 },
   content: { border: "1px solid #334155", borderRadius: "16px", padding: "20px", background: "#020617" },
   panel: { border: "1px solid #334155", borderRadius: "16px", padding: "20px", background: "#0f172a" },
+  emergencyPanel: { border: "2px solid #b91c1c", borderRadius: "16px", padding: "20px", background: "#1c1014" },
   sectionTitle: { margin: "0 0 10px", fontSize: "19px" },
   description: { color: "#cbd5e1", lineHeight: 1.6, margin: "0 0 14px" },
   links: { display: "flex", flexWrap: "wrap", gap: "10px" },
