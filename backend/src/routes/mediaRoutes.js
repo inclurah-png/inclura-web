@@ -156,7 +156,7 @@ router.post("/upload", requireMediaUser, upload.single("file"), async (req, res)
     }
 
     const timestamp = Math.floor(Date.now() / 1000);
-    const publicId = randomUUID();
+    const publicId = randomUUID() + (isCaptionTrack ? ".vtt" : "");
     const folder = "inclura/" + rule.folder + "/" + decoded.uid;
     const type = rule.private ? "authenticated" : "upload";
     const params = {
