@@ -18,7 +18,7 @@ import {
 import { auth, db } from "../firebase";
 import { useTranslation } from "react-i18next";
 
-const INCLURA_WATERMARK = "INCLURA — Inclusion comes first. {t("crossPost.watermarkLine1")} {t("crossPost.watermarkLine2")}";
+const INCLURA_WATERMARK = "INCLURA — Inclusion comes first.";
 
 function CrossPost() {
   const { id } = useParams();
@@ -167,15 +167,15 @@ function CrossPost() {
           });
         } catch (shareError) {
           if (shareError?.name !== "AbortError") {
-            setError("{t("crossPost.shareMenuError")}");
+            setError(t("crossPost.shareMenuError"));
           }
         }
       } else {
         try {
           await navigator.clipboard.writeText(`${shareText}\n\nJoin Inclura: ${publicPostUrl}`);
-          setError("{t("crossPost.shareCopied")}");
+          setError(t("crossPost.shareCopied"));
         } catch {
-          setError("t("crossPost.shareFallback", { url: publicPostUrl }));
+          setError(t("crossPost.shareFallback", { url: publicPostUrl }));
         }
       }
       return;
@@ -194,7 +194,7 @@ function CrossPost() {
     try {
       const user = auth.currentUser;
       if (!user) {
-        throw new Error("t("crossPost.sessionExpired")");
+        throw new Error(t("crossPost.sessionExpired"));
       }
 
       const idToken = await user.getIdToken();
@@ -214,7 +214,7 @@ function CrossPost() {
       if (!processingResponse.ok || processingResult.success !== true) {
         const reason = typeof processingResult.message === "string"
           ? processingResult.message
-          : `t("crossPost.watermarkHttpError", { status: processingResponse.status })`;
+          : t("crossPost.watermarkHttpError", { status: processingResponse.status });
         throw new Error(reason);
       }
 
@@ -222,7 +222,7 @@ function CrossPost() {
       if (status === "completed") {
         const preparedUrl = processingResult.watermark?.secureUrl || "";
         if (!preparedUrl) {
-          throw new Error("t("crossPost.watermarkMissingUrl")");
+          throw new Error(t("crossPost.watermarkMissingUrl"));
         }
         // Public visitors must see the watermarked copy, never the original upload.
         if (visibility === "public" && post?.id) {
@@ -245,13 +245,13 @@ function CrossPost() {
         return;
       }
 
-      throw new Error("t("crossPost.watermarkNotConfirmed")");
+      throw new Error(t("crossPost.watermarkNotConfirmed"));
     } catch (processingError) {
       console.error("Cross-post watermark processing was not confirmed:", processingError);
       setWatermarkStatus("unconfirmed");
       setWatermarkError(
         processingError?.message ||
-        "t("crossPost.watermarkServiceError")"
+        t("crossPost.watermarkServiceError")
       );
     }
   }
@@ -299,7 +299,7 @@ function CrossPost() {
           await setDoc(publicShareRef, {
             ownerId: uid,
             sourcePostId: post.id,
-            userName: String(post.userName || "t("crossPost.memberFallback")").slice(0, 100),
+            userName: String(post.userName || t("crossPost.memberFallback")).slice(0, 100),
             text: String(post.text || "").slice(0, 10000),
             imageUrl: String(post.imageUrl || ""),
             videoUrl: String(post.videoUrl || ""),
@@ -365,13 +365,13 @@ function CrossPost() {
       const errorCode = typeof err?.code === "string" ? err.code : "unknown";
       const safeMessage = typeof err?.message === "string"
         ? err.message.slice(0, 180)
-        : "t("crossPost.noErrorDetails")";
+        : t("crossPost.noErrorDetails");
       if (processingStage === "prepare_public_share") {
-        setError(`t("crossPost.prepareError", { code: errorCode, message: safeMessage })`);
+        setError(t("crossPost.prepareError", { code: errorCode, message: safeMessage }));
       } else if (processingStage === "create_cross_post_request") {
-        setError(`t("crossPost.requestError", { code: errorCode, message: safeMessage })`);
+        setError(t("crossPost.requestError", { code: errorCode, message: safeMessage }));
       } else {
-        setError(`t("crossPost.mediaError", { code: errorCode, message: safeMessage })`);
+        setError(t("crossPost.mediaError", { code: errorCode, message: safeMessage }));
       }
     } finally {
       setCreatingRequest(false);
