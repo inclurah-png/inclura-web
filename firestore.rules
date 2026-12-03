@@ -1630,7 +1630,18 @@ service cloud.firestore {
         ]);
       allow get, list: if isActiveAccount()
         && (resource.data.userId == request.auth.uid || isVerifiedAdmin());
-      allow update, delete: if false;
+      allow update: if isVerifiedAdmin()
+        && request.resource.data.userId == resource.data.userId
+        && request.resource.data.language == resource.data.language
+        && request.resource.data.page == resource.data.page
+        && request.resource.data.barrier == resource.data.barrier
+        && request.resource.data.accommodation == resource.data.accommodation
+        && request.resource.data.createdAt == resource.data.createdAt
+        && request.resource.data.status in ['submitted', 'reviewed', 'resolved']
+        && request.resource.data.reviewedAt is timestamp
+        && request.resource.data.diff(resource.data).affectedKeys()
+          .hasOnly(['status', 'reviewedAt']);
+      allow delete: if false;
     }
 
     // A member can register and manage only their own FCM device tokens.
