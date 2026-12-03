@@ -90,7 +90,7 @@ export function evaluateScreenReader(request = {}) {
     implemented: false,
     status: enabled ? "preference-recorded" : "not-requested",
 
-    requested: enabled,
+    
 
     commonAssistiveTechnologies: ["TalkBack", "VoiceOver", "NVDA", "JAWS", "Narrator", "Orca"],
 
