@@ -29,7 +29,7 @@ function getRiskColor(level) {
 }
 
 function formatDate(value, locale) {
-  if (!value) return "Not recorded";
+  if (!value) return null;
 
   const date =
     typeof value?.toDate === "function"
@@ -39,7 +39,7 @@ function formatDate(value, locale) {
         : null;
 
   if (!date || Number.isNaN(date.getTime())) {
-    return "Date unavailable";
+    return null;
   }
 
   return date.toLocaleString(locale || undefined);
@@ -137,7 +137,7 @@ export default function IFSERiskPanel() {
       cancelled = true;
       unsubscribe();
     };
-  }, []);
+  }, [t]);
 
   const updateEvent = useCallback(
     async (eventId, action) => {
@@ -207,7 +207,7 @@ export default function IFSERiskPanel() {
         }));
       }
     },
-    [authorized, busyActions]
+    [authorized, busyActions, t]
   );
 
   return (
@@ -296,7 +296,7 @@ export default function IFSERiskPanel() {
 
               <p>
                 <strong>{t("ifseRisk.created")}:</strong>{" "}
-                {formatDate(event.createdAt, i18n.language)}
+                {formatDate(event.createdAt, i18n.language) || t("ifseRisk.notRecorded")}
               </p>
 
               <p>
@@ -328,7 +328,7 @@ export default function IFSERiskPanel() {
               {event.resolved && (
                 <p>
                   <strong>{t("ifseRisk.resolvedAt")}:</strong>{" "}
-                  {formatDate(event.resolvedAt, i18n.language)}
+                  {formatDate(event.resolvedAt, i18n.language) || t("ifseRisk.notRecorded")}
                 </p>
               )}
 
