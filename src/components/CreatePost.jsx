@@ -152,6 +152,7 @@ function CreatePost() {
   const [loading, setLoading] = useState(false);
 
   const [imageFile, setImageFile] = useState(null);
+  const [imageAlt, setImageAlt] = useState("");
   const [videoFile, setVideoFile] = useState(null);
   const [captionsFile, setCaptionsFile] = useState(null);
 
@@ -172,6 +173,11 @@ function CreatePost() {
 
     if (!cleanPostText && !imageFile && !videoFile) {
       alert(t("postAddContent"));
+      return;
+    }
+
+    if (imageFile && imageAlt.trim().length < 5) {
+      alert(t("postImageAltRequired"));
       return;
     }
 
@@ -334,6 +340,7 @@ function CreatePost() {
           premiumTier: profile?.premiumTier || "",
 
           imageUrl,
+          imageAlt: imageFile ? imageAlt.trim().slice(0, 300) : "",
           videoUrl,
           imagePublicId,
           videoPublicId,
@@ -389,6 +396,7 @@ function CreatePost() {
       // 7. Reset the form as soon as the post is saved.
       setPostText("");
       setImageFile(null);
+      setImageAlt("");
       setVideoFile(null);
       setCaptionsFile(null);
       setSelectedAccessibilityTags([]);
@@ -449,6 +457,7 @@ function CreatePost() {
     }
 
     setImageFile(file);
+    setImageAlt("");
     setVideoFile(null);
     setCaptionsFile(null);
     if (captionsInputRef.current) captionsInputRef.current.value = "";
@@ -557,6 +566,29 @@ function CreatePost() {
           role="status"
         >
           📷 {imageFile.name}
+        </div>
+      )}
+
+      {imageFile && (
+        <div style={{ display: "grid", gap: "8px", marginTop: "12px" }}>
+          <label htmlFor="inclura-post-image-alt" style={{ fontWeight: 700, color: "#e2e8f0" }}>
+            {t("postImageAltLabel")}
+          </label>
+          <textarea
+            id="inclura-post-image-alt"
+            value={imageAlt}
+            onChange={(event) => setImageAlt(event.target.value.slice(0, 300))}
+            maxLength={300}
+            minLength={5}
+            rows={3}
+            required
+            disabled={loading}
+            aria-describedby="inclura-post-image-alt-help"
+            style={{ width: "100%", boxSizing: "border-box", minHeight: "84px", padding: "12px", borderRadius: "10px", border: "1px solid #64748b", background: "#020617", color: "#fff", font: "inherit", lineHeight: 1.5 }}
+          />
+          <p id="inclura-post-image-alt-help" style={{ margin: 0, color: "#cbd5e1", fontSize: "12px" }}>
+            {t("postImageAltHelp", { defaultValue: "Describe the important visual information; avoid repeating the post text." })}
+          </p>
         </div>
       )}
 
