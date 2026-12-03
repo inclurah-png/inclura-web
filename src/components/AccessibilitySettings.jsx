@@ -15,6 +15,7 @@ const PROFILE_OPTIONS = [
   { key: "dyslexia", labelKey: "dyslexia" },
   { key: "adhd", labelKey: "adhd" },
   { key: "autism", labelKey: "autism" },
+  { key: "simplifiedReading", labelKey: "simplifiedReading" },
   { key: "colorBlind", labelKey: "colorBlindSupport" },
   { key: "screenReader", labelKey: "screenReader" },
   { key: "braille", labelKey: "braille" },
