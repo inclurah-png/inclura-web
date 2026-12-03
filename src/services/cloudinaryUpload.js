@@ -273,3 +273,31 @@ export async function getVerificationDocumentAccess(verificationId, publicId) {
 
   return data;
 }
+
+const GALLERY_IMAGE_TYPES = new Set(["image/jpeg", "image/png", "image/webp", "image/gif", "image/avif"]);
+const GALLERY_VIDEO_TYPES = new Set(["video/mp4", "video/webm", "video/quicktime"]);
+
+export async function uploadProfileGalleryMedia(file) {
+  const user = auth.currentUser;
+  if (!user) throw new Error("Please sign in before uploading gallery media.");
+  const isImage = GALLERY_IMAGE_TYPES.has(file?.type);
+  const isVideo = GALLERY_VIDEO_TYPES.has(file?.type);
+  if (!isImage && !isVideo) throw new Error("Choose a JPEG, PNG, WebP, GIF, AVIF, MP4, WebM or QuickTime file.");
+  const maxSize = isImage ? 5 * 1024 * 1024 : 30 * 1024 * 1024;
+  if (!file.size || file.size > maxSize) throw new Error(isImage ? "Images must be 5 MB or smaller." : "Videos must be 30 MB or smaller.");
+  const token = await user.getIdToken();
+  const response = await fetch(`${IFSE_API_BASE}/api/media/sign-upload`, {
+    method: "POST", headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+    body: JSON.stringify({ category: "profileGallery", mimeType: file.type }),
+  });
+  const signed = await response.json().catch(() => ({}));
+  if (!response.ok || !signed.success) throw new Error(signed.message || "The server could not authorize this upload.");
+  const form = new FormData();
+  form.append("file", file); form.append("api_key", signed.apiKey);
+  Object.entries(signed.params || {}).forEach(([key, value]) => form.append(key, String(value)));
+  form.append("signature", signed.signature);
+  const uploadedResponse = await fetch(signed.uploadUrl, { method: "POST", body: form });
+  const uploaded = await uploadedResponse.json().catch(() => ({}));
+  if (!uploadedResponse.ok || !uploaded.secure_url || !uploaded.public_id) throw new Error(uploaded.error?.message || "Cloudinary could not complete the upload.");
+  return { secureUrl: uploaded.secure_url, publicId: uploaded.public_id };
+}
