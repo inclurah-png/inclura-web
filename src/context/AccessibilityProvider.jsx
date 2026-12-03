@@ -797,6 +797,11 @@ export function AccessibilityProvider({ children }) {
     root.style.fontSize = `${Math.round(fontScale * 100)}%`;
     root.dataset.incluraHighContrast = String(highContrast);
     root.dataset.incluraReducedMotion = String(reducedMotion);
+    root.dataset.incluraColorBlind = String(accessibilityProfile.colorBlind);
+    root.dataset.incluraDyslexiaFriendly = String(accessibilityProfile.dyslexia);
+    root.dataset.incluraMotorAccess = String(
+      accessibilityProfile.motorImpaired || accessibilityProfile.wheelchair
+    );
 
     return () => {
       if (previousLanguage === null) {
@@ -814,8 +819,11 @@ export function AccessibilityProvider({ children }) {
       root.style.fontSize = "";
       delete root.dataset.incluraHighContrast;
       delete root.dataset.incluraReducedMotion;
+      delete root.dataset.incluraColorBlind;
+      delete root.dataset.incluraDyslexiaFriendly;
+      delete root.dataset.incluraMotorAccess;
     };
-  }, [language, fontScale, highContrast, reducedMotion]);
+  }, [language, fontScale, highContrast, reducedMotion, accessibilityProfile]);
 
   /*
    * SEND ACCESSIBILITY STATE TO IFSE
