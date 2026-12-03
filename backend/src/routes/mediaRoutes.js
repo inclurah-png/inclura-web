@@ -39,6 +39,7 @@ const MIME_RESOURCE_TYPES = {
 
 const CATEGORY_RULES = {
   profilePhoto: { folder: "profilePhotos", private: false, resources: ["image"] },
+  profileGallery: { folder: "profileGallery", private: false, resources: ["image", "video"] },
   post: { folder: "posts", private: false, resources: ["image", "video", "raw"] },
   story: { folder: "stories", private: false, resources: ["image"] },
   chat: { folder: "chat", private: false, resources: ["image", "video", "raw"] },
