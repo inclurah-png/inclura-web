@@ -78,6 +78,7 @@ function AccessibilityHub() {
             {t("accessibilityHubRequestTitle")}
           </h2>
           <p style={styles.description}>{t("accessibilityHubRequestDesc")}</p>
+          <p role="note" style={styles.privacyNote}>{t("accessibilityHubPrivacyNote")}</p>
           <form onSubmit={submitAccessibilityRequest} style={styles.requestForm}>
             <label htmlFor="inclura-request-page" style={styles.label}>{t("accessibilityHubPageLabel")}</label>
             <input id="inclura-request-page" value={requestPage} onChange={(event) => setRequestPage(event.target.value)} maxLength={160} style={styles.input} />
@@ -95,7 +96,7 @@ function AccessibilityHub() {
             </div>
           </form>
           <p role="status" aria-live="polite" style={styles.status}>{requestStatus}</p>
-          {requestReference && <p style={styles.reference}>Request reference: <code>{requestReference}</code></p>}
+          {requestReference && <p style={styles.reference}>{t("accessibilityHubRequestReference")}: <code>{requestReference}</code></p>}
         </section>
 
         <section aria-labelledby="accessibility-resources-heading" style={styles.panel}>
@@ -134,6 +135,7 @@ const styles = {
   requestActions: { display: "flex", flexWrap: "wrap", gap: "10px" },
   secondaryButton: { marginTop: "12px", minHeight: "44px", padding: "10px 16px", borderRadius: "10px", border: "1px solid #94a3b8", background: "#1e293b", color: "#fff", fontWeight: 700, cursor: "pointer" },
   reference: { color: "#99f6e4", overflowWrap: "anywhere", marginTop: "8px" },
+  privacyNote: { color: "#fde68a", background: "#422006", padding: "10px 12px", borderRadius: "8px", lineHeight: 1.5 },
   textarea: { display: "block", width: "100%", minHeight: "170px", resize: "vertical", padding: "12px", borderRadius: "10px", border: "1px solid #64748b", background: "#020617", color: "#fff", font: "inherit", lineHeight: 1.5 },
   button: { marginTop: "12px", minHeight: "44px", padding: "10px 16px", borderRadius: "10px", border: "1px solid #5eead4", background: "#134e4a", color: "#fff", fontWeight: 700, cursor: "pointer" },
   status: { minHeight: "22px", marginTop: "8px", color: "#99f6e4" },
