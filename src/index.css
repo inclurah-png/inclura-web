@@ -221,13 +221,26 @@ html[data-inclura-motor-access="true"] button,
 html[data-inclura-motor-access="true"] select,
 html[data-inclura-motor-access="true"] input:not([type="checkbox"]):not([type="radio"]),
 html[data-inclura-motor-access="true"] textarea,
+html[data-inclura-motor-access="true"] [role="button"],
+html[data-inclura-motor-access="true"] a {
+  min-height: 48px;
+}
+html[data-inclura-motor-access="true"] button,
+html[data-inclura-motor-access="true"] select,
+html[data-inclura-motor-access="true"] textarea,
 html[data-inclura-motor-access="true"] [role="button"] {
-  min-height: 44px;
+  padding-top: max(10px, 0.6em);
+  padding-bottom: max(10px, 0.6em);
 }
 html[data-inclura-motor-access="true"] input[type="checkbox"],
 html[data-inclura-motor-access="true"] input[type="radio"] {
-  min-width: 24px;
-  min-height: 24px;
+  min-width: 28px;
+  min-height: 28px;
+}
+html[data-inclura-motor-access="true"] a {
+  display: inline-block;
+  padding-top: 6px;
+  padding-bottom: 6px;
 }
 
 
