@@ -197,6 +197,16 @@ html[data-inclura-motor-access="true"] input[type="radio"] {
 }
 
 
+/* Simplified-reading layout for members who opt into this profile. */
+html[data-inclura-simplified-reading="true"] :is(p, li, label, button, input, select, textarea) {
+  line-height: 1.8;
+  letter-spacing: 0.01em;
+  word-spacing: 0.04em;
+}
+html[data-inclura-simplified-reading="true"] main :is(p, li) {
+  max-width: 75ch;
+}
+
 /* Calm, predictable reading presentation for selected cognitive profiles. */
 html[data-inclura-cognitive-friendly="true"] :is(p, li, label, button, input, select, textarea) {
   line-height: 1.65;
