@@ -309,6 +309,13 @@ function CrossPost() {
             imageUrl: String(post.imageUrl || ""),
             videoUrl: String(post.videoUrl || ""),
             imageAlt: String(post.imageAlt || "").slice(0, 300),
+            ...(typeof post.captionsUrl === "string" && post.captionsUrl.trim()
+              ? {
+                  captionsUrl: post.captionsUrl,
+                  captionsLanguage: String(post.captionsLanguage || "en").slice(0, 10),
+                  captionsLabel: String(post.captionsLabel || t("feed.captions")).slice(0, 80),
+                }
+              : {}),
             active: true,
             sharedAt: serverTimestamp(),
           });
