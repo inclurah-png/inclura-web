@@ -1,4 +1,5 @@
 import { useEffect, lazy, Suspense } from "react";
+import { useTranslation } from "react-i18next";
 import { synchronizeSatelliteQueue } from "./services/satelliteSyncEngine";
 import { onAuthStateChanged } from "firebase/auth";
 import {
@@ -96,6 +97,7 @@ const BiometricsDemoPage = lazy(() => import("./pages/BiometricsDemoPage"));
 const ResponderAssignments = lazy(() => import("./pages/ResponderAssignments"));
 function App() {
   const location = useLocation();
+  const { t } = useTranslation();
 
   function skipToMainContent(event) {
     event.preventDefault();
@@ -208,7 +210,7 @@ function App() {
 
   return (
     <>
-    <a className="inclura-skip-link" href="#inclura-main-content" onClick={skipToMainContent}>Skip to main content</a>
+    <a className="inclura-skip-link" href="#inclura-main-content" onClick={skipToMainContent}>{t("accessibilitySkipToMain")}</a>
     <Suspense fallback={<main role="status" aria-live="polite" style={{ minHeight: "100vh", display: "grid", placeItems: "center", background: "#020617", color: "#fff", fontSize: "18px" }}>Loading Inclura…</main>}>
     <RouteErrorBoundary>
     <Routes>
