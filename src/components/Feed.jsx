@@ -1035,7 +1035,7 @@ function Feed() {
                     {post.imageUrl && (
                       <img
                         src={post.imageUrl}
-                        alt={post.imageAlt || t("feed.imageSharedBy", { author: authorName || "user" })}
+                        alt={post.imageAlt || String(post.text || "").slice(0, 300) || t("feed.imageSharedBy", { author: authorName || "user" })}
                         style={{
                           width: "100%",
                           borderRadius: "16px",
