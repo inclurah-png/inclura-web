@@ -10,7 +10,6 @@ const PROFILE_OPTIONS = [
   { key: "deaf", labelKey: "deafness" },
   { key: "hardOfHearing", labelKey: "hardOfHearing" },
   { key: "wheelchair", labelKey: "wheelchairUser" },
-  { key: "motorImpaired", labelKey: "mobilityImpairment" },
   { key: "speechImpairment", labelKey: "speechImpairment" },
   { key: "dyslexia", labelKey: "dyslexia" },
   { key: "adhd", labelKey: "adhd" },
@@ -313,6 +312,50 @@ function AccessibilitySettings() {
             {t("speechUnsupported")}
           </p>
         )}
+      </section>
+
+      <section
+        aria-labelledby="accessibility-motor-heading"
+        style={{ marginTop: "24px" }}
+      >
+        <h3
+          id="accessibility-motor-heading"
+          style={{ fontSize: "16px", margin: "0 0 8px" }}
+        >
+          {t("motorLargeControls", { defaultValue: "Motor / Large Controls" })}
+        </h3>
+        <SettingRow
+          controlId="inclura-motor-large-controls"
+          label={t("motorLargeControls", { defaultValue: "Motor / Large Controls" })}
+          description={t("motorLargeControlsDesc", { defaultValue: "Makes touch and activation targets larger and easier to operate, including buttons, links, form controls and switch-friendly controls." })}
+        >
+          <input
+            id="inclura-motor-large-controls"
+            type="checkbox"
+            aria-label={t("motorLargeControls", { defaultValue: "Motor / Large Controls" })}
+            checked={Boolean(accessibilityProfile.motorImpaired)}
+            onChange={(event) => {
+              void setAccessibilityProfile({
+                motorImpaired: event.target.checked,
+              });
+            }}
+            style={checkboxStyle}
+          />
+        </SettingRow>
+        <div
+          role="status"
+          aria-live="polite"
+          style={{
+            marginTop: "8px",
+            fontSize: "12px",
+            color: "#cbd5e1",
+            lineHeight: 1.5,
+          }}
+        >
+          {accessibilityProfile.motorImpaired
+            ? t("motorLargeControlsActive", { defaultValue: "Motor / Large Controls is ON. Inclura is using larger activation areas for easier tapping and input." })
+            : t("motorLargeControlsInactive", { defaultValue: "Motor / Large Controls is OFF." })}
+        </div>
       </section>
 
       <section
