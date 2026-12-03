@@ -981,7 +981,7 @@ export function AccessibilityProvider({ children }) {
   // Optional spoken focus guidance. It speaks control names only, never
   // typed values, passwords, or page content, and runs only after opt-in.
   function handleVoiceGuidanceFocus(event) {
-    if (!voiceEnabled || !speechSupported) return;
+    if (!effectiveVoiceEnabled || !speechSupported) return;
     const target = event.target;
     if (!(target instanceof HTMLElement)) return;
     if (!target.matches("button, a[href], input, select, textarea, [role='button']")) return;
@@ -1008,7 +1008,16 @@ export function AccessibilityProvider({ children }) {
   /*
    * EFFECTIVE VOICE ACCESSIBILITY
    */
-  const effectiveVoiceEnabled = voiceEnabled;
+  const effectiveVoiceEnabled =
+    voiceEnabled || accessibilityProfile.blind || accessibilityProfile.lowVision;
+
+  useEffect(() => {
+    if (!effectiveVoiceEnabled || !speechSupported || typeof document === "undefined") {
+      return undefined;
+    }
+    document.addEventListener("focusin", handleVoiceGuidanceFocus);
+    return () => document.removeEventListener("focusin", handleVoiceGuidanceFocus);
+  }, [effectiveVoiceEnabled, speechSupported, language]);
 
   /*
    * CONTEXT VALUE
