@@ -58,7 +58,7 @@ export function evaluateSignLanguage(request = {}) {
     implemented: false,
     status: enabled ? "preference-recorded" : "not-requested",
 
-    requested: enabled,
+    
 
     preferredLanguage:
       typeof source.preferredSignLanguage === "string" &&
