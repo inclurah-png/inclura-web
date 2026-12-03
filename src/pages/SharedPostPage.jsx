@@ -245,7 +245,7 @@ function SharedPostPage() {
                 )}
                 {post.videoUrl && (
                   <>
-                  <video controls playsInline preload="metadata" style={{ display: "block", width: "100%",
+                  <video controls playsInline preload="metadata" aria-label={t("feed.videoSharedBy", { author: post.userName || t("reelsFeed.fallbackAuthor") })} style={{ display: "block", width: "100%",
                     maxHeight: "680px", borderRadius: "14px", marginTop: "16px", background: "#020617" }}>
                     <source src={post.videoUrl} type="video/mp4" />
                     {typeof post.captionsUrl === "string" && post.captionsUrl.trim() && (
