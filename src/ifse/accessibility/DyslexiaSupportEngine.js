@@ -54,7 +54,7 @@ export function evaluateDyslexiaSupport(
     implemented: false,
     status: enabled ? "preference-recorded" : "not-requested",
 
-    requested: enabled,
+    
 
     requestedFeatures: {
 
