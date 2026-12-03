@@ -633,7 +633,11 @@ export function AccessibilityProvider({ children }) {
         setReducedMotionState(Boolean(guestPreferences.reducedMotion));
         setVoiceEnabledState(Boolean(guestPreferences.voiceEnabled));
 
-        if (Array.isArray(guestPreferences.accessibilityNeeds)) {
+        if (
+          Array.isArray(guestPreferences.accessibilityNeeds) &&
+          JSON.stringify(localOverridesRef.current.accessibilityNeeds || []) !==
+            JSON.stringify(guestPreferences.accessibilityNeeds)
+        ) {
           const guestOverrides = {
             ...localOverridesRef.current,
             accessibilityNeeds: guestPreferences.accessibilityNeeds,
