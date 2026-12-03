@@ -1,29 +1,39 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import AccessibilityToolbar from "./AccessibilityToolbar";
 
 function AccessibilityButton() {
   const { t } = useTranslation();
-  const [open, setOpen] =
-    useState(false);
+  const [open, setOpen] = useState(false);
+  const buttonRef = useRef(null);
+
+  function closeToolbar() {
+    setOpen(false);
+    buttonRef.current?.focus();
+  }
 
   useEffect(() => {
     if (!open) return undefined;
 
     const handleKeyDown = (event) => {
       if (event.key === "Escape") {
-        setOpen(false);
+        closeToolbar();
       }
     };
 
     window.addEventListener("keydown", handleKeyDown);
+    const focusTarget = document.querySelector("#inclura-accessibility-toolbar select, #inclura-accessibility-toolbar input, #inclura-accessibility-toolbar button");
+    focusTarget?.focus();
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [open]);
 
   return (
     <>
       <button
+        ref={buttonRef}
+        type="button"
+        aria-haspopup="true"
         aria-label={open ? t("close", { defaultValue: "Close accessibility settings" }) : t("accessibilityHub", { defaultValue: "Open accessibility settings" })}
         aria-expanded={open}
         aria-controls={open ? "inclura-accessibility-toolbar" : undefined}
@@ -51,11 +61,7 @@ function AccessibilityButton() {
       </button>
 
       {open && (
-        <AccessibilityToolbar
-          close={() =>
-            setOpen(false)
-          }
-        />
+        <AccessibilityToolbar close={closeToolbar} />
       )}
     </>
   );
