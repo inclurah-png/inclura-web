@@ -269,7 +269,7 @@ marginBottom:
     {story.storyType === "image" && story.storyUrl && (
       <img
         src={story.storyUrl}
-        alt={t("storyImageAlt")}
+        alt={story.storyText ? "" : t("storyImageAlt")}
         style={{
           width: "100%",
           maxHeight: "70vh",
@@ -277,6 +277,11 @@ marginBottom:
           borderRadius: "16px",
         }}
       />
+      {story.storyText && (
+        <p style={{ color: "#e2e8f0", lineHeight: 1.6, marginTop: "12px" }}>
+          {story.storyText}
+        </p>
+      )}
     )}
 
     {story.storyType === "video" && story.storyUrl && (
@@ -292,6 +297,11 @@ marginBottom:
           background: "#000",
         }}
       />
+      {story.storyText && (
+        <section aria-label={t("storyInputLabel")} style={{ marginTop: "12px", color: "#e2e8f0", lineHeight: 1.6 }}>
+          {story.storyText}
+        </section>
+      )}
     )}
 
     <div
