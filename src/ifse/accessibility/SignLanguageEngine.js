@@ -66,7 +66,7 @@ export function evaluateSignLanguage(request = {}) {
         ? source.preferredSignLanguage.trim()
         : "International Sign",
 
-    supportedLanguages: {
+    targetLanguages: {
 
       internationalSign: true,
 
