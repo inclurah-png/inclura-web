@@ -372,6 +372,25 @@ service cloud.firestore {
       }
     }
 
+    // Profile gallery metadata: public entries are readable by active members; only the owner can create or remove entries.
+    match /profileGallery/{mediaId} {
+      allow get, list: if isActiveAccount() && (resource.data.visibility == "public" || resource.data.ownerId == request.auth.uid);
+      allow create: if isActiveAccount()
+        && request.resource.data.ownerId == request.auth.uid
+        && request.resource.data.mediaType in ["image", "video"]
+        && request.resource.data.visibility == "public"
+        && request.resource.data.secureUrl is string
+        && request.resource.data.secureUrl.matches("^https://res\\.cloudinary\\.com/.*")
+        && request.resource.data.publicId is string
+        && request.resource.data.publicId.size() <= 500
+        && request.resource.data.caption is string
+        && request.resource.data.caption.size() <= 300
+        && request.resource.data.createdAt is timestamp
+        && request.resource.data.keys().hasOnly(["ownerId", "mediaType", "secureUrl", "publicId", "caption", "visibility", "createdAt"]);
+      allow update: if false;
+      allow delete: if isActiveAccount() && resource.data.ownerId == request.auth.uid;
+    }
+
     // Members may update only their own accessibility preferences.
     match /users/{userId} {
       // A signed-in member may read their own private profile document.
