@@ -1035,9 +1035,7 @@ function Feed() {
                     {post.imageUrl && (
                       <img
                         src={post.imageUrl}
-                        alt={post.imageAlt || `Image shared by ${
-                          authorName || "user"
-                        }`}
+                        alt={post.imageAlt || t("feed.imageSharedBy", { author: authorName || "user" })}
                         style={{
                           width: "100%",
                           borderRadius: "16px",
@@ -1049,9 +1047,7 @@ function Feed() {
                     {post.videoUrl && (
                       <video
                         controls
-                        aria-label={`Video shared by ${
-                          authorName || "user"
-                        }`}
+                        aria-label={t("feed.videoSharedBy", { author: authorName || "user" })}
                         style={{
                           width: "100%",
                           borderRadius: "16px",
@@ -1422,7 +1418,7 @@ function Feed() {
                       disabled={Boolean(
                         reactingPosts[post.id]
                       )}
-                      aria-label={`React ${emoji} to this post`}
+                      aria-label={t("feed.reactWith", { emoji })}
                       aria-pressed={myReaction === emoji}
                       style={{
                         padding: "8px 12px",
