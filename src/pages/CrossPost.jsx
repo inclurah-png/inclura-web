@@ -783,8 +783,8 @@ function RequestActivityCard({ item, onRetry, processing, prepared = false }) {
       <p style={styles.helper}>
         {t("crossPost.request")} <span style={styles.code}>{item.id}</span>
       </p>
-      <p style={styles.helper}>{t("crossPost.watermarkStatus", { status: prepared ? "completed" : watermarkStatus })}</p>
-      <p style={styles.helper}>{t("crossPost.destinationsLabel", { platforms })}</p>
+      <p style={styles.helper}>{t("crossPost.watermarkStatus")}: {prepared ? t("crossPost.ready") : watermarkStatus}</p>
+      <p style={styles.helper}>{t("crossPost.destinationsLabel")}: {platforms}</p>
       {prepared && item.watermark?.secureUrl && (
         <a
           href={item.watermark.secureUrl}
@@ -836,7 +836,7 @@ function PublicationStatusCard({ item }) {
       <p style={styles.helper}>{t("crossPost.request")} <span style={styles.code}>{item.id}</span></p>
       <p style={styles.helper}>{t("crossPost.destinationsLabel", { platforms })}</p>
       <p style={{ ...styles.helper, color: confirmed ? "#86efac" : failed ? "#fca5a5" : "#fcd34d" }}>
-        {t("crossPost.externalPublication", { statusText })}
+        {t("crossPost.externalStatus")}: {statusText}
       </p>
       <p style={styles.helper}>
         {t("crossPost.mediaWatermark")}: {item.watermark?.required === true
