@@ -68,7 +68,7 @@ export default function IFSERiskPanel() {
 
         if (!currentUser) {
           throw new Error(
-            "Sign in with an authorized administrator account to access IFSE monitoring."
+            t("ifseRisk.authorizationRequired")
           );
         }
 
@@ -76,7 +76,7 @@ export default function IFSERiskPanel() {
 
         if (tokenResult.claims.admin !== true) {
           throw new Error(
-            "Administrator permission is required to access IFSE security events."
+            t("ifseRisk.adminRequired")
           );
         }
 
@@ -111,8 +111,8 @@ export default function IFSERiskPanel() {
 
             setError(
               err?.code === "permission-denied"
-                ? "Firebase denied access to IFSE security events. Check administrator claims and Firestore rules."
-                : "IFSE security events could not be loaded. Monitoring data is currently unavailable."
+                ? t("ifseRisk.permissionDenied")
+                : t("ifseRisk.monitoringUnavailable")
             );
 
             setLoading(false);
@@ -124,7 +124,7 @@ export default function IFSERiskPanel() {
         if (!cancelled) {
           setError(
             err?.message ||
-              "Unable to authorize access to IFSE monitoring."
+              t("ifseRisk.unavailable")
           );
           setLoading(false);
         }
@@ -161,14 +161,14 @@ export default function IFSERiskPanel() {
         const currentUser = auth.currentUser;
 
         if (!currentUser) {
-          throw new Error("Your session has expired. Please sign in again.");
+          throw new Error(t("ifseRisk.sessionExpired"));
         }
 
         const tokenResult = await getIdTokenResult(currentUser, true);
 
         if (tokenResult.claims.admin !== true) {
           throw new Error(
-            "Administrator permission is required for this action."
+            t("ifseRisk.actionPermissionRequired")
           );
         }
 
@@ -196,9 +196,9 @@ export default function IFSERiskPanel() {
           ...previous,
           [eventId]:
             err?.code === "permission-denied"
-              ? "Firebase denied this change. Check the security rules."
+              ? t("ifseRisk.changeDenied")
               : err?.message ||
-                "The action failed. The event has not been confirmed as updated.",
+                t("ifseRisk.actionFailed"),
         }));
       } finally {
         setBusyActions((previous) => ({
