@@ -5,10 +5,14 @@ import { addDoc, collection, serverTimestamp } from "firebase/firestore";
 import { auth, db } from "../firebase";
 import { useAccessibility } from "../context/AccessibilityProvider";
 import AccessibilitySettings from "../components/AccessibilitySettings";
+import DashboardLayout from "../components/DashboardLayout";
+import { useAuth } from "../context/AuthContext";
 
 function AccessibilityHub() {
   const { t } = useTranslation();
   const { language } = useAccessibility();
+  const { user, loading: authLoading } = useAuth();
+  const isAuthenticated = !authLoading && Boolean(user);
   const [requestPage, setRequestPage] = useState("");
   const [requestBarrier, setRequestBarrier] = useState("");
   const [requestAccommodation, setRequestAccommodation] = useState("");
@@ -72,11 +76,15 @@ function AccessibilityHub() {
     }
   }
 
-  return (
+  const hubContent = (
     <main id="accessibility-hub-main" style={styles.shell} aria-labelledby="accessibility-hub-title">
         <nav aria-label={t("accessibilityHubQuickAccessTitle")} style={styles.topNav}>
           <Link to="/" style={styles.topLink}>Inclura</Link>
-          <Link to="/login" style={styles.topLink}>{t("login")}</Link>
+          {isAuthenticated ? (
+            <Link to="/profile" style={styles.topLink}>← {t("returnDashboard", { defaultValue: "Back to dashboard" })}</Link>
+          ) : (
+            <Link to="/login" style={styles.topLink}>{t("login")}</Link>
+          )}
         </nav>
         <div style={styles.page}>
         <header style={styles.header}>
@@ -150,13 +158,23 @@ function AccessibilityHub() {
           <ul style={styles.resourceList}>
             <li><a href="https://www.w3.org/WAI/" target="_blank" rel="noreferrer">W3C Web Accessibility Initiative (WAI)</a></li>
             <li><a href="https://support.google.com/accessibility/android/" target="_blank" rel="noreferrer">Android Accessibility Help</a></li>
+            <li><a href="https://support.google.com/accessibility/android/answer/6007100" target="_blank" rel="noreferrer">Android TalkBack</a></li>
+            <li><a href="https://support.google.com/accessibility/android/answer/16323943" target="_blank" rel="noreferrer">Android Accessibility Features</a></li>
+            <li><a href="https://www.nvaccess.org/download/" target="_blank" rel="noreferrer">NVDA — free screen reader for Windows</a></li>
+            <li><a href="https://help.gnome.org/orca/introduction.html" target="_blank" rel="noreferrer">Orca — free screen reader for Linux</a></li>
+            <li><a href="https://support.google.com/chromebook/answer/7031755" target="_blank" rel="noreferrer">ChromeVox — ChromeOS screen reader</a></li>
             <li><a href="https://www.apple.com/accessibility/" target="_blank" rel="noreferrer">Apple Accessibility</a></li>
             <li><a href="https://www.microsoft.com/accessibility" target="_blank" rel="noreferrer">Microsoft Accessibility</a></li>
           </ul>
+          <p style={styles.description}>{t("accessibilityHubResourcesDesc")} Assistive technologies such as screen readers, braille displays, switches, magnification and voice control may depend on the user's device or connected hardware; Inclura provides accessible web semantics and controls so those technologies can work with the site.</p>
         </section>
         </div>
     </main>
   );
+
+  return isAuthenticated ? (
+    <DashboardLayout>{hubContent}</DashboardLayout>
+  ) : hubContent;
 }
 
 const styles = {
