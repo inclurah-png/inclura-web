@@ -4,10 +4,12 @@ import { useNavigate } from "react-router-dom";
 import DashboardLayout from "../components/DashboardLayout";
 import { useTranslation } from "react-i18next";
 import { auth, db } from "../firebase";
+import { useAccessibility } from "../context/AccessibilityProvider";
 
 function ReelsSystem() {
   const navigate = useNavigate();
   const { t } = useTranslation();
+  const { accessibilityProfile } = useAccessibility();
   const [reels, setReels] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -152,8 +154,22 @@ function ReelsSystem() {
                 </div>
                 <video controls preload="metadata" aria-label={t("reelsFeed.videoByAuthor", { author })} style={video}>
                   <source src={reel.videoUrl} type="video/mp4" />
+                  {typeof reel.captionsUrl === "string" && reel.captionsUrl.trim() && (
+                    <track
+                      kind="captions"
+                      src={reel.captionsUrl}
+                      srcLang={reel.captionsLanguage || "en"}
+                      label={reel.captionsLabel || t("feed.captions")}
+                      default
+                    />
+                  )}
                 </video>
                 {reel.text && <p style={text}>{reel.text}</p>}
+                {(accessibilityProfile?.deaf || accessibilityProfile?.hardOfHearing || accessibilityProfile?.captions) && !reel.captionsUrl && (
+                  <p role="note" style={{ color: "#fde68a", fontSize: "13px", lineHeight: 1.5 }}>
+                    {t("feed.captionsUnavailable")}
+                  </p>
+                )}
                 {Array.isArray(reel.accessibilityTags) && reel.accessibilityTags.length > 0 && (
                   <div style={tags} aria-label={t("reelsFeed.accessibility")}>
                     {reel.accessibilityTags.map((tag) => <span key={tag} style={tagStyle}>♿ {tag}</span>)}
