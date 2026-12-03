@@ -49,7 +49,7 @@ export function evaluateSpeechAccessibility(
     implemented: false,
     status: enabled ? "preference-recorded" : "not-requested",
 
-    requested: enabled,
+    
 
     profile: {
       speechImpairment: enabled,
