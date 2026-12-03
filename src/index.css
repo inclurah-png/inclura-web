@@ -153,3 +153,45 @@ button, input, select, textarea, [role="button"] {
     forced-color-adjust: auto;
   }
 }
+
+
+/* Profile-based accommodations: reinforce meaning without relying on color. */
+html[data-inclura-color-blind="true"] a {
+  text-decoration: underline !important;
+  text-decoration-thickness: 2px;
+  text-underline-offset: 2px;
+}
+html[data-inclura-color-blind="true"] [role="status"],
+html[data-inclura-color-blind="true"] [role="alert"],
+html[data-inclura-color-blind="true"] [aria-pressed],
+html[data-inclura-color-blind="true"] [data-status] {
+  outline: 1px solid currentColor;
+  outline-offset: 2px;
+}
+
+/* Reading comfort for members who select dyslexia support. */
+html[data-inclura-dyslexia-friendly="true"] p,
+html[data-inclura-dyslexia-friendly="true"] li,
+html[data-inclura-dyslexia-friendly="true"] label,
+html[data-inclura-dyslexia-friendly="true"] input,
+html[data-inclura-dyslexia-friendly="true"] textarea,
+html[data-inclura-dyslexia-friendly="true"] button {
+  font-family: Verdana, Arial, sans-serif !important;
+  letter-spacing: 0.025em;
+  word-spacing: 0.08em;
+  line-height: 1.7;
+}
+
+/* Larger activation areas for members selecting mobility support. */
+html[data-inclura-motor-access="true"] button,
+html[data-inclura-motor-access="true"] select,
+html[data-inclura-motor-access="true"] input:not([type="checkbox"]):not([type="radio"]),
+html[data-inclura-motor-access="true"] textarea,
+html[data-inclura-motor-access="true"] [role="button"] {
+  min-height: 44px;
+}
+html[data-inclura-motor-access="true"] input[type="checkbox"],
+html[data-inclura-motor-access="true"] input[type="radio"] {
+  min-width: 24px;
+  min-height: 24px;
+}
