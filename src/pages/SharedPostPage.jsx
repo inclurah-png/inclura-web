@@ -247,8 +247,22 @@ function SharedPostPage() {
                   <video controls playsInline preload="metadata" style={{ display: "block", width: "100%",
                     maxHeight: "680px", borderRadius: "14px", marginTop: "16px", background: "#020617" }}>
                     <source src={post.videoUrl} type="video/mp4" />
+                    {typeof post.captionsUrl === "string" && post.captionsUrl.trim() && (
+                      <track
+                        kind="captions"
+                        src={post.captionsUrl}
+                        srcLang={post.captionsLanguage || "en"}
+                        label={post.captionsLabel || t("feed.captions")}
+                        default
+                      />
+                    )}
                     {t("shared.videoUnsupported")}
                   </video>
+                  {!post.captionsUrl && (
+                    <p role="note" style={{ color: "#fde68a", fontSize: "13px", lineHeight: 1.5 }}>
+                      {t("feed.captionsUnavailable")}
+                    </p>
+                  )}
                 )}
               </article>
 
