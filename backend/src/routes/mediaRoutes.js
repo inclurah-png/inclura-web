@@ -135,13 +135,15 @@ router.post("/upload", requireMediaUser, upload.single("file"), async (req, res)
       }
     }
 
-    const maxSize = resourceType === "image"
-      ? 5 * 1024 * 1024
-      : resourceType === "video"
-        ? 50 * 1024 * 1024
-        : isCaptionTrack
-          ? 1 * 1024 * 1024
-          : 10 * 1024 * 1024;
+    const maxSize = category === "profileGallery" && resourceType === "video"
+      ? 30 * 1024 * 1024
+      : resourceType === "image"
+        ? 5 * 1024 * 1024
+        : resourceType === "video"
+          ? 50 * 1024 * 1024
+          : isCaptionTrack
+            ? 1 * 1024 * 1024
+            : 10 * 1024 * 1024;
 
     if (req.file.size > maxSize) {
       return res.status(413).json({
@@ -151,7 +153,7 @@ router.post("/upload", requireMediaUser, upload.single("file"), async (req, res)
           : isCaptionTrack
             ? "WebVTT captions must be 1 MB or smaller."
             : resourceType === "video"
-              ? "Video must be 50 MB or smaller."
+              ? category === "profileGallery" ? "Profile gallery videos must be 30 MB or smaller." : "Video must be 50 MB or smaller."
               : "File is too large.",
       });
     }
