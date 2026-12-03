@@ -150,9 +150,15 @@ function AccessibilityHub() {
           <ul style={styles.resourceList}>
             <li><a href="https://www.w3.org/WAI/" target="_blank" rel="noreferrer">W3C Web Accessibility Initiative (WAI)</a></li>
             <li><a href="https://support.google.com/accessibility/android/" target="_blank" rel="noreferrer">Android Accessibility Help</a></li>
+            <li><a href="https://support.google.com/accessibility/android/answer/6007100" target="_blank" rel="noreferrer">Android TalkBack</a></li>
+            <li><a href="https://support.google.com/accessibility/android/answer/16323943" target="_blank" rel="noreferrer">Android Accessibility Features</a></li>
+            <li><a href="https://www.nvaccess.org/download/" target="_blank" rel="noreferrer">NVDA — free screen reader for Windows</a></li>
+            <li><a href="https://help.gnome.org/orca/introduction.html" target="_blank" rel="noreferrer">Orca — free screen reader for Linux</a></li>
+            <li><a href="https://support.google.com/chromebook/answer/7031755" target="_blank" rel="noreferrer">ChromeVox — ChromeOS screen reader</a></li>
             <li><a href="https://www.apple.com/accessibility/" target="_blank" rel="noreferrer">Apple Accessibility</a></li>
             <li><a href="https://www.microsoft.com/accessibility" target="_blank" rel="noreferrer">Microsoft Accessibility</a></li>
           </ul>
+          <p style={styles.description}>{t("accessibilityHubResourcesDesc")} Assistive technologies such as screen readers, braille displays, switches, magnification and voice control may depend on the user's device or connected hardware; Inclura provides accessible web semantics and controls so those technologies can work with the site.</p>
         </section>
         </div>
     </main>
