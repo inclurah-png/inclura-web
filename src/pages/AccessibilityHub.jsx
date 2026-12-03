@@ -76,11 +76,15 @@ function AccessibilityHub() {
     }
   }
 
-  return (
+  const hubContent = (
     <main id="accessibility-hub-main" style={styles.shell} aria-labelledby="accessibility-hub-title">
         <nav aria-label={t("accessibilityHubQuickAccessTitle")} style={styles.topNav}>
           <Link to="/" style={styles.topLink}>Inclura</Link>
-          {isAuthenticated ? (\n            <Link to="/profile" style={styles.topLink}>← {t("returnDashboard", { defaultValue: "Back to dashboard" })}</Link>\n          ) : (\n            <Link to="/login" style={styles.topLink}>{t("login")}</Link>\n          )}
+          {isAuthenticated ? (
+            <Link to="/profile" style={styles.topLink}>← {t("returnDashboard", { defaultValue: "Back to dashboard" })}</Link>
+          ) : (
+            <Link to="/login" style={styles.topLink}>{t("login")}</Link>
+          )}
         </nav>
         <div style={styles.page}>
         <header style={styles.header}>
@@ -167,6 +171,10 @@ function AccessibilityHub() {
         </div>
     </main>
   );
+
+  return isAuthenticated ? (
+    <DashboardLayout>{hubContent}</DashboardLayout>
+  ) : hubContent;
 }
 
 const styles = {
