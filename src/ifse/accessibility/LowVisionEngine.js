@@ -56,7 +56,7 @@ export function evaluateLowVision(request = {}) {
     implemented: false,
     status: enabled ? "preference-recorded" : "not-requested",
 
-    requested: enabled,
+    
 
     requestedFeatures: {
 
