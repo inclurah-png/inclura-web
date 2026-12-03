@@ -632,6 +632,15 @@ export function AccessibilityProvider({ children }) {
         setHighContrastState(Boolean(guestPreferences.highContrast));
         setReducedMotionState(Boolean(guestPreferences.reducedMotion));
         setVoiceEnabledState(Boolean(guestPreferences.voiceEnabled));
+
+        if (Array.isArray(guestPreferences.accessibilityNeeds)) {
+          const guestOverrides = {
+            ...localOverridesRef.current,
+            accessibilityNeeds: guestPreferences.accessibilityNeeds,
+          };
+          localOverridesRef.current = guestOverrides;
+          setLocalOverrides(guestOverrides);
+        }
       shutdownAccessibilityRuntime();
       return;
     }
@@ -742,6 +751,27 @@ export function AccessibilityProvider({ children }) {
         ? savedVoiceEnabled
         : false
     );
+
+    // Refresh the device cache from this account so the same controls remain
+    // available on the public pages after sign-out on this device.
+    try {
+      if (typeof window !== "undefined") {
+        window.localStorage.setItem(
+          "inclura-accessibility-preferences",
+          JSON.stringify({
+            fontScale: typeof savedFontScale === "number" ? savedFontScale : 1,
+            highContrast: Boolean(savedHighContrast),
+            reducedMotion: typeof savedReducedMotion === "boolean" ? savedReducedMotion : false,
+            voiceEnabled: typeof savedVoiceEnabled === "boolean" ? savedVoiceEnabled : false,
+            accessibilityNeeds: normalizeAccessibilityNeeds(
+              overrides.accessibilityNeeds ?? userProfile.accessibilityNeeds
+            ),
+          })
+        );
+      }
+    } catch (storageError) {
+      console.warn("Unable to cache account accessibility preferences:", storageError);
+    }
   }, [userProfile, user?.uid, profileLoading, localOverrides]);
 
   /*
