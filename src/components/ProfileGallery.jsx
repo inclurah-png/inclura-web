@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
-import { addDoc, collection, deleteDoc, doc, onSnapshot, orderBy, query, serverTimestamp, where } from "firebase/firestore";
+import { addDoc, collection, onSnapshot, query, serverTimestamp, where } from "firebase/firestore";
 import { auth, db } from "../firebase";
-import { uploadProfileGalleryMedia } from "../services/cloudinaryUpload";
+import { deleteProfileGalleryMedia, uploadProfileGalleryMedia } from "../services/cloudinaryUpload";
 
 const panel = { background: "#0f172a", border: "1px solid #334155", borderRadius: 16, padding: 16, color: "#f8fafc" };
 const button = { border: 0, borderRadius: 10, padding: "10px 14px", fontWeight: 700, cursor: "pointer", background: "#0d9488", color: "white" };
@@ -18,10 +18,10 @@ export default function ProfileGallery({ userId, isOwner = false }) {
     if (!userId || !auth.currentUser) { setItems([]); return undefined; }
     const base = collection(db, "profileGallery");
     const mediaQuery = isOwner
-      ? query(base, where("ownerId", "==", userId), orderBy("createdAt", "desc"))
-      : query(base, where("ownerId", "==", userId), where("visibility", "==", "public"), orderBy("createdAt", "desc"));
+      ? query(base, where("ownerId", "==", userId))
+      : query(base, where("ownerId", "==", userId), where("visibility", "==", "public"));
     return onSnapshot(mediaQuery, (snapshot) => {
-      setItems(snapshot.docs.map((entry) => ({ id: entry.id, ...entry.data() })));
+      setItems(snapshot.docs.map((entry) => ({ id: entry.id, ...entry.data() })).sort((a, b) => (b.createdAt?.toMillis?.() || 0) - (a.createdAt?.toMillis?.() || 0)));
       setMessage("");
     }, (error) => {
       console.error("Profile gallery loading failed:", error);
@@ -40,7 +40,7 @@ export default function ProfileGallery({ userId, isOwner = false }) {
         const uploaded = await uploadProfileGalleryMedia(file);
         await addDoc(collection(db, "profileGallery"), {
           ownerId: userId, mediaType: file.type.startsWith("video/") ? "video" : "image",
-          secureUrl: uploaded.secureUrl, publicId: uploaded.publicId,
+          secureUrl: uploaded.secureUrl, publicId: uploaded.publicId, resourceType: file.type.startsWith("video/") ? "video" : "image",
           caption: caption.trim().slice(0, 300), visibility: "public", createdAt: serverTimestamp(),
         });
       }
@@ -54,8 +54,8 @@ export default function ProfileGallery({ userId, isOwner = false }) {
   async function removeItem(item) {
     if (!isOwner || auth.currentUser?.uid !== userId) return;
     if (!window.confirm("Remove this item from your gallery?")) return;
-    try { await deleteDoc(doc(db, "profileGallery", item.id)); }
-    catch (error) { console.error("Gallery item deletion failed:", error); setMessage("This item could not be removed. Please try again."); }
+    try { await deleteProfileGalleryMedia(item.id); }
+    catch (error) { console.error("Gallery item deletion failed:", error); setMessage(error?.message || "This item could not be removed. Please try again."); }
   }
 
   const visibleItems = items.filter((item) => item.mediaType === (tab === "videos" ? "video" : "image"));
