@@ -267,6 +267,7 @@ marginBottom:
     )}
 
     {story.storyType === "image" && story.storyUrl && (
+      <>
       <img
         src={story.storyUrl}
         alt={story.storyText ? "" : t("storyImageAlt")}
@@ -282,9 +283,11 @@ marginBottom:
           {story.storyText}
         </p>
       )}
+      </>
     )}
 
     {story.storyType === "video" && story.storyUrl && (
+      <>
       <video
         src={story.storyUrl}
         controls
@@ -302,6 +305,7 @@ marginBottom:
           {story.storyText}
         </section>
       )}
+      </>
     )}
 
     <div
