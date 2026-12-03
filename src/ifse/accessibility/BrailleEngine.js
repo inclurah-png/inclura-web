@@ -110,7 +110,7 @@ export function evaluateBraille(request = {}) {
 
     },
 
-    supportedStandards: {
+    targetStandards: {
 
       grade1:
         true,
