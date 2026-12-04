@@ -288,7 +288,9 @@ export async function uploadProfileGalleryMedia(file, onProgress = () => {}) {
 
   // The backend signs the upload, but the large media file goes directly from
   // the browser to Cloudinary instead of being buffered by the Render service.
-  const token = await user.getIdToken();
+  // Force-refresh the Firebase ID token before the IFSE signing request.
+  // The dashboard can remain open with a cached token that the backend rejects.
+  const token = await user.getIdToken(true);
   const signingResponse = await fetch(`${IFSE_API_BASE}/api/media/sign-upload`, {
     method: "POST",
     headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
@@ -337,7 +339,7 @@ export async function uploadProfileGalleryMedia(file, onProgress = () => {}) {
 export async function deleteProfileGalleryMedia(itemId) {
   const user = auth.currentUser;
   if (!user) throw new Error("Please sign in before removing gallery media.");
-  const token = await user.getIdToken();
+  const token = await user.getIdToken(true);
   const response = await fetch(`${IFSE_API_BASE}/api/media/profile-gallery-delete`, {
     method: "POST",
     headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
