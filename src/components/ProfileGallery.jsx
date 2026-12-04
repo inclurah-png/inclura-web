@@ -37,10 +37,13 @@ export default function ProfileGallery({ userId, isOwner = false }) {
     setBusy(true); setMessage("Uploading media. Please keep this page open.");
     try {
       for (const file of files) {
-        const uploaded = await uploadProfileGalleryMedia(file);
+        setMessage(`Preparing ${file.type.startsWith("video/") ? "video" : "photo"} upload…`);
+        const uploaded = await uploadProfileGalleryMedia(file, (percent) => {
+          setMessage(`Uploading ${file.name} — ${percent}%`);
+        });
         await addDoc(collection(db, "profileGallery"), {
           ownerId: userId, mediaType: file.type.startsWith("video/") ? "video" : "image",
-          secureUrl: uploaded.secureUrl, publicId: uploaded.publicId, resourceType: file.type.startsWith("video/") ? "video" : "image",
+          secureUrl: uploaded.secureUrl, publicId: uploaded.publicId, resourceType: uploaded.resourceType,
           caption: caption.trim().slice(0, 300), visibility: "public", createdAt: serverTimestamp(),
         });
       }
