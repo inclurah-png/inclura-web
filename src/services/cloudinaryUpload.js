@@ -277,7 +277,7 @@ export async function getVerificationDocumentAccess(verificationId, publicId) {
 const GALLERY_IMAGE_TYPES = new Set(["image/jpeg", "image/png", "image/webp", "image/gif", "image/avif"]);
 const GALLERY_VIDEO_TYPES = new Set(["video/mp4", "video/webm", "video/quicktime"]);
 
-export async function uploadProfileGalleryMedia(file) {
+export async function uploadProfileGalleryMedia(file, onProgress = () => {}) {
   const user = auth.currentUser;
   if (!user) throw new Error("Please sign in before uploading gallery media.");
   const isImage = GALLERY_IMAGE_TYPES.has(file?.type);
@@ -285,20 +285,53 @@ export async function uploadProfileGalleryMedia(file) {
   if (!isImage && !isVideo) throw new Error("Choose a JPEG, PNG, WebP, GIF, AVIF, MP4, WebM or QuickTime file.");
   const maxSize = isImage ? 5 * 1024 * 1024 : 30 * 1024 * 1024;
   if (!file.size || file.size > maxSize) throw new Error(isImage ? "Images must be 5 MB or smaller." : "Videos must be 30 MB or smaller.");
+
+  // The backend signs the upload, but the large media file goes directly from
+  // the browser to Cloudinary instead of being buffered by the Render service.
   const token = await user.getIdToken();
-  const form = new FormData();
-  form.append("category", "profileGallery");
-  form.append("file", file);
-  const response = await fetch(`${IFSE_API_BASE}/api/media/upload`, {
+  const signingResponse = await fetch(`${IFSE_API_BASE}/api/media/sign-upload`, {
     method: "POST",
-    headers: { Authorization: `Bearer ${token}` },
-    body: form,
+    headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+    body: JSON.stringify({ category: "profileGallery", mimeType: file.type }),
   });
-  const uploaded = await response.json().catch(() => ({}));
-  if (!response.ok || !uploaded.success || !uploaded.secureUrl || !uploaded.publicId) {
-    throw new Error(uploaded.message || "The server could not complete this gallery upload.");
+  const signing = await signingResponse.json().catch(() => ({}));
+  if (!signingResponse.ok || !signing.success || !signing.uploadUrl || !signing.params || !signing.signature) {
+    throw new Error(signing.message || "The server could not authorize this gallery upload.");
   }
-  return { secureUrl: uploaded.secureUrl, publicId: uploaded.publicId };
+
+  const form = new FormData();
+  form.append("file", file);
+  Object.entries(signing.params).forEach(([key, value]) => form.append(key, String(value)));
+  form.append("api_key", signing.apiKey);
+  form.append("signature", signing.signature);
+
+  const uploaded = await new Promise((resolve, reject) => {
+    const request = new XMLHttpRequest();
+    request.open("POST", signing.uploadUrl);
+    request.timeout = 240000;
+    request.upload.onprogress = (event) => {
+      if (event.lengthComputable) onProgress(Math.round((event.loaded / event.total) * 100));
+    };
+    request.onload = () => {
+      let data = {};
+      try { data = JSON.parse(request.responseText || "{}"); } catch { /* handled below */ }
+      if (request.status >= 200 && request.status < 300 && data.secure_url && data.public_id) {
+        resolve(data);
+      } else {
+        reject(new Error(data.error?.message || "Cloud storage could not complete the gallery upload."));
+      }
+    };
+    request.onerror = () => reject(new Error("Network connection interrupted. Please try again on a stable connection."));
+    request.ontimeout = () => reject(new Error("The upload took too long. Try a smaller video or a stronger connection."));
+    request.onabort = () => reject(new Error("The upload was cancelled."));
+    request.send(form);
+  });
+
+  return {
+    secureUrl: uploaded.secure_url,
+    publicId: uploaded.public_id,
+    resourceType: uploaded.resource_type || (isVideo ? "video" : "image"),
+  };
 }
 
 export async function deleteProfileGalleryMedia(itemId) {
