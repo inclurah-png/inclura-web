@@ -84,8 +84,14 @@ async function requireMediaUser(req, res, next) {
     }
     req.firebaseUser = decoded;
     return next();
-  } catch {
-    return res.status(401).json({ success: false, message: "Your Inclura session is invalid or expired. Please sign in again." });
+  } catch (error) {
+    // Keep credentials out of logs; record Firebase's error code so token,
+    // revocation, and Admin SDK configuration failures can be distinguished.
+    console.error("Media authentication verification failed:", {
+      code: error?.code || "unknown",
+      message: error?.message || "Unknown Firebase authentication error",
+    });
+    return res.status(401).json({ success: false, message: "Your Inclura session could not be verified. Please refresh the page and try again." });
   }
 }
 
