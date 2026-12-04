@@ -273,3 +273,43 @@ export async function getVerificationDocumentAccess(verificationId, publicId) {
 
   return data;
 }
+
+const GALLERY_IMAGE_TYPES = new Set(["image/jpeg", "image/png", "image/webp", "image/gif", "image/avif"]);
+const GALLERY_VIDEO_TYPES = new Set(["video/mp4", "video/webm", "video/quicktime"]);
+
+export async function uploadProfileGalleryMedia(file) {
+  const user = auth.currentUser;
+  if (!user) throw new Error("Please sign in before uploading gallery media.");
+  const isImage = GALLERY_IMAGE_TYPES.has(file?.type);
+  const isVideo = GALLERY_VIDEO_TYPES.has(file?.type);
+  if (!isImage && !isVideo) throw new Error("Choose a JPEG, PNG, WebP, GIF, AVIF, MP4, WebM or QuickTime file.");
+  const maxSize = isImage ? 5 * 1024 * 1024 : 30 * 1024 * 1024;
+  if (!file.size || file.size > maxSize) throw new Error(isImage ? "Images must be 5 MB or smaller." : "Videos must be 30 MB or smaller.");
+  const token = await user.getIdToken();
+  const form = new FormData();
+  form.append("category", "profileGallery");
+  form.append("file", file);
+  const response = await fetch(`${IFSE_API_BASE}/api/media/upload`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${token}` },
+    body: form,
+  });
+  const uploaded = await response.json().catch(() => ({}));
+  if (!response.ok || !uploaded.success || !uploaded.secureUrl || !uploaded.publicId) {
+    throw new Error(uploaded.message || "The server could not complete this gallery upload.");
+  }
+  return { secureUrl: uploaded.secureUrl, publicId: uploaded.publicId };
+}
+
+export async function deleteProfileGalleryMedia(itemId) {
+  const user = auth.currentUser;
+  if (!user) throw new Error("Please sign in before removing gallery media.");
+  const token = await user.getIdToken();
+  const response = await fetch(`${IFSE_API_BASE}/api/media/profile-gallery-delete`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+    body: JSON.stringify({ itemId }),
+  });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok || !data.success) throw new Error(data.message || "The gallery media could not be deleted.");
+}

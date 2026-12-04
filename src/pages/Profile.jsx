@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { sendNotification } from "../utils/notificationHelper";
 import DashboardLayout from "../components/DashboardLayout";
 import ProfileHeader from "../components/ProfileHeader";
+import ProfileGallery from "../components/ProfileGallery";
 import DashboardStats from "../components/DashboardStats";
 import StoriesSection from "../components/StoriesSection";
 import CommunityHighlights from "../components/CommunityHighlights";
@@ -139,6 +140,8 @@ function Profile() {
   return (
     <DashboardLayout>
       <ProfileHeader profile={profile} />
+
+      <ProfileGallery userId={auth.currentUser?.uid} isOwner />
 
       <DashboardStats profile={profile ? { ...profile, postCount } : null} />
 
