@@ -38,6 +38,7 @@ const MIME_RESOURCE_TYPES = {
 
 const CATEGORY_RULES = {
   profilePhoto: { folder: "profilePhotos", private: false, resources: ["image"] },
+  profileGallery: { folder: "profileGallery", private: false, resources: ["image", "video"] },
   post: { folder: "posts", private: false, resources: ["image", "video"] },
   story: { folder: "stories", private: false, resources: ["image"] },
   chat: { folder: "chat", private: false, resources: ["image", "video", "raw"] },
@@ -124,11 +125,13 @@ router.post("/upload", requireMediaUser, upload.single("file"), async (req, res)
       });
     }
 
-    const maxSize = resourceType === "image"
-      ? 5 * 1024 * 1024
-      : resourceType === "video"
-        ? 50 * 1024 * 1024
-        : 10 * 1024 * 1024;
+    const maxSize = category === "profileGallery" && resourceType === "video"
+      ? 30 * 1024 * 1024
+      : resourceType === "image"
+        ? 5 * 1024 * 1024
+        : resourceType === "video"
+          ? 50 * 1024 * 1024
+          : 10 * 1024 * 1024;
 
     if (req.file.size > maxSize) {
       return res.status(413).json({
@@ -745,6 +748,44 @@ router.post("/partnership-contract-access", async (req, res) => {
     });
   } catch (error) {
     return res.status(500).json({ success: false, message: "Unable to authorize private contract access." });
+  }
+});
+
+router.post("/profile-gallery-delete", requireMediaUser, async (req, res) => {
+  try {
+    if (!CLOUD_NAME || !API_KEY || !API_SECRET) {
+      return res.status(503).json({ success: false, message: "Media deletion is not configured." });
+    }
+    const uid = req.firebaseUser.uid;
+    const itemId = String(req.body?.itemId || "");
+    if (!/^[A-Za-z0-9_-]{10,150}$/.test(itemId)) {
+      return res.status(400).json({ success: false, message: "A valid gallery item is required." });
+    }
+    const itemRef = firestore().collection("profileGallery").doc(itemId);
+    const itemSnapshot = await itemRef.get();
+    if (!itemSnapshot.exists) return res.status(404).json({ success: false, message: "Gallery item not found." });
+    const item = itemSnapshot.data() || {};
+    if (item.ownerId !== uid || !String(item.publicId || "").startsWith(`inclura/profileGallery/${uid}/`)) {
+      return res.status(403).json({ success: false, message: "You are not authorized to remove this media." });
+    }
+    const resourceType = item.resourceType === "video" ? "video" : item.resourceType === "image" ? "image" : "";
+    if (!resourceType) return res.status(400).json({ success: false, message: "The stored media type is invalid." });
+    const timestamp = String(Math.floor(Date.now() / 1000));
+    const params = { public_id: item.publicId, timestamp, type: "upload" };
+    const signature = signCloudinaryParams(params, API_SECRET);
+    const form = new URLSearchParams({ ...params, api_key: API_KEY, signature });
+    const providerResponse = await fetch(`https://api.cloudinary.com/v1_1/${CLOUD_NAME}/${resourceType}/destroy`, {
+      method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" }, body: form,
+    });
+    const providerResult = await providerResponse.json().catch(() => ({}));
+    if (!providerResponse.ok || !["ok", "not found"].includes(String(providerResult.result || "").toLowerCase())) {
+      return res.status(502).json({ success: false, message: "Cloud storage could not confirm media deletion. The gallery record was kept." });
+    }
+    await itemRef.delete();
+    return res.status(200).json({ success: true });
+  } catch (error) {
+    console.error("Profile gallery deletion failed:", error?.message || "Unknown error");
+    return res.status(500).json({ success: false, message: "Unable to remove this gallery item." });
   }
 });
 
