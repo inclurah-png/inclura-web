@@ -9,12 +9,12 @@ const secondaryButton = { ...button, background: "#334155" };
 
 export default function ProfileGallery({ userId, isOwner = false }) {
   const [items, setItems] = useState([]);
-  const [tab, setTab] = useState("photos");
   const [caption, setCaption] = useState("");
   const [selectedFile, setSelectedFile] = useState(null);
   const [previewUrl, setPreviewUrl] = useState("");
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
+  const [galleryOpen, setGalleryOpen] = useState(true);
   const inputRef = useRef(null);
 
   useEffect(() => {
@@ -47,13 +47,14 @@ export default function ProfileGallery({ userId, isOwner = false }) {
     if (previewUrl) URL.revokeObjectURL(previewUrl);
     setSelectedFile(file);
     setPreviewUrl(URL.createObjectURL(file));
-    setMessage("Media selected. Add an optional caption, then tap Save to gallery.");
+    setMessage("Media selected. Add its caption, then tap Save to gallery.");
   }
 
   function clearSelection() {
     if (previewUrl) URL.revokeObjectURL(previewUrl);
     setSelectedFile(null);
     setPreviewUrl("");
+    setCaption("");
     setMessage("Selection cancelled. Your existing gallery items are unchanged.");
   }
 
@@ -64,7 +65,7 @@ export default function ProfileGallery({ userId, isOwner = false }) {
       return;
     }
     const file = selectedFile;
-    const savedCaption = caption.trim().slice(0, 300);
+    const savedCaption = String(caption || "").trim().slice(0, 300);
     const mediaType = file.type.startsWith("video/") ? "video" : "image";
     setBusy(true);
     setMessage("Preparing your media…");
@@ -72,22 +73,30 @@ export default function ProfileGallery({ userId, isOwner = false }) {
       const uploaded = await uploadProfileGalleryMedia(file, (percent) => {
         setMessage(`Uploading ${file.name} — ${percent}%`);
       });
-      setMessage("Saving your gallery item…");
-      await addDoc(collection(db, "profileGallery"), {
+      if (!uploaded?.secureUrl || !uploaded?.publicId) throw new Error("The media upload did not return a valid saved file. Please retry.");
+      setMessage("Saving your media and caption to your gallery…");
+      const galleryRecord = {
         ownerId: userId,
         mediaType,
         secureUrl: uploaded.secureUrl,
         publicId: uploaded.publicId,
-        resourceType: uploaded.resourceType,
+        resourceType: uploaded.resourceType || mediaType,
         caption: savedCaption,
         visibility: "public",
         createdAt: serverTimestamp(),
-      });
+      };
+      const savedRecord = await addDoc(collection(db, "profileGallery"), galleryRecord);
+      setMessage("Checking that your gallery item was saved…");
+      // Keep the selection and caption until Firestore confirms the new record is readable.
+      const { getDoc, doc } = await import("firebase/firestore");
+      const confirmation = await getDoc(doc(db, "profileGallery", savedRecord.id));
+      if (!confirmation.exists()) throw new Error("The upload finished, but the gallery record could not be confirmed. Your caption has been kept; please retry or contact support before uploading again.");
       if (previewUrl) URL.revokeObjectURL(previewUrl);
       setSelectedFile(null);
       setPreviewUrl("");
       setCaption("");
-      setMessage("Saved successfully. Your media and caption are now in your gallery.");
+      setGalleryOpen(true);
+      setMessage(savedCaption ? "Saved successfully. Your media and caption are stored in your gallery." : "Saved successfully to your gallery.");
     } catch (error) {
       console.error("Profile gallery save failed:", error);
       setMessage(error?.message || "The media could not be saved. Your selection and caption have been kept so you can retry.");
@@ -103,39 +112,41 @@ export default function ProfileGallery({ userId, isOwner = false }) {
     catch (error) { console.error("Gallery item deletion failed:", error); setMessage(error?.message || "This item could not be removed. Please try again."); }
   }
 
-  const visibleItems = items.filter((item) => item.mediaType === (tab === "videos" ? "video" : "image"));
   return (
     <section style={{ ...panel, marginTop: 22 }} aria-label="Profile media gallery">
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 10 }}>
-        <div><h2 style={{ margin: 0 }}>Media gallery</h2><p style={{ margin: "6px 0 0", color: "#cbd5e1" }}>Photos and videos saved to this profile</p></div>
-        {isOwner && <button type="button" style={button} onClick={() => inputRef.current?.click()} disabled={busy}>＋ Choose photo or video</button>}
+        <div><h2 style={{ margin: 0 }}>Media gallery</h2><p style={{ margin: "6px 0 0", color: "#cbd5e1" }}>One gallery for all saved photos and videos</p></div>
+        <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+          <button type="button" style={secondaryButton} onClick={() => setGalleryOpen((open) => !open)} aria-expanded={galleryOpen} aria-controls="inclura-combined-gallery">▦ Gallery ({items.length})</button>
+          {isOwner && <button type="button" style={button} onClick={() => inputRef.current?.click()} disabled={busy}>＋ Upload media</button>}
+        </div>
       </div>
       {isOwner && <div style={{ marginTop: 14 }}>
         <input ref={inputRef} type="file" accept="image/jpeg,image/png,image/webp,image/gif,image/avif,video/mp4,video/webm,video/quicktime" onChange={handleFileSelection} disabled={busy} aria-label="Choose one photo or video" style={{ display: "none" }} />
         {selectedFile && <div style={{ marginTop: 12, padding: 12, border: "1px solid #475569", borderRadius: 12 }}>
           <p style={{ marginTop: 0, overflowWrap: "anywhere" }}><strong>Selected:</strong> {selectedFile.name}</p>
           {selectedFile.type.startsWith("video/") ? <video src={previewUrl} controls playsInline preload="metadata" style={{ width: "100%", maxHeight: 260, borderRadius: 10, background: "#020617" }} /> : <img src={previewUrl} alt="Preview of selected gallery photo" style={{ width: "100%", maxHeight: 260, objectFit: "contain", borderRadius: 10, background: "#020617" }} />}
-          <label htmlFor="inclura-gallery-caption" style={{ display: "block", margin: "12px 0 6px" }}>Caption (optional)</label>
-          <textarea id="inclura-gallery-caption" value={caption} onChange={(event) => setCaption(event.target.value)} maxLength={300} rows={3} placeholder="Write a caption for this photo or video" disabled={busy} style={{ width: "100%", boxSizing: "border-box", padding: 11, borderRadius: 9, border: "1px solid #64748b", background: "#020617", color: "white", resize: "vertical" }} />
+          <label htmlFor="inclura-gallery-caption" style={{ display: "block", margin: "12px 0 6px" }}>Caption for this {selectedFile.type.startsWith("video/") ? "video" : "photo"} (optional)</label>
+          <textarea id="inclura-gallery-caption" value={caption} onChange={(event) => setCaption(event.target.value)} maxLength={300} rows={3} placeholder="Write a caption that will be saved with this media" disabled={busy} style={{ width: "100%", boxSizing: "border-box", padding: 11, borderRadius: 9, border: "1px solid #64748b", background: "#020617", color: "white", resize: "vertical" }} />
           <p style={{ color: "#fbbf24", fontSize: 13, lineHeight: 1.5 }}>Gallery items are public to signed-in Inclura members. Do not upload private or sensitive media. Images up to 5 MB and videos up to 30 MB are supported.</p>
           <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
             <button type="button" style={button} onClick={saveToGallery} disabled={busy}>{busy ? "Saving…" : "Save to gallery"}</button>
             <button type="button" style={secondaryButton} onClick={clearSelection} disabled={busy}>Cancel</button>
           </div>
         </div>}
-        {!selectedFile && <p style={{ color: "#cbd5e1", fontSize: 13 }}>Choose a photo or video first. Preview it and add a caption before saving it to your gallery.</p>}
+        {!selectedFile && <p style={{ color: "#cbd5e1", fontSize: 13 }}>Choose a photo or video, add its caption, then save it. Uploading and gallery viewing are separate actions.</p>}
       </div>}
-      <div role="tablist" aria-label="Gallery media type" style={{ display: "flex", gap: 8, margin: "16px 0" }}>
-        {["photos", "videos"].map((value) => <button key={value} type="button" role="tab" aria-selected={tab === value} onClick={() => setTab(value)} style={{ ...button, background: tab === value ? "#0d9488" : "#334155" }}>{value === "photos" ? "Photos" : "Videos"}</button>)}
-      </div>
-      {busy && <p role="status" aria-live="polite">Saving media…</p>}
-      {message && <p role="status" aria-live="polite">{message}</p>}
-      {visibleItems.length === 0 ? <p style={{ color: "#cbd5e1" }}>No {tab} have been saved yet.</p> : <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill,minmax(140px,1fr))", gap: 12 }}>
-        {visibleItems.map((item) => <article key={item.id} style={{ minWidth: 0 }}>
-          {item.mediaType === "video" ? <video src={item.secureUrl} controls playsInline preload="metadata" aria-label={item.caption || "Profile video"} style={{ width: "100%", aspectRatio: "1", objectFit: "cover", borderRadius: 10, background: "#020617" }} /> : <a href={item.secureUrl} target="_blank" rel="noreferrer" aria-label={item.caption || "Open profile photo"}><img src={item.secureUrl} alt={item.caption || "Profile gallery photo"} loading="lazy" style={{ width: "100%", aspectRatio: "1", objectFit: "cover", borderRadius: 10 }} /></a>}
-          {item.caption && <p style={{ fontSize: 13, overflowWrap: "anywhere" }}>{item.caption}</p>}
-          {isOwner && <button type="button" onClick={() => removeItem(item)} style={{ ...button, background: "#991b1b", padding: "7px 10px", fontSize: 12 }}>Remove</button>}
-        </article>)}
+      {busy && <p role="status" aria-live="polite">{message}</p>}
+      {!busy && message && <p role="status" aria-live="polite">{message}</p>}
+      {galleryOpen && <div id="inclura-combined-gallery" style={{ marginTop: 16 }}>
+        <h3 style={{ margin: "0 0 12px" }}>Your photos and videos</h3>
+        {items.length === 0 ? <p style={{ color: "#cbd5e1" }}>No media has been saved yet.</p> : <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill,minmax(140px,1fr))", gap: 12 }}>
+          {items.map((item) => <article key={item.id} style={{ minWidth: 0 }}>
+            {item.mediaType === "video" ? <video src={item.secureUrl} controls playsInline preload="metadata" aria-label={item.caption || "Profile video"} style={{ width: "100%", aspectRatio: "1", objectFit: "cover", borderRadius: 10, background: "#020617" }} /> : <a href={item.secureUrl} target="_blank" rel="noreferrer" aria-label={item.caption || "Open profile photo"}><img src={item.secureUrl} alt={item.caption || "Profile gallery photo"} loading="lazy" style={{ width: "100%", aspectRatio: "1", objectFit: "cover", borderRadius: 10 }} /></a>}
+            <p style={{ fontSize: 13, overflowWrap: "anywhere", minHeight: 18 }}>{item.caption || " "}</p>
+            {isOwner && <button type="button" onClick={() => removeItem(item)} style={{ ...button, background: "#991b1b", padding: "7px 10px", fontSize: 12 }}>Remove</button>}
+          </article>)}
+        </div>}
       </div>}
     </section>
   );
