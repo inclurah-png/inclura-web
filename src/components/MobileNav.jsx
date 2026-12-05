@@ -8,7 +8,7 @@ function MobileNav() {
   const { t } = useTranslation();
 
   const items = [
-    { label: t("home"), path: "/", Icon: Home, color: "#38bdf8" },
+    { label: t("dashboard"), path: "/profile", Icon: Home, color: "#38bdf8" },
     { label: t("reels"), path: "/reels-system", Icon: Clapperboard, color: "#f472b6" },
     { label: t("createReelNav"), path: "/create-reel", Icon: Plus, color: "#4ade80" },
     { label: t("messages"), path: "/messages", Icon: MessageCircle, color: "#a78bfa" },
