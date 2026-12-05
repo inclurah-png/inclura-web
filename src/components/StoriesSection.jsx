@@ -36,7 +36,6 @@ function StoriesSection() {
           .filter((story) => expiryMillis(story.expiresAt) > now)
           .sort((a, b) => expiryMillis(a.createdAt) - expiryMillis(b.createdAt));
         setStories(active);
-        setActiveIndex((current) => current >= active.length ? -1 : current);
       },
       (error) => console.error("Stories subscription failed:", error)
     );
@@ -55,26 +54,30 @@ function StoriesSection() {
 
   const groups = useMemo(() => {
     const byUser = new Map();
-    stories.forEach((story, index) => {
+    stories.forEach((story) => {
       const key = story.userId || story.id;
-      if (!byUser.has(key)) byUser.set(key, { userId: key, userName: story.userName, profilePhoto: story.profilePhoto, firstIndex: index, items: [] });
+      if (!byUser.has(key)) byUser.set(key, { userId: key, userName: story.userName, profilePhoto: story.profilePhoto, firstStoryId: story.id, items: [] });
       byUser.get(key).items.push(story);
     });
     return Array.from(byUser.values());
   }, [stories]);
 
-  const openStory = useCallback((index) => {
-    const story = stories[index];
-    if (!story) return;
+  // Keep each member's stories together during playback.
+  const viewerStories = useMemo(() => groups.flatMap((group) => group.items), [groups]);
+
+  const openStory = useCallback((storyId) => {
+    const index = viewerStories.findIndex((item) => item.id === storyId);
+    const story = viewerStories[index];
+    if (!story || index < 0) return;
     setActiveIndex(index);
     setSeenStories((previous) => previous.includes(story.id) ? previous : [...previous, story.id]);
-  }, [stories]);
+  }, [viewerStories]);
 
   // Record each story as it becomes active, including automatic progression
   // and manual next/previous navigation inside the full-screen viewer.
   useEffect(() => {
     if (activeIndex < 0) return undefined;
-    const story = stories[activeIndex];
+    const story = viewerStories[activeIndex];
     const user = auth.currentUser;
     if (!story || !user || user.uid === story.userId) return undefined;
     let cancelled = false;
@@ -92,17 +95,18 @@ function StoriesSection() {
     recordView();
     setSeenStories((previous) => previous.includes(story.id) ? previous : [...previous, story.id]);
     return () => { cancelled = true; };
-  }, [activeIndex, stories]);
+  }, [activeIndex, viewerStories]);
 
   const nextStory = useCallback(() => {
-    setActiveIndex((current) => current >= 0 && current < stories.length - 1 ? current + 1 : -1);
-  }, [stories.length]);
+    setActiveIndex((current) => current >= 0 && current < viewerStories.length - 1 ? current + 1 : -1);
+  }, [viewerStories.length]);
 
   const previousStory = useCallback(() => {
     setActiveIndex((current) => current > 0 ? current - 1 : current);
   }, []);
 
-  const currentStory = activeIndex >= 0 ? stories[activeIndex] : null;
+  const currentStory = activeIndex >= 0 ? viewerStories[activeIndex] : null;
+  const closeStory = useCallback(() => setActiveIndex(-1), []);
 
   function badgeFor(story) {
     return story?.verified ? getVerificationBadge(story.badgeType) : null;
@@ -130,7 +134,7 @@ function StoriesSection() {
               <button
                 key={group.userId}
                 type="button"
-                onClick={() => openStory(group.firstIndex)}
+                onClick={() => openStory(group.firstStoryId)}
                 aria-label={`${group.userName || t("statsUser")} — ${t("stories")}`}
                 style={{ flex: "0 0 82px", width: "82px", border: 0, background: "transparent", color: "white", cursor: "pointer", padding: 0, textAlign: "center" }}
               >
@@ -149,11 +153,10 @@ function StoriesSection() {
       {currentStory && (
         <StoryViewer
           story={currentStory}
-          stories={stories}
-          activeIndex={activeIndex}
+          stories={viewerStories}
           onNext={nextStory}
           onPrevious={previousStory}
-          onClose={() => setActiveIndex(-1)}
+          onClose={closeStory}
         />
       )}
     </>
