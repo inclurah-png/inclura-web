@@ -7,7 +7,7 @@ const panel = { background: "#0f172a", border: "1px solid #334155", borderRadius
 const button = { border: 0, borderRadius: 10, padding: "10px 14px", fontWeight: 700, cursor: "pointer", background: "#0d9488", color: "white" };
 const secondaryButton = { ...button, background: "#334155" };
 
-export default function ProfileGallery({ userId, isOwner = false, showUploader = true }) {
+export default function ProfileGallery({ userId, isOwner = false, showUploader = true, showGallery = true }) {
   const [items, setItems] = useState([]);
   const [caption, setCaption] = useState("");
   const [selectedFile, setSelectedFile] = useState(null);
@@ -124,10 +124,9 @@ export default function ProfileGallery({ userId, isOwner = false, showUploader =
   return (
     <section style={{ ...panel, marginTop: 22 }} aria-label="Profile media gallery">
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 10 }}>
-        <div><h2 style={{ margin: 0 }}>Media gallery</h2><p style={{ margin: "6px 0 0", color: "#cbd5e1" }}>One gallery for all saved photos and videos</p></div>
+        <div><h2 style={{ margin: 0 }}>{showGallery ? "Media gallery" : "Upload photos and videos"}</h2><p style={{ margin: "6px 0 0", color: "#cbd5e1" }}>{showGallery ? "One gallery for all saved photos and videos" : "Choose media and add a caption before saving it to your gallery."}</p></div>
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-          <button type="button" style={secondaryButton} onClick={() => setGalleryOpen((open) => !open)} aria-expanded={galleryOpen} aria-controls="inclura-combined-gallery">▦ Gallery ({items.length})</button>
-          {isOwner && <button type="button" style={button} onClick={() => inputRef.current?.click()} disabled={busy}>＋ Upload media</button>}
+          {isOwner && showUploader && <button type="button" style={button} onClick={() => inputRef.current?.click()} disabled={busy}>＋ Upload media</button>}
         </div>
       </div>
       {isOwner && showUploader && <div style={{ marginTop: 14 }}>
@@ -147,7 +146,7 @@ export default function ProfileGallery({ userId, isOwner = false, showUploader =
       </div>}
       {busy && <p role="status" aria-live="polite">{message}</p>}
       {!busy && message && <p role="status" aria-live="polite">{message}</p>}
-      {galleryOpen && <div id="inclura-combined-gallery" style={{ marginTop: 16 }}>
+      {showGallery && galleryOpen && <div id="inclura-combined-gallery" style={{ marginTop: 16 }}>
         <h3 style={{ margin: "0 0 12px" }}>Your photos and videos</h3>
         {items.length === 0 ? <p style={{ color: "#cbd5e1" }}>No media has been saved yet.</p> : <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill,minmax(140px,1fr))", gap: 12 }}>
           {items.map((item) => <article key={item.id} style={{ minWidth: 0 }}>
