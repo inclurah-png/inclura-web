@@ -1292,7 +1292,7 @@ return (
 
 
     <p style={helpText}>
-      SOS alerts are sent to your saved active Trusted Contacts below. Manage that list in the Trusted Contacts section; do not enter a separate recipient here.
+      {t("sosTrustedNotice", { defaultValue: "SOS alerts are sent to your saved active Trusted Contacts below. Manage that list in the Trusted Contacts section; do not enter a separate recipient here." })}
     </p>
 
 
