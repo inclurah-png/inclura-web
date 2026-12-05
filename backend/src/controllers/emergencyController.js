@@ -14,8 +14,25 @@ import { publicNotificationStatus } from "../config/notificationConfig.js";
 import {
   dispatchSOSNotifications,
   sendSOSTestNotification,
+  previewSOSRecipients,
 } from "../services/sosNotificationService.js";
 
+// Authenticated, read-only preview for the owner of an existing SOS.
+export async function previewSOSNotificationRecipients(req, res) {
+  const emergencyId = String(req.params.emergencyId || '').trim();
+  if (!emergencyId) return res.status(400).json({ success: false, message: 'Emergency ID is required.' });
+  try {
+    const snapshot = await firestore().collection('emergencySOS').doc(emergencyId).get();
+    if (!snapshot.exists) return res.status(404).json({ success: false, message: 'Emergency SOS record was not found.' });
+    const emergency = snapshot.data() || {};
+    if (emergency.userId !== req.user.uid && req.user.token?.admin !== true) return res.status(403).json({ success: false, message: 'You may only preview recipients for your own SOS event.' });
+    const preview = await previewSOSRecipients({ ownerId: emergency.userId });
+    return res.status(200).json({ success: true, emergencyId, ...preview });
+  } catch (error) {
+    console.error('SOS recipient preview failed:', error?.message || error);
+    return res.status(500).json({ success: false, message: 'SOS recipient preview failed.' });
+  }
+}
 export async function notifySOS(req, res) {
   const emergencyId = String(req.params.emergencyId || "").trim();
 
