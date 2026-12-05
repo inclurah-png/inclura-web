@@ -123,12 +123,12 @@ const isAdmin = role === "admin";
 
       <button
         type="button"
-        aria-label={t("gallery", "Gallery")}
-        title={t("gallery", "Gallery")}
+        aria-label={t("gallery", { defaultValue: "Gallery" })}
+        title={t("gallery", { defaultValue: "Gallery" })}
         onClick={() => navigate("/gallery")}
         style={{ ...itemStyle, width: "100%", border: "none", textAlign: "left", font: "inherit" }}
       >
-        <><Icon name="gallery" /> {t("gallery", "Gallery")}</>
+        <><Icon name="gallery" /> {t("gallery", { defaultValue: "Gallery" })}</>
       </button>
 
       <button
