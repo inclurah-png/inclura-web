@@ -174,6 +174,7 @@ async function collectDirectoryRecipients(db, ownerId) {
 }
 
 // Read-only recipient preview. Never sends or modifies an SOS job.
+// Recipient counts are deduplicated by destination within each delivery channel.
 export async function previewSOSRecipients({ ownerId } = {}) {
   const config = getNotificationConfig();
   const directory = await collectDirectoryRecipients(firestore(), ownerId);
