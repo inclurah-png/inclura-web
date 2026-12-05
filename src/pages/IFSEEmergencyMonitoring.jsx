@@ -11,7 +11,7 @@ import { useTranslation } from "react-i18next";
 const SOS_BACKEND_URL = (import.meta.env.VITE_AI_BACKEND_URL || "https://inclura-ai-backend.onrender.com").replace(/\/+$/, "");
 
 function formatDate(value) {
-  if (!value) return t("ifseUnavailable");
+  if (!value) return "Unavailable";
 
   const date =
     typeof value?.toDate === "function"
@@ -21,19 +21,19 @@ function formatDate(value) {
         : null;
 
   if (!date || Number.isNaN(date.getTime())) {
-    return t("ifseUnavailable");
+    return "Unavailable";
   }
 
   return date.toLocaleString();
 }
 
-function displayValue(value, fallback = t("ifseUnavailable")) {
+function displayValue(value, fallback = "Unavailable") {
   if (value === null || value === undefined || value === "") {
     return fallback;
   }
 
   if (typeof value === "boolean") {
-    return value ? t("ifseYes") : t("ifseNo");
+    return value ? "Yes" : "No";
   }
 
   if (typeof value === "object") {
