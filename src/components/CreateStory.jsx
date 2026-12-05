@@ -223,20 +223,15 @@ async function submitMediaStory(file, mediaType) {
     }
     if (!file) return;
 
-    const maxBytes = mediaType === "image"
-      ? 10 * 1024 * 1024
-      : 100 * 1024 * 1024;
-
+    const maxBytes = mediaType === "image" ? 10 * 1024 * 1024 : 100 * 1024 * 1024;
     if (file.size > maxBytes) {
       alert(t(mediaType === "image" ? "storyImageTooLarge" : "storyVideoTooLarge"));
       return;
     }
-
     if (mediaType === "image" && !ALLOWED_STORY_IMAGE_TYPES.has(file.type)) {
       alert(t("storyImageTypeError"));
       return;
     }
-
     if (mediaType === "video" && !ALLOWED_STORY_VIDEO_TYPES.has(file.type)) {
       alert(t("storyVideoTypeError"));
       return;
@@ -244,30 +239,33 @@ async function submitMediaStory(file, mediaType) {
 
     setUploading(true);
 
-    const storagePath = `stories/${user.uid}/${Date.now()}-${file.name.replace(/[^a-zA-Z0-9._-]/g, "_")}`;
-    const storageRef = ref(storage, storagePath);
-    await uploadBytes(storageRef, file, { contentType: file.type });
-    const mediaUrl = await getDownloadURL(storageRef);
-
+    // Check the active-story limit before uploading so rejected posts do not
+    // leave orphaned media files in Firebase Storage.
     const userSnap = await getDoc(doc(db, "users", user.uid));
     const profile = userSnap.data();
-
     const storiesSnapshot = await getDocs(query(
       collection(db, "stories"),
       where("userId", "==", user.uid)
     ));
-
     const activeStories = storiesSnapshot.docs.filter((storyDoc) => {
       const expiresAt = storyDoc.data().expiresAt;
-      return expiresAt?.toMillis
-        ? expiresAt.toMillis() > Date.now()
-        : Number(expiresAt || 0) > Date.now();
+      const expiry = expiresAt?.toMillis
+        ? expiresAt.toMillis()
+        : expiresAt instanceof Date
+          ? expiresAt.getTime()
+          : Number(expiresAt || 0);
+      return expiry > Date.now();
     });
-
     if (activeStories.length >= 12) {
       alert(t("storyMaxActive"));
       return;
     }
+
+    const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, "_").slice(-120) || "story-media";
+    const storagePath = `stories/${user.uid}/${Date.now()}-${safeName}`;
+    const storageRef = ref(storage, storagePath);
+    await uploadBytes(storageRef, file, { contentType: file.type });
+    const mediaUrl = await getDownloadURL(storageRef);
 
     await addDoc(collection(db, "stories"), {
       userId: user.uid,
@@ -288,10 +286,7 @@ async function submitMediaStory(file, mediaType) {
       storyUrl: mediaUrl,
       mediaUrl,
       mediaType: file.type,
-      accessibility: {
-        highContrast,
-        largeText,
-      },
+      accessibility: { highContrast, largeText },
       createdAt: serverTimestamp(),
       expiresAt: Date.now() + 24 * 60 * 60 * 1000,
       views: [],

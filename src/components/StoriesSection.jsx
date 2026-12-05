@@ -1,268 +1,164 @@
-import { useEffect, useState } from "react";
-
+import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   collection,
+  doc,
+  getDoc,
   onSnapshot,
+  serverTimestamp,
+  setDoc,
 } from "firebase/firestore";
-
-import { db } from "../firebase";
-
-import {
-  getVerificationBadge,
-  getPremiumBadge,
-} from "../config/verificationTypes";
-
+import { auth, db } from "../firebase";
+import { getVerificationBadge, getPremiumBadge } from "../config/verificationTypes";
 import CreateStory from "./CreateStory";
 import StoryViewer from "./StoryViewer";
 import { useTranslation } from "react-i18next";
 
-function getStoryExpiryMillis(value) {
-  if (value && typeof value.toMillis === "function") {
-    return value.toMillis();
-  }
-  if (value instanceof Date) {
-    return value.getTime();
-  }
-  const numericValue = Number(value || 0);
-  return Number.isFinite(numericValue) ? numericValue : 0;
+function expiryMillis(value) {
+  if (value && typeof value.toMillis === "function") return value.toMillis();
+  if (value instanceof Date) return value.getTime();
+  const numeric = Number(value || 0);
+  return Number.isFinite(numeric) ? numeric : 0;
 }
 
 function StoriesSection() {
   const { t } = useTranslation();
-  const [stories, setStories] =
-    useState([]);
-
-  const [selectedStory, setSelectedStory] =
-    useState(null);
-
-  const [seenStories, setSeenStories] =
-    useState([]);
+  const [stories, setStories] = useState([]);
+  const [activeIndex, setActiveIndex] = useState(-1);
+  const [seenStories, setSeenStories] = useState([]);
 
   useEffect(() => {
-    const unsubscribe =
-      onSnapshot(
-        collection(
-          db,
-          "stories"
-        ),
-        (snapshot) => {
-          const now =
-            Date.now();
-
-          const data =
-            snapshot.docs
-              .map((doc) => ({
-                id: doc.id,
-                ...doc.data(),
-              }))
-              .filter(
-                (story) => getStoryExpiryMillis(story.expiresAt) > now
-              )
-              .slice(0, 12);
-
-          setStories(data);
-        }
-      );
-
-    return () =>
-      unsubscribe();
+    const unsubscribe = onSnapshot(
+      collection(db, "stories"),
+      (snapshot) => {
+        const now = Date.now();
+        const active = snapshot.docs
+          .map((item) => ({ id: item.id, ...item.data() }))
+          .filter((story) => expiryMillis(story.expiresAt) > now)
+          .sort((a, b) => expiryMillis(a.createdAt) - expiryMillis(b.createdAt));
+        setStories(active);
+      },
+      (error) => console.error("Stories subscription failed:", error)
+    );
+    return unsubscribe;
   }, []);
 
-  function openStory(story) {
-    setSelectedStory(story);
+  // Remove expired stories from an already-open feed even when Firestore has
+  // no new writes. Expiry is enforced by the published 24-hour timestamp.
+  useEffect(() => {
+    const timer = window.setInterval(() => {
+      const now = Date.now();
+      setStories((current) => current.filter((story) => expiryMillis(story.expiresAt) > now));
+    }, 15000);
+    return () => window.clearInterval(timer);
+  }, []);
 
-    if (
-      !seenStories.includes(
-        story.id
-      )
-    ) {
-      setSeenStories([
-        ...seenStories,
-        story.id,
-      ]);
-    }
+  const groups = useMemo(() => {
+    const byUser = new Map();
+    stories.forEach((story) => {
+      const key = story.userId || story.id;
+      if (!byUser.has(key)) byUser.set(key, { userId: key, userName: story.userName, profilePhoto: story.profilePhoto, firstStoryId: story.id, items: [] });
+      byUser.get(key).items.push(story);
+    });
+    return Array.from(byUser.values());
+  }, [stories]);
+
+  // Keep each member's stories together during playback.
+  const viewerStories = useMemo(() => groups.flatMap((group) => group.items), [groups]);
+
+  const openStory = useCallback((storyId) => {
+    const index = viewerStories.findIndex((item) => item.id === storyId);
+    const story = viewerStories[index];
+    if (!story || index < 0) return;
+    setActiveIndex(index);
+    setSeenStories((previous) => previous.includes(story.id) ? previous : [...previous, story.id]);
+  }, [viewerStories]);
+
+  // Record each story as it becomes active, including automatic progression
+  // and manual next/previous navigation inside the full-screen viewer.
+  useEffect(() => {
+    if (activeIndex < 0) return undefined;
+    const story = viewerStories[activeIndex];
+    const user = auth.currentUser;
+    if (!story || !user || user.uid === story.userId) return undefined;
+    let cancelled = false;
+    const recordView = async () => {
+      try {
+        const viewRef = doc(db, "stories", story.id, "views", user.uid);
+        const existing = await getDoc(viewRef);
+        if (!cancelled && !existing.exists()) {
+          await setDoc(viewRef, { userId: user.uid, viewedAt: serverTimestamp() });
+        }
+      } catch (error) {
+        console.warn("Story view receipt could not be saved:", error);
+      }
+    };
+    recordView();
+    setSeenStories((previous) => previous.includes(story.id) ? previous : [...previous, story.id]);
+    return () => { cancelled = true; };
+  }, [activeIndex, viewerStories]);
+
+  const nextStory = useCallback(() => {
+    setActiveIndex((current) => current >= 0 && current < viewerStories.length - 1 ? current + 1 : -1);
+  }, [viewerStories.length]);
+
+  const previousStory = useCallback(() => {
+    setActiveIndex((current) => current > 0 ? current - 1 : current);
+  }, []);
+
+  const currentStory = activeIndex >= 0 ? viewerStories[activeIndex] : null;
+  const closeStory = useCallback(() => setActiveIndex(-1), []);
+
+  function badgeFor(story) {
+    return story?.verified ? getVerificationBadge(story.badgeType) : null;
   }
 
-  function getBadge(story) {
-  if (!story?.verified) return null;
+  function premiumFor(story) {
+    return story?.premium ? getPremiumBadge(story.premiumTier) : null;
+  }
 
-  return getVerificationBadge(story.badgeType);
-}
-
-  function getPremium(story) {
-  if (!story?.premium)
-    return null;
-
-  return getPremiumBadge(
-    story.premiumTier
-  );
-}
   return (
     <>
-      <div
-        style={{
-          background:
-            "#0f172a",
-          color: "white",
-          padding: "20px",
-          borderRadius:
-            "16px",
-          marginBottom:
-            "20px",
-        }}
+      <section
+        aria-label={t("stories")}
+        style={{ background: "#0f172a", color: "white", padding: "16px", borderRadius: "16px", marginBottom: "20px" }}
       >
-        <h3>
-          📸 {t("stories")}
-        </h3>
-
+        <h3 style={{ marginTop: 0 }}>📸 {t("stories")}</h3>
         <CreateStory />
-
-        <div
-          style={{
-            display:
-              "flex",
-            gap: "14px",
-            overflowX:
-              "auto",
-            paddingTop:
-              "12px",
-          }}
-        >
-          {stories.length ===
-          0 ? (
-            <div>
-              {t("noActiveStories")}
-            </div>
-          ) : (
-            stories.map(
-              (story) => (
-                <div
-                  key={
-                    story.id
-                  }
-                  role="button"
-                  tabIndex={0}
-                  aria-label={`${story.userName || t("statsUser")} — ${t("stories")}`}
-                  onClick={() =>
-                    openStory(
-                      story
-                    )
-                  }
-                  onKeyDown={(event) => {
-                    if (event.key === "Enter" || event.key === " ") {
-                      event.preventDefault();
-                      openStory(story);
-                    }
-                  }}
-                  style={{
-                    minWidth:
-                      "90px",
-                    textAlign:
-                      "center",
-                    cursor:
-                      "pointer",
-                  }}
-                >
-                  <div
-                    style={{
-                      width:
-                        "72px",
-                      height:
-                        "72px",
-                      borderRadius:
-                        "50%",
-                      border:
-                        seenStories.includes(
-                          story.id
-                        )
-                          ? "3px solid #64748b"
-                          : "3px solid #38bdf8",
-                      background:
-                        "#1e293b",
-                      display:
-                        "flex",
-                      justifyContent:
-                        "center",
-                      alignItems:
-                        "center",
-                      margin:
-                        "0 auto",
-                      overflow:
-                        "hidden",
-                    }}
-                  >
-                    {story.storyType ===
-                      "image" &&
-                    story.storyUrl ? (
-                      <img
-                        src={
-                          story.storyUrl
-                        }
-                        alt={t("storyImageAlt")}
-                        style={{
-                          width:
-                            "100%",
-                          height:
-                            "100%",
-                          objectFit:
-                            "cover",
-                        }}
-                      />
-                    ) : (
-                      <span
-                        style={{
-                          fontSize:
-                            "24px",
-                          fontWeight:
-                            "700",
-                        }}
-                      >
-                        {story.userName?.charAt(
-                          0
-                        )}
-                      </span>
-                    )}
-                  </div>
-
-                  <div
-                    style={{
-                      marginTop:
-                        "4px",
-                      fontSize:
-                        "11px",
-                    }}
-                  >
-                    {
-                      story.userName
-                    }
-                  </div>
-
-                  <div>
-                    {getBadge(
-                      story
-                    )}
-                    {" "}
-                    {getPremium(
-                      story
-                    )}
-                  </div>
-                </div>
-              )
-            )
-          )}
+        <div style={{ display: "flex", gap: "14px", overflowX: "auto", padding: "8px 2px 4px", WebkitOverflowScrolling: "touch" }}>
+          {groups.length === 0 ? (
+            <div style={{ color: "#cbd5e1", padding: "8px 0" }}>{t("noActiveStories")}</div>
+          ) : groups.map((group) => {
+            const latest = group.items[group.items.length - 1];
+            const isSeen = group.items.every((item) => seenStories.includes(item.id));
+            return (
+              <button
+                key={group.userId}
+                type="button"
+                onClick={() => openStory(group.firstStoryId)}
+                aria-label={`${group.userName || t("statsUser")} — ${t("stories")}`}
+                style={{ flex: "0 0 82px", width: "82px", border: 0, background: "transparent", color: "white", cursor: "pointer", padding: 0, textAlign: "center" }}
+              >
+                <span style={{ display: "flex", width: "70px", height: "70px", margin: "0 auto", borderRadius: "50%", padding: "3px", boxSizing: "border-box", background: isSeen ? "#64748b" : "linear-gradient(135deg,#16a34a,#14b8a6,#eab308)" }}>
+                  <span style={{ display: "grid", placeItems: "center", width: "100%", height: "100%", borderRadius: "50%", overflow: "hidden", background: "#1e293b", border: "2px solid #0f172a" }}>
+                    {group.profilePhoto ? <img src={group.profilePhoto} alt="" style={{ width: "100%", height: "100%", objectFit: "cover" }} /> : latest.storyType === "image" && latest.storyUrl ? <img src={latest.storyUrl} alt="" style={{ width: "100%", height: "100%", objectFit: "cover" }} /> : <strong style={{ fontSize: "24px" }}>{(group.userName || "?").charAt(0).toUpperCase()}</strong>}
+                  </span>
+                </span>
+                <span style={{ display: "block", marginTop: "5px", fontSize: "11px", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{group.userId === auth.currentUser?.uid ? t("yourStory", { defaultValue: "Your story" }) : group.userName}</span>
+                <span style={{ display: "block", fontSize: "10px" }}>{badgeFor(latest)} {premiumFor(latest)}</span>
+              </button>
+            );
+          })}
         </div>
-      </div>
-
-      <StoryViewer
-        story={
-          selectedStory
-        }
-        onClose={() =>
-          setSelectedStory(
-            null
-          )
-        }
-      />
+      </section>
+      {currentStory && (
+        <StoryViewer
+          story={currentStory}
+          stories={viewerStories}
+          onNext={nextStory}
+          onPrevious={previousStory}
+          onClose={closeStory}
+        />
+      )}
     </>
   );
 }

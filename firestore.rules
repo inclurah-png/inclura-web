@@ -848,6 +848,23 @@ service cloud.firestore {
                       'views'
                     ]);
       allow update, delete: if false;
+
+      // A member may record one view per story. Only the story owner can list
+      // viewer receipts; viewers can read only their own receipt.
+      match /views/{viewerId} {
+        allow get: if isActiveAccount()
+          && (request.auth.uid == viewerId
+              || request.auth.uid == get(/databases/$(database)/documents/stories/$(storyId)).data.userId);
+        allow list: if isActiveAccount()
+          && request.auth.uid == get(/databases/$(database)/documents/stories/$(storyId)).data.userId;
+        allow create: if isActiveAccount()
+          && request.auth.uid == viewerId
+          && request.resource.data.userId == request.auth.uid
+          && request.resource.data.viewedAt is timestamp
+          && request.resource.data.keys().hasOnly(['userId', 'viewedAt'])
+          && request.auth.uid != get(/databases/$(database)/documents/stories/$(storyId)).data.userId;
+        allow update, delete: if false;
+      }
     }
 
     // Advertising records are owned by the submitting advertiser and moderated by administrators.
