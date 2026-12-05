@@ -43,6 +43,16 @@ function StoriesSection() {
     return unsubscribe;
   }, []);
 
+  // Remove expired stories from an already-open feed even when Firestore has
+  // no new writes. Expiry is enforced by the published 24-hour timestamp.
+  useEffect(() => {
+    const timer = window.setInterval(() => {
+      const now = Date.now();
+      setStories((current) => current.filter((story) => expiryMillis(story.expiresAt) > now));
+    }, 15000);
+    return () => window.clearInterval(timer);
+  }, []);
+
   const groups = useMemo(() => {
     const byUser = new Map();
     stories.forEach((story, index) => {
@@ -53,27 +63,36 @@ function StoriesSection() {
     return Array.from(byUser.values());
   }, [stories]);
 
-  const openStory = useCallback(async (index) => {
+  const openStory = useCallback((index) => {
     const story = stories[index];
     if (!story) return;
     setActiveIndex(index);
     setSeenStories((previous) => previous.includes(story.id) ? previous : [...previous, story.id]);
-
-    const user = auth.currentUser;
-    if (!user || user.uid === story.userId) return;
-    try {
-      const viewRef = doc(db, "stories", story.id, "views", user.uid);
-      const existing = await getDoc(viewRef);
-      if (!existing.exists()) {
-        await setDoc(viewRef, {
-          userId: user.uid,
-          viewedAt: serverTimestamp(),
-        });
-      }
-    } catch (error) {
-      console.warn("Story view receipt could not be saved:", error);
-    }
   }, [stories]);
+
+  // Record each story as it becomes active, including automatic progression
+  // and manual next/previous navigation inside the full-screen viewer.
+  useEffect(() => {
+    if (activeIndex < 0) return undefined;
+    const story = stories[activeIndex];
+    const user = auth.currentUser;
+    if (!story || !user || user.uid === story.userId) return undefined;
+    let cancelled = false;
+    const recordView = async () => {
+      try {
+        const viewRef = doc(db, "stories", story.id, "views", user.uid);
+        const existing = await getDoc(viewRef);
+        if (!cancelled && !existing.exists()) {
+          await setDoc(viewRef, { userId: user.uid, viewedAt: serverTimestamp() });
+        }
+      } catch (error) {
+        console.warn("Story view receipt could not be saved:", error);
+      }
+    };
+    recordView();
+    setSeenStories((previous) => previous.includes(story.id) ? previous : [...previous, story.id]);
+    return () => { cancelled = true; };
+  }, [activeIndex, stories]);
 
   const nextStory = useCallback(() => {
     setActiveIndex((current) => current >= 0 && current < stories.length - 1 ? current + 1 : -1);
@@ -120,7 +139,7 @@ function StoriesSection() {
                     {group.profilePhoto ? <img src={group.profilePhoto} alt="" style={{ width: "100%", height: "100%", objectFit: "cover" }} /> : latest.storyType === "image" && latest.storyUrl ? <img src={latest.storyUrl} alt="" style={{ width: "100%", height: "100%", objectFit: "cover" }} /> : <strong style={{ fontSize: "24px" }}>{(group.userName || "?").charAt(0).toUpperCase()}</strong>}
                   </span>
                 </span>
-                <span style={{ display: "block", marginTop: "5px", fontSize: "11px", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{group.userId === auth.currentUser?.uid ? t("yourStory") : group.userName}</span>
+                <span style={{ display: "block", marginTop: "5px", fontSize: "11px", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{group.userId === auth.currentUser?.uid ? t("yourStory", { defaultValue: "Your story" }) : group.userName}</span>
                 <span style={{ display: "block", fontSize: "10px" }}>{badgeFor(latest)} {premiumFor(latest)}</span>
               </button>
             );
