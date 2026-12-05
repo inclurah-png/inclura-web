@@ -173,6 +173,37 @@ async function collectDirectoryRecipients(db, ownerId) {
   return { recipients, warnings };
 }
 
+// Read-only recipient preview. Never sends or modifies an SOS job.
+export async function previewSOSRecipients({ ownerId } = {}) {
+  const config = getNotificationConfig();
+  const directory = await collectDirectoryRecipients(firestore(), ownerId);
+  const seen = new Set();
+  const recipients = [];
+  const counts = { sms: 0, email: 0, push: 0 };
+  let activeContactsWithoutDestination = 0;
+  const maskPhone = (value) => {
+    const digits = String(value || '').replace(/\D/g, '');
+    return digits ? '*'.repeat(Math.max(0, digits.length - 4)) + digits.slice(-4) : '';
+  };
+  const maskEmail = (value) => {
+    const email = String(value || '');
+    const at = email.indexOf('@');
+    return at > 0 ? email[0] + '***' + email.slice(at) : '';
+  };
+  for (const contact of directory.recipients) {
+    const phone = normalizePhone(contact.phone);
+    const email = normalizeEmail(contact.email);
+    const linkedUserId = safeString(contact.linkedUserId);
+    if (!phone && !email && !linkedUserId) { activeContactsWithoutDestination += 1; continue; }
+    const channels = [];
+    if (phone) { const key = 'sms:' + phone; if (!seen.has(key)) { seen.add(key); counts.sms += 1; } channels.push('sms'); }
+    if (email) { const key = 'email:' + email; if (!seen.has(key)) { seen.add(key); counts.email += 1; } channels.push('email'); }
+    if (linkedUserId) { const key = 'push:' + linkedUserId; if (!seen.has(key)) { seen.add(key); counts.push += 1; } channels.push('push'); }
+    recipients.push({ name: contact.name, channels, phoneMasked: maskPhone(phone), emailMasked: maskEmail(email), hasLinkedPushAccount: Boolean(linkedUserId) });
+  }
+  return { readOnly: true, sendsNothing: true, counts, activeTrustedContactCount: directory.recipients.length, activeContactsWithoutDestination, recipients, configuration: { smsConfigured: config.sms.configured, smsProvider: config.sms.provider, emailConfigured: config.email.configured, emailProvider: config.email.provider }, warnings: directory.warnings };
+}
+
 // =======================================================
 // Job claiming
 // =======================================================
