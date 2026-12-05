@@ -629,8 +629,8 @@ function SOS() {
             accuracy: emergencyLocation.accuracy,
             locationSource: emergencyLocation.locationSource,
             locationCapturedAt: emergencyLocation.locationCapturedAt,
-            gps{t("sosLatitude", { defaultValue: "Latitude" })}: Number(emergencyLocation.latitude) || 0,
-            gps{t("sosLongitude", { defaultValue: "Longitude" })}: Number(emergencyLocation.longitude) || 0,
+            gpsLatitude: Number(emergencyLocation.latitude) || 0,
+            gpsLongitude: Number(emergencyLocation.longitude) || 0,
             responderNotes:
               sosForm.responderNotes ||
               "",
@@ -754,8 +754,8 @@ function SOS() {
         accuracy: emergencyLocation.accuracy,
         locationSource: emergencyLocation.locationSource,
         locationCapturedAt: emergencyLocation.locationCapturedAt,
-        gps{t("sosLatitude", { defaultValue: "Latitude" })}: Number(emergencyLocation.latitude) || 0,
-        gps{t("sosLongitude", { defaultValue: "Longitude" })}: Number(emergencyLocation.longitude) || 0,
+        gpsLatitude: Number(emergencyLocation.latitude) || 0,
+        gpsLongitude: Number(emergencyLocation.longitude) || 0,
         responderNotes:
           sosForm.responderNotes ||
           "",
