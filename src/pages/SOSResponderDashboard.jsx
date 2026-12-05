@@ -63,7 +63,7 @@ function SOSResponderDashboard() {
           ) : (
             activeEmergencies.map((item) => (
               <article key={item.id} style={itemCard}>
-                <strong>{item.emergencyType || "Emergency" })}</strong>
+                <strong>{item.emergencyType || t("sosEmergency", { defaultValue: "Emergency" })}</strong>
                 <p>{t("sosPriority", { defaultValue: "Priority" })}: {item.priority || t("sosUnknown", { defaultValue: "Unknown" })}</p>
                 <p>{t("sosLocation", { defaultValue: "Location" })}: {item.location || t("sosUnknown", { defaultValue: "Unknown" })}</p>
                 <p>{t("sosStatus", { defaultValue: "Status" })}: {item.status || t("sosUnknown", { defaultValue: "Unknown" })}</p>
@@ -75,7 +75,7 @@ function SOSResponderDashboard() {
 
         <section style={card}>
           <h2>{t("sosAssignedEmergencies", { defaultValue: "🚑 Assigned Emergencies" })}</h2>
-          <p>Total: {assignedEmergencies.length}</p>
+          <p>{t("sosTotal", { defaultValue: "Total" })}: {assignedEmergencies.length}</p>
 
           {assignedEmergencies.length === 0 ? (
             <p>{t("sosNoAssignedEmergencies", { defaultValue: "No assigned emergencies." })}</p>
@@ -83,11 +83,11 @@ function SOSResponderDashboard() {
             assignedEmergencies.map((item) => (
               <article key={item.id} style={itemCard}>
                 <strong>{item.emergencyType || "Emergency"}</strong>
-                <p>Priority: {item.priority || "Unknown"}</p>
+                <p>{t("sosPriority", { defaultValue: "Priority" })}: {item.priority || t("sosUnknown", { defaultValue: "Unknown" })}</p>
                 <p>{t("sosAssignedTo", { defaultValue: "Assigned To" })}: {item.assignedResponder || t("sosNotDisclosed", { defaultValue: "Not disclosed" })}</p>
                 <p>{t("sosAgency", { defaultValue: "Agency" })}: {item.assignedAgency || t("sosNotDisclosed", { defaultValue: "Not disclosed" })}</p>
-                <p>Location: {item.location || "Unknown"}</p>
-                <p>Status: {item.status || "Unknown"}</p>
+                <p>{t("sosLocation", { defaultValue: "Location" })}: {item.location || t("sosUnknown", { defaultValue: "Unknown" })}</p>
+                <p>{t("sosStatus", { defaultValue: "Status" })}: {item.status || t("sosUnknown", { defaultValue: "Unknown" })}</p>
               </article>
             ))
           )}
