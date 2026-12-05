@@ -16,6 +16,7 @@ import app, { auth, db } from "./firebase";
 
 const PUSH_VAPID_KEY = import.meta.env.VITE_FIREBASE_VAPID_KEY || "";
 
+const Gallery = lazy(() => import("./pages/Gallery"));
 const ResponderIncidentReport = lazy(() => import("./pages/ResponderIncidentReport"));
 const FamilyEmergencyDashboard = lazy(() => import("./pages/FamilyEmergencyDashboard"));
 const FamilyEmergencyTimeline = lazy(() => import("./pages/FamilyEmergencyTimeline"));
@@ -314,6 +315,15 @@ function App() {
         element={
           <ProtectedRoute>
             <Profile />
+          </ProtectedRoute>
+        }
+      />
+
+      <Route
+        path="/gallery"
+        element={
+          <ProtectedRoute>
+            <Gallery />
           </ProtectedRoute>
         }
       />
