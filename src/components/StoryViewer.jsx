@@ -4,7 +4,7 @@ import { collection, getDoc, onSnapshot, doc } from "firebase/firestore";
 import { auth, db } from "../firebase";
 import { getVerificationBadge, getPremiumBadge, getVerificationMetadata } from "../config/verificationTypes";
 
-function StoryViewer({ story, stories = [], activeIndex = 0, onNext, onPrevious, onClose }) {
+function StoryViewer({ story, stories = [], onNext, onPrevious, onClose }) {
   const { t } = useTranslation();
   const dialogRef = useRef(null);
   const closeButtonRef = useRef(null);
