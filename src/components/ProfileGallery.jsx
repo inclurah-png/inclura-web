@@ -7,7 +7,7 @@ const panel = { background: "#0f172a", border: "1px solid #334155", borderRadius
 const button = { border: 0, borderRadius: 10, padding: "10px 14px", fontWeight: 700, cursor: "pointer", background: "#0d9488", color: "white" };
 const secondaryButton = { ...button, background: "#334155" };
 
-export default function ProfileGallery({ userId, isOwner = false }) {
+export default function ProfileGallery({ userId, isOwner = false, showUploader = true }) {
   const [items, setItems] = useState([]);
   const [caption, setCaption] = useState("");
   const [selectedFile, setSelectedFile] = useState(null);
@@ -108,8 +108,17 @@ export default function ProfileGallery({ userId, isOwner = false }) {
   async function removeItem(item) {
     if (!isOwner || auth.currentUser?.uid !== userId) return;
     if (!window.confirm("Remove this item from your gallery?")) return;
-    try { await deleteProfileGalleryMedia(item.id); }
-    catch (error) { console.error("Gallery item deletion failed:", error); setMessage(error?.message || "This item could not be removed. Please try again."); }
+    const previousItems = items;
+    setItems((current) => current.filter((entry) => entry.id !== item.id));
+    setMessage("Removing media…");
+    try {
+      await deleteProfileGalleryMedia(item.id);
+      setMessage("Media removed from your gallery.");
+    } catch (error) {
+      console.error("Gallery item deletion failed:", error);
+      setItems(previousItems);
+      setMessage(error?.message || "This item could not be removed. Please try again.");
+    }
   }
 
   return (
@@ -121,7 +130,7 @@ export default function ProfileGallery({ userId, isOwner = false }) {
           {isOwner && <button type="button" style={button} onClick={() => inputRef.current?.click()} disabled={busy}>＋ Upload media</button>}
         </div>
       </div>
-      {isOwner && <div style={{ marginTop: 14 }}>
+      {isOwner && showUploader && <div style={{ marginTop: 14 }}>
         <input ref={inputRef} type="file" accept="image/jpeg,image/png,image/webp,image/gif,image/avif,video/mp4,video/webm,video/quicktime" onChange={handleFileSelection} disabled={busy} aria-label="Choose one photo or video" style={{ display: "none" }} />
         {selectedFile && <div style={{ marginTop: 12, padding: 12, border: "1px solid #475569", borderRadius: 12 }}>
           <p style={{ marginTop: 0, overflowWrap: "anywhere" }}><strong>Selected:</strong> {selectedFile.name}</p>
