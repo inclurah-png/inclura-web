@@ -141,7 +141,7 @@ function Profile() {
     <DashboardLayout>
       <ProfileHeader profile={profile} />
 
-      <ProfileGallery userId={auth.currentUser?.uid} isOwner />
+      <ProfileGallery userId={auth.currentUser?.uid} isOwner showUploader showGallery={false} />
 
       <DashboardStats profile={profile ? { ...profile, postCount } : null} />
 
