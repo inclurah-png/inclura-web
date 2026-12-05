@@ -76,7 +76,7 @@ function ShareLiveLocation() {
           fontWeight: "700",
         }}
       >
-        {loading ? "{t("shareLocationUpdating", { defaultValue: "Updating..." })}" : "{t("shareLocationButton", { defaultValue: "Share Current Location" })}"}
+        {loading ? t("shareLocationUpdating", { defaultValue: "Updating..." }) : t("shareLocationButton", { defaultValue: "Share Current Location" })}
       </button>
     </div>
   );
