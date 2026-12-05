@@ -16,7 +16,7 @@ setDoc,
 serverTimestamp,
 } from "firebase/firestore";
 
-import { auth, db } from "../firebase";
+import { auth, authPersistenceReady, db } from "../firebase";
 
 import {
 getAuthErrorInfo,
@@ -70,7 +70,8 @@ const [submitting, setSubmitting] = useState(false);
 useEffect(() => {
   let active = true;
 
-  getRedirectResult(auth)
+  authPersistenceReady
+    .then(() => getRedirectResult(auth))
     .then(async (result) => {
       if (!active || !result?.user) return;
 
@@ -195,6 +196,7 @@ setSubmitting(true);
 
 try {
 
+await authPersistenceReady;
 const userCredential =
 await createUserWithEmailAndPassword(
 auth,
@@ -304,6 +306,8 @@ const isMobileBrowser =
   /Android|iPhone|iPad|iPod/i.test(
     navigator.userAgent
   );
+
+await authPersistenceReady;
 
 if (isMobileBrowser) {
   await signInWithRedirect(auth, googleProvider);
