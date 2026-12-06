@@ -900,10 +900,17 @@ function Feed() {
 
   return (
     <div
+      className="inclura-feed-full-width"
       style={{
-        padding: "24px",
-        maxWidth: "720px",
-        margin: "0 auto",
+        display: "flex",
+        flexDirection: "column",
+        alignItems: "stretch",
+        width: "100%",
+        minWidth: 0,
+        maxWidth: "none",
+        padding: 0,
+        margin: 0,
+        boxSizing: "border-box",
       }}
     >
       <StoriesSection />
