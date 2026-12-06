@@ -50,6 +50,7 @@ const isEnterprise = role === "enterprise";
 const isAdmin = role === "admin";
 
   const [loggingOut, setLoggingOut] = useState(false);
+  const [navigationOpen, setNavigationOpen] = useState(false);
 
   async function handleLogout() {
     if (loggingOut) return;
@@ -79,9 +80,10 @@ const isAdmin = role === "admin";
   return (
     <div
       style={{
-        width: "260px",
+        width: "240px",
+        minWidth: "220px",
         background: "#0f172a",
-        padding: "20px",
+        padding: "16px",
         borderRadius: "20px",
         overflowY: "auto",
         maxHeight: "95vh",
@@ -111,6 +113,17 @@ const isAdmin = role === "admin";
         <><Icon name="logout" /> {loggingOut ? t("loading") : t("logout")}</>
       </button>
 
+      <button
+        type="button"
+        aria-expanded={navigationOpen}
+        aria-controls="inclura-sidebar-links"
+        onClick={() => setNavigationOpen((open) => !open)}
+        style={{ ...itemStyle, width: "100%", border: "1px solid #334155", textAlign: "left", display: "flex", alignItems: "center", justifyContent: "space-between", gap: "10px", background: "#134e4a", marginTop: "8px" }}
+      >
+        <span><Icon name="menu" /> {t("navigation", { defaultValue: "Navigation" })}</span>
+        <Icon name={navigationOpen ? "chevron-up" : "chevron-down"} />
+      </button>
+      <div id="inclura-sidebar-links" hidden={!navigationOpen}>
       <button
         type="button"
         aria-label={t("dashboard")}
@@ -321,6 +334,7 @@ const isAdmin = role === "admin";
         <><Icon name="sos" /> {t("sos")}</>
       </button>
 
+      </div>
     </div>
   );
 }
