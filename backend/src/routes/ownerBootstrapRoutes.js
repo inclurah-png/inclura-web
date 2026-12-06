@@ -13,7 +13,7 @@ router.post("/bootstrap-owner", async (req, res) => {
   }
 
   const authorization = req.headers.authorization || "";
-  const match = authorization.match(/^Bearer\\s+(.+)$/i);
+  const match = authorization.match(/^Bearer\s+(.+)$/i);
   if (!match) {
     return res.status(401).json({ success: false, message: "A signed-in owner session is required." });
   }
