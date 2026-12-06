@@ -25,6 +25,14 @@ import {
   getDownloadURL,
 } from "firebase/storage";
 
+// Mirror Firestore rules' Map.get(key, default) behavior exactly. A stored null
+// must remain null; replacing it with a client default can fail the rules check.
+function profileRuleValue(profile, key, fallback) {
+  return profile && Object.prototype.hasOwnProperty.call(profile, key)
+    ? profile[key]
+    : fallback;
+}
+
 const ALLOWED_STORY_IMAGE_TYPES = new Set([
   "image/jpeg",
   "image/png",
@@ -146,16 +154,11 @@ auth.currentUser;
       user.photoURL ||
       "",
 
-    verified:
-  profile?.verified ||
-  false,
-
-badgeType: profile?.badgeType || "",
+    verified: profileRuleValue(profile, "verified", false),
+    badgeType: profileRuleValue(profile, "badgeType", ""),
 
 
-    role:
-      profile?.role ||
-      "user",
+    role: profileRuleValue(profile, "role", "user"),
 
     category:
       profile?.category ||
@@ -164,13 +167,8 @@ badgeType: profile?.badgeType || "",
     accessibilityNeeds:
       profile?.accessibilityNeeds || [],
 
-    premium:
-      profile?.premium ||
-      false,
-
-    premiumTier:
-      profile?.premiumTier ||
-      "",
+    premium: profileRuleValue(profile, "premium", false),
+    premiumTier: profileRuleValue(profile, "premiumTier", ""),
 
       storyType: "text",
 
@@ -210,6 +208,7 @@ badgeType: profile?.badgeType || "",
 }
 
 async function submitMediaStory(file, mediaType) {
+  let stage = "checking account";
   try {
     const user = auth.currentUser;
     if (!user) {
@@ -233,6 +232,7 @@ async function submitMediaStory(file, mediaType) {
     }
 
     setUploading(true);
+    stage = "checking active Story limit";
 
     // Check the active-story limit before uploading so rejected posts do not
     // leave orphaned media files in Firebase Storage.
@@ -256,23 +256,25 @@ async function submitMediaStory(file, mediaType) {
       return;
     }
 
+    stage = "uploading image to Firebase Storage";
     const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, "_").slice(-120) || "story-media";
     const storagePath = `stories/${user.uid}/${Date.now()}-${safeName}`;
     const storageRef = ref(storage, storagePath);
     await uploadBytes(storageRef, file, { contentType: file.type });
     const mediaUrl = await getDownloadURL(storageRef);
 
+    stage = "saving Story details to Firestore";
     await addDoc(collection(db, "stories"), {
       userId: user.uid,
       userName: profile?.fullName || user.displayName || "Inclura User",
       profilePhoto: profile?.profilePhoto || profile?.photoURL || user.photoURL || "",
-      verified: profile?.verified || false,
-      badgeType: profile?.badgeType || "",
-      role: profile?.role || "user",
+      verified: profileRuleValue(profile, "verified", false),
+      badgeType: profileRuleValue(profile, "badgeType", ""),
+      role: profileRuleValue(profile, "role", "user"),
       category: profile?.category || "Member",
       accessibilityNeeds: profile?.accessibilityNeeds || [],
-      premium: profile?.premium || false,
-      premiumTier: profile?.premiumTier || "",
+      premium: profileRuleValue(profile, "premium", false),
+      premiumTier: profileRuleValue(profile, "premiumTier", ""),
       storyType: mediaType,
       storyText: storyText.trim(),
       storyUrl: mediaUrl,
@@ -287,8 +289,9 @@ async function submitMediaStory(file, mediaType) {
     setStoryText("");
     alert(t("storyPosted"));
   } catch (error) {
-    console.error("Media story upload failed:", error);
-    alert(t("storyPostFailed"));
+    console.error("Media story upload failed:", { stage, code: error?.code, message: error?.message, error });
+    const reason = error?.code || error?.message || "unknown error";
+    alert(`${t("storyPostFailed")} — ${stage} (${reason})`);
   } finally {
     setUploading(false);
   }
