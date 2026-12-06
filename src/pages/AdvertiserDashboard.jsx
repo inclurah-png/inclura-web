@@ -78,14 +78,18 @@ function AdvertiserDashboard() {
       setMessage(t("advertising.signIn", { defaultValue: "Please sign in again." }));
       return;
     }
-    if (!form.title.trim() || !form.description.trim() || Number(form.budget) <= 0) {
-      setMessage(t("advertising.required", { defaultValue: "Enter a title, description and a campaign budget greater than zero." }));
+    if (!form.title.trim() || !form.description.trim() || Number(form.budget) <= 0 || !form.ctaUrl.trim()) {
+      setMessage(t("advertising.required", { defaultValue: "Enter a title, description, campaign budget and HTTPS call-to-action destination." }));
       return;
     }
     const start = new Date(form.startAt);
     const end = new Date(form.endAt);
     if ((form.minAge !== "" && Number(form.minAge) < 13) || (form.maxAge !== "" && Number(form.maxAge) > 100) || (form.minAge !== "" && form.maxAge !== "" && Number(form.minAge) > Number(form.maxAge))) {
       setMessage("Check the optional age range. Minimum age must not exceed maximum age.");
+      return;
+    }
+    if (form.dailyBudgetUsd && Number(form.dailyBudgetUsd) > Number(form.budget)) {
+      setMessage("The daily budget cap cannot exceed the total campaign budget.");
       return;
     }
     if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime()) || end <= start) {
@@ -232,7 +236,7 @@ function AdvertiserDashboard() {
               <input maxLength={40} value={form.ctaLabel} onChange={(event) => updateField("ctaLabel", event.target.value)} style={input} />
             </label>
             <label>{t("advertising.destination", { defaultValue: "Destination URL (HTTPS)" })}
-              <input type="url" placeholder="https://example.com" value={form.ctaUrl} onChange={(event) => updateField("ctaUrl", event.target.value)} style={input} />
+              <input required type="url" placeholder="https://example.com" value={form.ctaUrl} onChange={(event) => updateField("ctaUrl", event.target.value)} style={input} />
             </label>
           </div>
 
