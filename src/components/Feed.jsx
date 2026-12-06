@@ -28,7 +28,6 @@ import {
 } from "../translation/textTranslator";
 import { useAccessibility } from "../context/AccessibilityProvider";
 import Icon from "./Icon";
-import StoriesSection from "./StoriesSection";
 
 const API_BASE_URL = (
   import.meta.env.VITE_AI_BACKEND_URL ||
@@ -913,8 +912,6 @@ function Feed() {
         boxSizing: "border-box",
       }}
     >
-      <StoriesSection />
-
       <SearchBar
         posts={posts}
         onResults={setFilteredPosts}
