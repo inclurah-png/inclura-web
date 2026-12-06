@@ -11,7 +11,7 @@ import { signOut } from "firebase/auth";
 import Logo from "./Logo";
 import Icon from "./Icon";
 
-function DashboardSidebar() {
+function DashboardSidebar({ mobileOpen = false }) {
   const navigate = useNavigate();
   const { t } = useTranslation();
   const { user } = useAuth();
@@ -51,6 +51,7 @@ const isAdmin = role === "admin";
 
   const [loggingOut, setLoggingOut] = useState(false);
   const [navigationOpen, setNavigationOpen] = useState(false);
+  const expanded = navigationOpen || mobileOpen;
 
   async function handleLogout() {
     if (loggingOut) return;
@@ -79,12 +80,12 @@ const isAdmin = role === "admin";
 
   return (
     <div
-      className={navigationOpen ? "inclura-sidebar expanded" : "inclura-sidebar collapsed"}
+      className={expanded ? "inclura-sidebar expanded" : "inclura-sidebar collapsed"}
       style={{
-        width: navigationOpen ? "248px" : "64px",
-        minWidth: navigationOpen ? "248px" : "64px",
+        width: mobileOpen ? "min(86vw, 320px)" : expanded ? "248px" : "64px",
+        minWidth: mobileOpen ? "min(86vw, 320px)" : expanded ? "248px" : "64px",
         background: "#0f172a",
-        padding: navigationOpen ? "12px" : "8px",
+        padding: expanded ? "12px" : "8px",
         borderRadius: "20px",
         overflowY: "auto",
         maxHeight: "95vh",
@@ -97,13 +98,13 @@ const isAdmin = role === "admin";
 
       <button
         type="button"
-        aria-expanded={navigationOpen}
+        aria-expanded={expanded}
         aria-controls="inclura-sidebar-links"
         onClick={() => setNavigationOpen((open) => !open)}
-        style={{ ...itemStyle, width: "100%", border: "1px solid #334155", textAlign: "left", display: "flex", alignItems: "center", justifyContent: "space-between", gap: "10px", background: "#134e4a", marginTop: "8px", padding: "12px 8px" }}
+        style={{ ...itemStyle, display: mobileOpen ? "none" : "flex", width: "100%", border: "1px solid #334155", textAlign: "left", alignItems: "center", justifyContent: "space-between", gap: "10px", background: "#134e4a", marginTop: "8px", padding: "12px 8px" }}
       >
         <span><Icon name="menu" /> {t("navigation", { defaultValue: "Navigation" })}</span>
-        <Icon name={navigationOpen ? "chevron-up" : "chevron-down"} />
+        <Icon name={expanded ? "chevron-up" : "chevron-down"} />
       </button>
       <div id="inclura-sidebar-links" className="inclura-sidebar-links">
       <button
