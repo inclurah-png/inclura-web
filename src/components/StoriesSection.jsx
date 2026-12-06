@@ -125,9 +125,23 @@ function StoriesSection() {
         <h3 style={{ marginTop: 0 }}>📸 {t("stories")}</h3>
         <CreateStory />
         <div style={{ display: "flex", gap: "14px", overflowX: "auto", padding: "8px 2px 4px", WebkitOverflowScrolling: "touch" }}>
-          {groups.length === 0 ? (
-            <div style={{ color: "#cbd5e1", padding: "8px 0" }}>{t("noActiveStories")}</div>
-          ) : groups.map((group) => {
+          {!groups.some((group) => group.userId === auth.currentUser?.uid) && (
+            <div
+              aria-label={t("yourStory", { defaultValue: "Your story" })}
+              style={{ flex: "0 0 82px", width: "82px", color: "white", textAlign: "center" }}
+            >
+              <span style={{ position: "relative", display: "flex", width: "70px", height: "70px", margin: "0 auto", borderRadius: "50%", padding: "3px", boxSizing: "border-box", background: "linear-gradient(135deg,#16a34a,#14b8a6,#eab308)" }}>
+                <span style={{ display: "grid", placeItems: "center", width: "100%", height: "100%", borderRadius: "50%", overflow: "hidden", background: "#1e293b", border: "2px solid #0f172a" }}>
+                  {auth.currentUser?.photoURL
+                    ? <img src={auth.currentUser.photoURL} alt="" style={{ width: "100%", height: "100%", objectFit: "cover" }} />
+                    : <strong style={{ fontSize: "24px" }}>{(auth.currentUser?.displayName || "Y").charAt(0).toUpperCase()}</strong>}
+                </span>
+                <span aria-hidden="true" style={{ position: "absolute", right: "-1px", bottom: "-1px", display: "grid", placeItems: "center", width: "24px", height: "24px", borderRadius: "50%", background: "#16a34a", border: "2px solid #0f172a", fontSize: "18px", fontWeight: 700 }}>+</span>
+              </span>
+              <span style={{ display: "block", marginTop: "5px", fontSize: "11px", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{t("yourStory", { defaultValue: "Your story" })}</span>
+            </div>
+          )}
+          {groups.map((group) => {
             const latest = group.items[group.items.length - 1];
             const isSeen = group.items.every((item) => seenStories.includes(item.id));
             return (
