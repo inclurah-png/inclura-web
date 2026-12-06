@@ -129,6 +129,11 @@ function StoriesSection() {
       .sort((a, b) => expiryMillis(b.items[b.items.length - 1]?.createdAt) - expiryMillis(a.items[a.items.length - 1]?.createdAt));
   }, [stories]);
 
+  // Keep the signed-in member's Story first, followed by each connected member.
+  const currentUserId = auth.currentUser?.uid;
+  const ownGroup = groups.find((group) => group.userId === currentUserId) || null;
+  const otherGroups = groups.filter((group) => group.userId !== currentUserId);
+
   // A Story viewer session is scoped to one member. It must never flatten
   // another member's Stories into the selected member's sequence.
   const activeGroup = groups.find((group) => group.userId === activeGroupUserId) || null;
