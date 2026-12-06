@@ -39,7 +39,8 @@ export default function OwnerBootstrap() {
       });
       const result = await response.json().catch(() => ({}));
       if (!response.ok || result.success !== true || result.admin !== true) {
-        setMessage(result.message || `Owner activation failed (HTTP ${response.status}).`);
+        const diagnostic = result.diagnostic ? ` [${result.diagnostic.stage}: ${result.diagnostic.code}]` : "";
+        setMessage((result.message || `Owner activation failed (HTTP ${response.status}).`) + diagnostic);
         return;
       }
       setComplete(true);
