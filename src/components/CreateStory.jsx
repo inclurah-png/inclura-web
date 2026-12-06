@@ -306,6 +306,17 @@ function handleVideoSelection(event) {
   if (file) submitMediaStory(file, "video");
 }
 
+const buttonStyle = {
+  background: highContrast ? "#ffff00" : "#0f766e",
+  border: highContrast ? "2px solid #ffffff" : "1px solid #5eead4",
+  color: highContrast ? "#000000" : "#ffffff",
+  fontWeight: 700,
+  padding: "12px 16px",
+  minHeight: "44px",
+  borderRadius: "12px",
+  cursor: "pointer",
+};
+
 return (
 <div
 style={{
@@ -475,16 +486,5 @@ fontSize: largeText ? "24px" : "18px",
 
 );
 }
-
-const buttonStyle = {
-background: highContrast ? "#ffff00" : "#0f766e",
-border: highContrast ? "2px solid #ffffff" : "1px solid #5eead4",
-color: highContrast ? "#000000" : "#ffffff",
-fontWeight: 700,
-padding: "12px 16px",
-minHeight: "44px",
-borderRadius: "12px",
-cursor: "pointer",
-};
 
 export default CreateStory;
