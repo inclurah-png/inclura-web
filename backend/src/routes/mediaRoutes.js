@@ -334,6 +334,18 @@ router.post("/sign-upload", requireMediaUser, async (req, res) => {
         message: "This media type is not allowed for the selected upload category.",
       });
     }
+    if (category === "advertisement") {
+      const requestedFileSize = Number(req.body?.fileSize);
+      const maxSize = resourceType === "image" ? 5 * 1024 * 1024 : 50 * 1024 * 1024;
+      if (!Number.isFinite(requestedFileSize) || requestedFileSize <= 0 || requestedFileSize > maxSize) {
+        return res.status(413).json({
+          success: false,
+          message: resourceType === "image"
+            ? "Advertisement images must be 5 MB or smaller."
+            : "Advertisement videos must be 50 MB or smaller.",
+        });
+      }
+    }
     if (rule.private) {
       const requestedFileSize = Number(req.body?.fileSize);
       if (!Number.isFinite(requestedFileSize) || requestedFileSize <= 0 || requestedFileSize > 10 * 1024 * 1024) {
