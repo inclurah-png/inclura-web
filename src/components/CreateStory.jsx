@@ -154,16 +154,11 @@ auth.currentUser;
       user.photoURL ||
       "",
 
-    verified:
-  profile?.verified ||
-  false,
-
-badgeType: profile?.badgeType || "",
+    verified: profileRuleValue(profile, "verified", false),
+    badgeType: profileRuleValue(profile, "badgeType", ""),
 
 
-    role:
-      profile?.role ||
-      "user",
+    role: profileRuleValue(profile, "role", "user"),
 
     category:
       profile?.category ||
@@ -172,13 +167,8 @@ badgeType: profile?.badgeType || "",
     accessibilityNeeds:
       profile?.accessibilityNeeds || [],
 
-    premium:
-      profile?.premium ||
-      false,
-
-    premiumTier:
-      profile?.premiumTier ||
-      "",
+    premium: profileRuleValue(profile, "premium", false),
+    premiumTier: profileRuleValue(profile, "premiumTier", ""),
 
       storyType: "text",
 
@@ -278,13 +268,13 @@ async function submitMediaStory(file, mediaType) {
       userId: user.uid,
       userName: profile?.fullName || user.displayName || "Inclura User",
       profilePhoto: profile?.profilePhoto || profile?.photoURL || user.photoURL || "",
-      verified: profile?.verified || false,
-      badgeType: profile?.badgeType || "",
-      role: profile?.role || "user",
+      verified: profileRuleValue(profile, "verified", false),
+      badgeType: profileRuleValue(profile, "badgeType", ""),
+      role: profileRuleValue(profile, "role", "user"),
       category: profile?.category || "Member",
       accessibilityNeeds: profile?.accessibilityNeeds || [],
-      premium: profile?.premium || false,
-      premiumTier: profile?.premiumTier || "",
+      premium: profileRuleValue(profile, "premium", false),
+      premiumTier: profileRuleValue(profile, "premiumTier", ""),
       storyType: mediaType,
       storyText: storyText.trim(),
       storyUrl: mediaUrl,
