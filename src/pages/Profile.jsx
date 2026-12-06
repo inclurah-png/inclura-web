@@ -5,7 +5,6 @@ import DashboardLayout from "../components/DashboardLayout";
 import ProfileHeader from "../components/ProfileHeader";
 import ProfileGallery from "../components/ProfileGallery";
 import DashboardStats from "../components/DashboardStats";
-import StoriesSection from "../components/StoriesSection";
 import CommunityHighlights from "../components/CommunityHighlights";
 import CreatePost from "../components/CreatePost";
 import Feed from "../components/Feed";
@@ -144,8 +143,6 @@ function Profile() {
       <ProfileGallery userId={auth.currentUser?.uid} isOwner showUploader showGallery={false} />
 
       <DashboardStats profile={profile ? { ...profile, postCount } : null} />
-
-      <StoriesSection />
 
       <CommunityHighlights />
 
