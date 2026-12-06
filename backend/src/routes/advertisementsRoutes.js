@@ -15,7 +15,7 @@ function requireAdUser(req, res, next) {
       const account = await auth().getUser(decoded.uid);
       if (account.disabled) return res.status(403).json({ success: false, message: "This account is disabled." });
       const profile = await firestore().collection("users").doc(decoded.uid).get();
-      if (profile.exists && profile.data()?.status !== "active") {
+      if (profile.exists && (profile.data()?.status || "active") !== "active") {
         return res.status(403).json({ success: false, message: "This Inclura account is not active." });
       }
       req.adUser = decoded;
