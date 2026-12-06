@@ -173,12 +173,14 @@ function StoriesSection() {
   }, [currentStory?.id, currentStory?.userId]);
 
   const nextStory = useCallback(() => {
-    setActiveStoryIndex((current) => {
-      if (current < 0) return -1;
-      return current < activeGroupStories.length - 1 ? current + 1 : -1;
-    });
-    if (activeStoryIndex >= activeGroupStories.length - 1) setActiveGroupUserId(null);
-  }, [activeGroupStories.length, activeStoryIndex]);
+    setActiveStoryIndex((current) =>
+      current >= 0 && current < activeGroupStories.length - 1 ? current + 1 : -1
+    );
+  }, [activeGroupStories.length]);
+
+  useEffect(() => {
+    if (activeStoryIndex < 0) setActiveGroupUserId(null);
+  }, [activeStoryIndex]);
 
   const previousStory = useCallback(() => {
     setActiveStoryIndex((current) => current > 0 ? current - 1 : current);
