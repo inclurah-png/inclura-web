@@ -19,7 +19,28 @@ const ALLOWED_VERIFICATION_TYPES = new Set([
   "image/png",
 ]);
 
-async function uploadImageToCloudinary(file, category, maxSize, sizeMessage) {
+function uploadToCloudinaryWithProgress(url, formData, onProgress = () => {}) {
+  return new Promise((resolve, reject) => {
+    const request = new XMLHttpRequest();
+    request.open("POST", url);
+    request.timeout = 120000;
+    request.upload.onprogress = (event) => {
+      if (event.lengthComputable) onProgress(Math.round((event.loaded / event.total) * 100));
+    };
+    request.onload = () => {
+      let data = {};
+      try { data = JSON.parse(request.responseText || "{}"); } catch { /* handled below */ }
+      if (request.status >= 200 && request.status < 300) resolve(data);
+      else reject(new Error((data.error && data.error.message) || "Cloudinary upload failed (HTTP " + request.status + ")."));
+    };
+    request.onerror = () => reject(new Error("Network connection interrupted during upload."));
+    request.ontimeout = () => reject(new Error("Image upload timed out after 2 minutes. Choose a smaller image or retry on a stronger connection."));
+    request.onabort = () => reject(new Error("Image upload was cancelled."));
+    request.send(formData);
+  });
+}
+
+async function uploadImageToCloudinary(file, category, maxSize, sizeMessage, onProgress = () => {}) {
   const user = auth.currentUser;
 
   if (!user) {
@@ -69,19 +90,11 @@ async function uploadImageToCloudinary(file, category, maxSize, sizeMessage) {
   formData.append("use_filename", signingData.params.use_filename);
   formData.append("signature", signingData.signature);
 
-  const uploadResponse = await fetch(signingData.uploadUrl, {
-    method: "POST",
-    body: formData,
-  });
-
-  const uploadData = await uploadResponse.json().catch(() => ({}));
-  if (!uploadResponse.ok || !uploadData.secure_url) {
+  const uploadData = await uploadToCloudinaryWithProgress(signingData.uploadUrl, formData, onProgress);
+  if (!uploadData.secure_url) {
     console.error("Cloudinary media upload response:", uploadData);
-    throw new Error(
-      uploadData.error?.message || "Cloudinary could not complete the media upload."
-    );
+    throw new Error(uploadData.error?.message || "Cloudinary could not complete the media upload.");
   }
-
   return uploadData.secure_url;
 }
 
@@ -104,10 +117,10 @@ export function uploadStoryImageToCloudinary(file) {
 }
 const STORY_VIDEO_TYPES = new Set(["video/mp4", "video/webm", "video/quicktime"]);
 
-export async function uploadStoryMediaToCloudinary(file) {
+export async function uploadStoryMediaToCloudinary(file, onProgress = () => {}) {
   if (ALLOWED_IMAGE_TYPES.has(file?.type)) {
     return {
-      secureUrl: await uploadImageToCloudinary(file, "story", 10 * 1024 * 1024, "Please choose an image smaller than 10 MB."),
+      secureUrl: await uploadImageToCloudinary(file, "story", 10 * 1024 * 1024, "Please choose an image smaller than 10 MB.", onProgress),
       resourceType: "image",
     };
   }
@@ -130,9 +143,8 @@ export async function uploadStoryMediaToCloudinary(file) {
   Object.entries(signing.params).forEach(([key, value]) => form.append(key, String(value)));
   form.append("api_key", signing.apiKey);
   form.append("signature", signing.signature);
-  const upload = await fetch(signing.uploadUrl, { method: "POST", body: form });
-  const result = await upload.json().catch(() => ({}));
-  if (!upload.ok || !result.secure_url) throw new Error(result.error?.message || "Cloudinary could not complete the Story video upload.");
+  const result = await uploadToCloudinaryWithProgress(signing.uploadUrl, form, onProgress);
+  if (!result.secure_url) throw new Error((result.error && result.error.message) || "Cloudinary could not complete the Story video upload.");
   return { secureUrl: result.secure_url, resourceType: "video" };
 }
 
