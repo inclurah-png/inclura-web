@@ -839,13 +839,24 @@ service cloud.firestore {
                     && (request.resource.data.expiresAt is timestamp
                         || request.resource.data.expiresAt is int)
                     && request.resource.data.views is list
+                    // Cloudinary metadata is optional for legacy Stories, but
+                    // when supplied it must identify a supported Story asset.
+                    && (
+                      (!('mediaProvider' in request.resource.data)
+                       && !('mediaResourceType' in request.resource.data))
+                      || (
+                        request.resource.data.mediaProvider == 'cloudinary'
+                        && request.resource.data.mediaResourceType in ['image', 'video']
+                        && request.resource.data.mediaResourceType == request.resource.data.storyType
+                      )
+                    )
                     && request.resource.data.keys().hasOnly([
                       'userId', 'userName', 'profilePhoto', 'verified',
                       'badgeType', 'role', 'category',
                       'accessibilityNeeds', 'premium', 'premiumTier',
                       'storyType', 'storyText', 'storyUrl', 'mediaUrl',
-                      'mediaType', 'accessibility', 'createdAt', 'expiresAt',
-                      'views'
+                      'mediaType', 'mediaProvider', 'mediaResourceType',
+                      'accessibility', 'createdAt', 'expiresAt', 'views'
                     ]);
       allow update, delete: if false;
 
