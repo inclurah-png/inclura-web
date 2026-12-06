@@ -1533,7 +1533,7 @@ function Feed() {
                 <SponsoredAdCard
                   key={sponsoredAds[Math.floor(index / 6)].id}
                   ad={sponsoredAds[Math.floor(index / 6)]}
-                  onHidden={(adId) => setSponsoredAds((previous) => previous.filter((item) => item.id !== adId))}
+                  onHidden={(adId) => setSponsoredAds((previous) => previous.map((item) => item?.id === adId ? null : item))}
                 />
               )}
               </div>
