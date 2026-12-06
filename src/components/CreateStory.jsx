@@ -1,7 +1,6 @@
 import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import Icon from "./Icon";
-import { getVerificationMetadata } from "../config/verificationTypes";
 
 import {
 collection,
@@ -153,10 +152,6 @@ auth.currentUser;
 
 badgeType: profile?.badgeType || "",
 
-verificationMetadata:
-  profile?.verified
-    ? getVerificationMetadata(profile?.badgeType || "")
-    : null,
 
     role:
       profile?.role ||
@@ -273,9 +268,6 @@ async function submitMediaStory(file, mediaType) {
       profilePhoto: profile?.profilePhoto || profile?.photoURL || user.photoURL || "",
       verified: profile?.verified || false,
       badgeType: profile?.badgeType || "",
-      verificationMetadata: profile?.verified
-        ? getVerificationMetadata(profile?.badgeType || "")
-        : null,
       role: profile?.role || "user",
       category: profile?.category || "Member",
       accessibilityNeeds: profile?.accessibilityNeeds || [],
