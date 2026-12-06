@@ -309,12 +309,12 @@ function handleVideoSelection(event) {
 return (
 <div
 style={{
-background:
-"#1e293b",
+background: highContrast ? "#000000" : "#1e293b",
+color: "#ffffff",
 padding: "16px",
 borderRadius: "16px",
-marginBottom:
-"20px",
+marginBottom: "20px",
+border: highContrast ? "2px solid #ffffff" : "1px solid #475569",
 }}
 >
 <h3
@@ -341,11 +341,10 @@ marginBottom:
       minHeight: "90px",
       borderRadius:
         "12px",
-      border:
-        "1px solid #334155",
-      background:
-        "#0f172a",
-      color: "white",
+      border: highContrast ? "2px solid #ffffff" : "1px solid #64748b",
+      background: highContrast ? "#000000" : "#0f172a",
+      color: "#ffffff",
+      outline: highContrast ? "2px solid #ffff00" : "none",
       padding: "12px",
       marginBottom:
         "14px",
@@ -361,13 +360,17 @@ marginBottom:
   <div
     style={{
       display: "grid",
-      gap: "8px",
-      marginBottom:
-        "16px",
-      color: "white",
+      gap: "12px",
+      marginBottom: "16px",
+      color: "#ffffff",
+      background: highContrast ? "#000000" : "transparent",
+      border: highContrast ? "2px solid #ffffff" : "none",
+      borderRadius: "10px",
+      padding: highContrast ? "12px" : "0",
+      fontSize: largeText ? "20px" : "15px",
     }}
   >
-    <label>
+    <label style={{ display: "flex", alignItems: "center", gap: "10px", minHeight: "44px", color: "#ffffff" }}>
       <input
         type="checkbox"
         checked={
@@ -383,7 +386,7 @@ marginBottom:
       <Icon name="contrast" size={17} /> {t("highContrast")}
     </label>
 
-    <label>
+    <label style={{ display: "flex", alignItems: "center", gap: "10px", minHeight: "44px", color: "#ffffff" }}>
       <input
         type="checkbox"
         checked={
