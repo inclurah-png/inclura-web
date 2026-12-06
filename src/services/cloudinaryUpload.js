@@ -102,6 +102,39 @@ export function uploadStoryImageToCloudinary(file) {
     "Please choose an image smaller than 10 MB."
   );
 }
+const STORY_VIDEO_TYPES = new Set(["video/mp4", "video/webm", "video/quicktime"]);
+
+export async function uploadStoryMediaToCloudinary(file) {
+  if (ALLOWED_IMAGE_TYPES.has(file?.type)) {
+    return {
+      secureUrl: await uploadImageToCloudinary(file, "story", 10 * 1024 * 1024, "Please choose an image smaller than 10 MB."),
+      resourceType: "image",
+    };
+  }
+  if (!STORY_VIDEO_TYPES.has(file?.type)) throw new Error("Choose a supported image or video file.");
+  if (!file.size || file.size > 50 * 1024 * 1024) throw new Error("Please choose a video smaller than 50 MB.");
+  const user = auth.currentUser;
+  if (!user) throw new Error("Please log in again before uploading media.");
+  const token = await user.getIdToken(true);
+  const response = await fetch(IFSE_API_BASE + "/api/media/sign-upload", {
+    method: "POST",
+    headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" },
+    body: JSON.stringify({ category: "story", mimeType: file.type }),
+  });
+  const signing = await response.json().catch(() => ({}));
+  if (!response.ok || !signing.success || !signing.uploadUrl || !signing.params || !signing.signature) {
+    throw new Error(signing.message || "The server could not authorize this Story video upload.");
+  }
+  const form = new FormData();
+  form.append("file", file);
+  Object.entries(signing.params).forEach(([key, value]) => form.append(key, String(value)));
+  form.append("api_key", signing.apiKey);
+  form.append("signature", signing.signature);
+  const upload = await fetch(signing.uploadUrl, { method: "POST", body: form });
+  const result = await upload.json().catch(() => ({}));
+  if (!upload.ok || !result.secure_url) throw new Error(result.error?.message || "Cloudinary could not complete the Story video upload.");
+  return { secureUrl: result.secure_url, resourceType: "video" };
+}
 
 export async function uploadVerificationDocumentToCloudinary(file) {
   if (!ALLOWED_VERIFICATION_TYPES.has(file?.type)) {
