@@ -52,6 +52,9 @@ useState("");
 const [uploading, setUploading] =
 useState(false);
 
+const [uploadProgress, setUploadProgress] =
+useState(0);
+
 const [highContrast, setHighContrast] =
 useState(false);
 
@@ -228,6 +231,7 @@ async function submitMediaStory(file, mediaType) {
     }
 
     setUploading(true);
+    setUploadProgress(0);
     stage = "checking active Story limit";
 
     // Check the active-story limit before uploading so rejected posts do not
@@ -289,6 +293,7 @@ async function submitMediaStory(file, mediaType) {
     alert(`${t("storyPostFailed")} — ${stage} (${reason})`);
   } finally {
     setUploading(false);
+    setUploadProgress(0);
   }
 }
 
