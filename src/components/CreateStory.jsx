@@ -253,7 +253,7 @@ async function submitMediaStory(file, mediaType) {
     }
 
     stage = "uploading media to Cloudinary";
-    const uploadedMedia = await uploadStoryMediaToCloudinary(file);
+    const uploadedMedia = await uploadStoryMediaToCloudinary(file, setUploadProgress);
     const mediaUrl = uploadedMedia.secureUrl;
 
     stage = "saving Story details to Firestore";
@@ -477,7 +477,7 @@ fontSize: largeText ? "24px" : "18px",
           "#38bdf8",
       }}
     >
-      {t("postingStory")}
+      {t("postingStory")} {uploadProgress > 0 ? uploadProgress + "%" : ""}
     </p>
   )}
 </div>
