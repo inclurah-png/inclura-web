@@ -52,6 +52,9 @@ useState("");
 const [uploading, setUploading] =
 useState(false);
 
+const [uploadProgress, setUploadProgress] =
+useState(0);
+
 const [highContrast, setHighContrast] =
 useState(false);
 
@@ -228,6 +231,7 @@ async function submitMediaStory(file, mediaType) {
     }
 
     setUploading(true);
+    setUploadProgress(0);
     stage = "checking active Story limit";
 
     // Check the active-story limit before uploading so rejected posts do not
@@ -253,7 +257,7 @@ async function submitMediaStory(file, mediaType) {
     }
 
     stage = "uploading media to Cloudinary";
-    const uploadedMedia = await uploadStoryMediaToCloudinary(file);
+    const uploadedMedia = await uploadStoryMediaToCloudinary(file, setUploadProgress);
     const mediaUrl = uploadedMedia.secureUrl;
 
     stage = "saving Story details to Firestore";
@@ -289,6 +293,7 @@ async function submitMediaStory(file, mediaType) {
     alert(`${t("storyPostFailed")} — ${stage} (${reason})`);
   } finally {
     setUploading(false);
+    setUploadProgress(0);
   }
 }
 
@@ -477,7 +482,7 @@ fontSize: largeText ? "24px" : "18px",
           "#38bdf8",
       }}
     >
-      {t("postingStory")}
+      {t("postingStory")} {uploadProgress > 0 ? uploadProgress + "%" : ""}
     </p>
   )}
 </div>
