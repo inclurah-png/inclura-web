@@ -25,7 +25,8 @@ function expiryMillis(value) {
 function StoriesSection() {
   const { t } = useTranslation();
   const [stories, setStories] = useState([]);
-  const [activeIndex, setActiveIndex] = useState(-1);
+  const [activeGroupUserId, setActiveGroupUserId] = useState(null);
+  const [activeStoryIndex, setActiveStoryIndex] = useState(-1);
   const [seenStories, setSeenStories] = useState([]);
   const [showComposer, setShowComposer] = useState(false);
 
@@ -128,30 +129,36 @@ function StoriesSection() {
       .sort((a, b) => expiryMillis(b.items[b.items.length - 1]?.createdAt) - expiryMillis(a.items[a.items.length - 1]?.createdAt));
   }, [stories]);
 
-  // Keep each member's Stories together during playback.
-  const viewerStories = useMemo(() => groups.flatMap((group) => group.items), [groups]);
-  const ownGroup = groups.find((group) => group.userId === auth.currentUser?.uid);
-  const otherGroups = groups.filter((group) => group.userId !== auth.currentUser?.uid);
+  // A Story viewer session is scoped to one member. It must never flatten
+  // another member's Stories into the selected member's sequence.
+  const activeGroup = groups.find((group) => group.userId === activeGroupUserId) || null;
+  const activeGroupStories = activeGroup?.items || [];
 
   const openStory = useCallback((storyId) => {
-    const index = viewerStories.findIndex((item) => item.id === storyId);
-    const story = viewerStories[index];
-    if (!story || index < 0) return;
-    setActiveIndex(index);
+    const group = groups.find((item) => item.items.some((story) => story.id === storyId));
+    if (!group) return;
+    const index = group.items.findIndex((story) => story.id === storyId);
+    if (index < 0) return;
+    setActiveGroupUserId(group.userId);
+    setActiveStoryIndex(index);
+    const story = group.items[index];
     setSeenStories((previous) => previous.includes(story.id) ? previous : [...previous, story.id]);
-  }, [viewerStories]);
+  }, [groups]);
 
-  // Record each Story as it becomes active, including automatic progression
-  // and manual next/previous navigation inside the full-screen viewer.
+  const currentStory = activeStoryIndex >= 0
+    ? activeGroupStories[activeStoryIndex] || null
+    : null;
+
+  // Record each Story as it becomes active. Receipts remain private to the
+  // story owner and the member who viewed that specific Story.
   useEffect(() => {
-    if (activeIndex < 0) return undefined;
-    const story = viewerStories[activeIndex];
+    if (!currentStory) return undefined;
     const user = auth.currentUser;
-    if (!story || !user || user.uid === story.userId) return undefined;
+    if (!user || user.uid === currentStory.userId) return undefined;
     let cancelled = false;
     const recordView = async () => {
       try {
-        const viewRef = doc(db, "stories", story.id, "views", user.uid);
+        const viewRef = doc(db, "stories", currentStory.id, "views", user.uid);
         const existing = await getDoc(viewRef);
         if (!cancelled && !existing.exists()) {
           await setDoc(viewRef, { userId: user.uid, viewedAt: serverTimestamp() });
@@ -161,20 +168,26 @@ function StoriesSection() {
       }
     };
     recordView();
-    setSeenStories((previous) => previous.includes(story.id) ? previous : [...previous, story.id]);
+    setSeenStories((previous) => previous.includes(currentStory.id) ? previous : [...previous, currentStory.id]);
     return () => { cancelled = true; };
-  }, [activeIndex, viewerStories]);
+  }, [currentStory?.id, currentStory?.userId]);
 
   const nextStory = useCallback(() => {
-    setActiveIndex((current) => current >= 0 && current < viewerStories.length - 1 ? current + 1 : -1);
-  }, [viewerStories.length]);
+    setActiveStoryIndex((current) => {
+      if (current < 0) return -1;
+      return current < activeGroupStories.length - 1 ? current + 1 : -1;
+    });
+    if (activeStoryIndex >= activeGroupStories.length - 1) setActiveGroupUserId(null);
+  }, [activeGroupStories.length, activeStoryIndex]);
 
   const previousStory = useCallback(() => {
-    setActiveIndex((current) => current > 0 ? current - 1 : current);
+    setActiveStoryIndex((current) => current > 0 ? current - 1 : current);
   }, []);
 
-  const currentStory = activeIndex >= 0 ? viewerStories[activeIndex] : null;
-  const closeStory = useCallback(() => setActiveIndex(-1), []);
+  const closeStory = useCallback(() => {
+    setActiveStoryIndex(-1);
+    setActiveGroupUserId(null);
+  }, []);
 
   function badgeFor(story) {
     return story?.verified ? getVerificationBadge(story.badgeType) : null;
@@ -273,7 +286,7 @@ function StoriesSection() {
       {currentStory && (
         <StoryViewer
           story={currentStory}
-          stories={viewerStories}
+          stories={activeGroupStories}
           onNext={nextStory}
           onPrevious={previousStory}
           onClose={closeStory}
