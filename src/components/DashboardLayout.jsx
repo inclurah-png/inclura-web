@@ -90,15 +90,16 @@ function DashboardLayout({ children }) {
       >
         <div
           id="inclura-mobile-navigation"
-          className={sidebarOpen ? "inclura-mobile-sidebar open" : "inclura-mobile-sidebar"}
+          className={sidebarOpen ? "inclura-mobile-sidebar open inclura-dashboard-sidebar-slot" : "inclura-mobile-sidebar inclura-dashboard-sidebar-slot"}
         >
-          <DashboardSidebar />
+          <DashboardSidebar mobileOpen={sidebarOpen} />
         </div>
 
         <div
+          className="inclura-dashboard-main"
           style={{
             flex: "1 1 0%",
-            width: "100%",
+            width: "auto",
             maxWidth: "none",
             minWidth: 0,
             position: "relative",
@@ -118,7 +119,7 @@ function DashboardLayout({ children }) {
             <LanguageSelector onLanguageChange={savePreferredLanguage} />
           </div>
 
-          <div style={{ position: "relative", zIndex: 3 }}>
+          <div className="inclura-dashboard-content" style={{ position: "relative", zIndex: 3, width: "100%", minWidth: 0 }}>
             {children}
           </div>
         </div>
