@@ -319,9 +319,9 @@ border: highContrast ? "2px solid #ffffff" : "1px solid #475569",
 >
 <h3
 style={{
-color: "white",
-marginBottom:
-"12px",
+color: "#ffffff",
+marginBottom: "12px",
+fontSize: largeText ? "24px" : "18px",
 }}
 >
 {t("createStoryTitle")}
@@ -477,10 +477,12 @@ marginBottom:
 }
 
 const buttonStyle = {
-background: "#38bdf8",
-border: "none",
-color: "white",
-padding: "10px 16px",
+background: highContrast ? "#ffff00" : "#0f766e",
+border: highContrast ? "2px solid #ffffff" : "1px solid #5eead4",
+color: highContrast ? "#000000" : "#ffffff",
+fontWeight: 700,
+padding: "12px 16px",
+minHeight: "44px",
 borderRadius: "12px",
 cursor: "pointer",
 };
