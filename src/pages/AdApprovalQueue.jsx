@@ -90,7 +90,7 @@ function AdApprovalQueue() {
     if (status === "approved") {
       const start = ad.startAt?.toDate?.();
       const end = ad.endAt?.toDate?.();
-      if (ad.type !== "text" && !/^https:\\/\\/res\\.cloudinary\\.com\\//i.test(String(ad.creativeUrl || ""))) {
+      if (ad.type !== "text" && !String(ad.creativeUrl || "").startsWith("https://res.cloudinary.com/")) {
         setError("This campaign has no valid Cloudinary creative. Ask the advertiser to submit it again.");
         return;
       }
