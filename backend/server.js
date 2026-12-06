@@ -16,6 +16,7 @@ import sosNotificationRoutes from "./src/routes/sosNotificationRoutes.js";
 import textbeeWebhookRoutes from "./src/routes/textbeeWebhookRoutes.js";
 import paymentRoutes from "./src/routes/paymentRoutes.js";
 import adminVerificationRoutes from "./src/routes/adminVerificationRoutes.js";
+import ownerBootstrapRoutes from "./src/routes/ownerBootstrapRoutes.js";
 
 import {
   startSOSNotificationSweeper,
@@ -356,6 +357,7 @@ app.use(
 
 // Server-side Flutterwave verification and entitlement activation.
 app.use("/api/payments", paymentRoutes);
+app.use("/api/admin/bootstrap", ownerBootstrapRoutes);
 app.use("/api/admin", adminVerificationRoutes);
 
 // =======================================================
