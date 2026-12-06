@@ -873,7 +873,9 @@ service cloud.firestore {
               '🔥', '🙏', '🎉', '💯'
             ]
             && request.resource.data.reactedAt is timestamp
-            && request.resource.data.keys().hasOnly(['userId', 'emoji', 'reactedAt']);
+            && (!('userName' in request.resource.data)
+              || (request.resource.data.userName is string && request.resource.data.userName.size() <= 100))
+            && request.resource.data.keys().hasOnly(['userId', 'emoji', 'userName', 'reactedAt']);
         }
         allow get, list: if isActiveAccount() && storyExists();
         allow create: if isActiveAccount()
@@ -886,7 +888,7 @@ service cloud.firestore {
           && resource.data.userId == request.auth.uid
           && validStoryReaction()
           && request.resource.data.diff(resource.data).affectedKeys()
-            .hasOnly(['emoji', 'reactedAt']);
+            .hasOnly(['emoji', 'userName', 'reactedAt']);
         allow delete: if isActiveAccount()
           && resource.data.userId == request.auth.uid
           && request.auth.uid == reactorId;
