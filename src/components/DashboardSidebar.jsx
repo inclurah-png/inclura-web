@@ -79,6 +79,7 @@ const isAdmin = role === "admin";
 
   return (
     <div
+      className={navigationOpen ? "inclura-sidebar expanded" : "inclura-sidebar collapsed"}
       style={{
         width: navigationOpen ? "248px" : "64px",
         minWidth: navigationOpen ? "248px" : "64px",
