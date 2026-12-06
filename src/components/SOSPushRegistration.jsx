@@ -170,7 +170,10 @@ export default function SOSPushRegistration() {
       <button type="button" onClick={enablePush} disabled={busy} style={{ background: "#0f766e", color: "#fff", border: 0, borderRadius: 10, padding: "12px 16px", fontWeight: 700, opacity: busy ? 0.7 : 1 }}>
         {busy ? "Registering device…" : "Enable Push Notifications on This Device"}
       </button>
-      <button type="button" onClick={copyFirebaseToken} disabled={busy || checking} style={{ display: "block", marginTop: 12, background: "#475569", color: "#fff", border: 0, borderRadius: 10, padding: "12px 16px", fontWeight: 700 }}>\n        {tokenCopied ? "Copy Firebase Test Token Again" : "Copy Firebase Test Token"}\n      </button>\n      <button type="button" onClick={checkPushSetup} disabled={checking || busy} style={{ display: "block", marginTop: 12, background: "#334155", color: "#fff", border: 0, borderRadius: 10, padding: "12px 16px", fontWeight: 700, opacity: checking ? 0.7 : 1 }}>
+      <button type="button" onClick={copyFirebaseToken} disabled={busy || checking} style={{ display: "block", marginTop: 12, background: "#475569", color: "#fff", border: 0, borderRadius: 10, padding: "12px 16px", fontWeight: 700 }}>
+        {tokenCopied ? "Copy Firebase Test Token Again" : "Copy Firebase Test Token"}
+      </button>
+      <button type="button" onClick={checkPushSetup} disabled={checking || busy} style={{ display: "block", marginTop: 12, background: "#334155", color: "#fff", border: 0, borderRadius: 10, padding: "12px 16px", fontWeight: 700, opacity: checking ? 0.7 : 1 }}>
         {checking ? "Checking…" : "Check Push Setup"}
       </button>
       {diagnostic ? (

@@ -10,41 +10,43 @@ import { useTranslation } from "react-i18next";
 
 const SOS_BACKEND_URL = (import.meta.env.VITE_AI_BACKEND_URL || "https://inclura-ai-backend.onrender.com").replace(/\/+$/, "");
 
-function formatDate(value) {
-  if (!value) return t("ifseUnavailable");
-
-  const date =
-    typeof value?.toDate === "function"
-      ? value.toDate()
-      : value instanceof Date
-        ? value
-        : null;
-
-  if (!date || Number.isNaN(date.getTime())) {
-    return t("ifseUnavailable");
-  }
-
-  return date.toLocaleString();
-}
-
-function displayValue(value, fallback = t("ifseUnavailable")) {
-  if (value === null || value === undefined || value === "") {
-    return fallback;
-  }
-
-  if (typeof value === "boolean") {
-    return value ? t("ifseYes") : t("ifseNo");
-  }
-
-  if (typeof value === "object") {
-    return fallback;
-  }
-
-  return String(value);
-}
-
 function IFSEEmergencyMonitoring() {
   const { t } = useTranslation();
+
+  // Keep translation access in component scope so display helpers use the
+  // currently selected application language without out-of-scope references.
+  function formatDate(value) {
+    if (!value) return t("ifseUnavailable");
+
+    const date =
+      typeof value?.toDate === "function"
+        ? value.toDate()
+        : value instanceof Date
+          ? value
+          : null;
+
+    if (!date || Number.isNaN(date.getTime())) {
+      return t("ifseUnavailable");
+    }
+
+    return date.toLocaleString();
+  }
+
+  function displayValue(value, fallback = t("ifseUnavailable")) {
+    if (value === null || value === undefined || value === "") {
+      return fallback;
+    }
+
+    if (typeof value === "boolean") {
+      return value ? t("ifseYes") : t("ifseNo");
+    }
+
+    if (typeof value === "object") {
+      return fallback;
+    }
+
+    return String(value);
+  }
   const [events, setEvents] = useState([]);
   const [monitoringError, setMonitoringError] = useState("");
   const [loading, setLoading] = useState(true);
