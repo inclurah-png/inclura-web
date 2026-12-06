@@ -992,7 +992,11 @@ service cloud.firestore {
 
     match /adReports/{reportId} {
       allow get, list: if isVerifiedAdmin();
-      allow create, update, delete: if false;
+      allow update: if isVerifiedAdmin()
+        && request.resource.data.diff(resource.data).affectedKeys()
+          .hasOnly(['status','reviewedBy','reviewedAt'])
+        && request.resource.data.status in ['reviewed','actioned','dismissed'];
+      allow create, delete: if false;
     }
 
     match /notifications/{notificationId} {
