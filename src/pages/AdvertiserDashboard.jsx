@@ -21,6 +21,7 @@ function AdvertiserDashboard() {
   const [creativeFile, setCreativeFile] = useState(null);
   const [form, setForm] = useState(() => ({
     title: "",
+    advertiserName: "",
     description: "",
     type: "image",
     budget: "",
@@ -83,6 +84,10 @@ function AdvertiserDashboard() {
     }
     const start = new Date(form.startAt);
     const end = new Date(form.endAt);
+    if ((form.minAge !== "" && Number(form.minAge) < 13) || (form.maxAge !== "" && Number(form.maxAge) > 100) || (form.minAge !== "" && form.maxAge !== "" && Number(form.minAge) > Number(form.maxAge))) {
+      setMessage("Check the optional age range. Minimum age must not exceed maximum age.");
+      return;
+    }
     if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime()) || end <= start) {
       setMessage(t("advertising.scheduleInvalid", { defaultValue: "Choose a valid campaign start and end time." }));
       return;
@@ -153,6 +158,7 @@ function AdvertiserDashboard() {
       setForm((previous) => ({
         ...previous,
         title: "",
+        advertiserName: "",
         description: "",
         type: "image",
         budget: "",
@@ -190,7 +196,10 @@ function AdvertiserDashboard() {
             <label>{t("advertising.campaignTitle", { defaultValue: "Campaign title" })}
               <input required maxLength={200} value={form.title} onChange={(event) => updateField("title", event.target.value)} style={input} />
             </label>
-            <label>{t("advertising.advertiserName", { defaultValue: "Advertiser / business name" })}\n              <input maxLength={120} value={form.advertiserName} onChange={(event) => updateField("advertiserName", event.target.value)} style={input} />\n            </label>\n            <label>{t("advertising.format", { defaultValue: "Creative format" })}
+            <label>{t("advertising.advertiserName", { defaultValue: "Advertiser / business name" })}\n              <input maxLength={120} value={form.advertiserName} onChange={(event) => updateField("advertiserName", event.target.value)} style={input} />\n            </label>\n            <label>{t("advertising.advertiserName", { defaultValue: "Advertiser / business name" })}
+              <input maxLength={120} value={form.advertiserName} onChange={(event) => updateField("advertiserName", event.target.value)} style={input} />
+            </label>
+            <label>{t("advertising.format", { defaultValue: "Creative format" })}
               <select value={form.type} onChange={(event) => { updateField("type", event.target.value); setCreativeFile(null); }} style={input}>
                 <option value="image">Image advertisement</option>
                 <option value="video">Video advertisement</option>
