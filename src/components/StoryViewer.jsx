@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { collection, getDoc, onSnapshot, doc } from "firebase/firestore";
+import { collection, deleteDoc, doc, getDoc, onSnapshot, setDoc, serverTimestamp } from "firebase/firestore";
 import { auth, db } from "../firebase";
 import { getVerificationBadge, getPremiumBadge, getVerificationMetadata } from "../config/verificationTypes";
 
@@ -10,6 +10,17 @@ function StoryViewer({ story, stories = [], onNext, onPrevious, onClose }) {
   const closeButtonRef = useRef(null);
   const [progress, setProgress] = useState(0);
   const [viewers, setViewers] = useState([]);
+  const [storyReactions, setStoryReactions] = useState([]);
+  const [myReaction, setMyReaction] = useState("");
+  const [reactionBusy, setReactionBusy] = useState(false);
+  const reactionOptions = [
+    { emoji: "❤️", label: "Love" }, { emoji: "👍", label: "Like" },
+    { emoji: "😂", label: "Laugh" }, { emoji: "🥰", label: "Adore" },
+    { emoji: "🤗", label: "Hug" }, { emoji: "😮", label: "Wow" },
+    { emoji: "😢", label: "Sad" }, { emoji: "👏", label: "Applause" },
+    { emoji: "🔥", label: "Fire" }, { emoji: "🙏", label: "Support" },
+    { emoji: "🎉", label: "Celebrate" }, { emoji: "💯", label: "Perfect" },
+  ];
 
   useEffect(() => {
     if (!story) return undefined;
@@ -108,6 +119,24 @@ function StoryViewer({ story, stories = [], onNext, onPrevious, onClose }) {
         <footer style={{ position: "absolute", bottom: 0, left: 0, right: 0, zIndex: 3, padding: "12px 16px", background: "linear-gradient(transparent,rgba(0,0,0,.65))", fontSize: "13px" }}>
           {story.accessibility?.highContrast && <span>🎨 {t("highContrast")} · </span>}
           {story.accessibility?.largeText && <span>🔠 {t("largeText")} · </span>}
+          <div aria-label="React to this story" style={{ display: "flex", alignItems: "center", gap: "6px", flexWrap: "wrap", marginBottom: "10px" }}>
+            {!isOwner && reactionOptions.map(({ emoji, label }) => (
+              <button key={emoji} type="button" disabled={reactionBusy} onClick={() => chooseReaction(emoji)} aria-label={label} aria-pressed={myReaction === emoji} title={label}
+                style={{ minWidth: "34px", minHeight: "34px", padding: "4px 7px", borderRadius: "18px", border: myReaction === emoji ? "2px solid #34d399" : "1px solid rgba(255,255,255,.28)", background: myReaction === emoji ? "rgba(16,185,129,.28)" : "rgba(15,23,42,.8)", color: "#fff", fontSize: "20px", cursor: reactionBusy ? "wait" : "pointer" }}>
+                {emoji}
+              </button>
+            ))}
+            {storyReactions.length > 0 && (
+              <details style={{ display: "inline-block" }}>
+                <summary style={{ cursor: "pointer", padding: "6px 9px", borderRadius: "16px", background: "rgba(15,23,42,.85)", listStyle: "none" }}>
+                  {reactionOptions.filter(({ emoji }) => storyReactions.some((item) => item.emoji === emoji)).map(({ emoji }) => emoji).join(" ")} · {storyReactions.length}
+                </summary>
+                <div style={{ maxHeight: "130px", overflowY: "auto", marginTop: "6px", padding: "8px", borderRadius: "10px", background: "#1e293b" }}>
+                  {storyReactions.map((item) => <div key={item.id} style={{ padding: "3px 0" }}>{item.emoji} {item.id === auth.currentUser?.uid ? t("you", { defaultValue: "You" }) : item.userName || t("statsUser")}</div>)}
+                </div>
+              </details>
+            )}
+          </div>
           {isOwner ? <details style={{ display: "inline-block" }}><summary style={{ cursor: "pointer", minHeight: "28px" }}>{t("storyViews", { count: viewers.length, defaultValue: "Story views" })} · {viewers.length}</summary><div style={{ maxHeight: "120px", overflowY: "auto", marginTop: "8px", background: "#1e293b", borderRadius: "10px", padding: "8px" }}>{viewers.length ? viewers.map((viewer) => <div key={viewer.id} style={{ display: "flex", alignItems: "center", gap: "8px", padding: "4px" }}>{viewer.photo ? <img src={viewer.photo} alt="" style={{ width: "26px", height: "26px", borderRadius: "50%" }} /> : null}<span>{viewer.name}</span></div>) : t("noStoryViews", { defaultValue: "No views yet" })}</div></details> : <span>{t("storyPublishedBy", { name: story.userName || t("statsUser"), defaultValue: "Story by {{name}}" })}</span>}
         </footer>
       </div>
