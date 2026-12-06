@@ -147,11 +147,11 @@ function Profile() {
 
       <CommunityHighlights />
 
-      <Rightbar />
-
       <CreatePost />
 
       <Feed profile={profile} />
+
+      <Rightbar />
       </main>
     </DashboardLayout>
   );

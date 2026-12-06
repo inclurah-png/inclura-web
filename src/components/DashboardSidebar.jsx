@@ -79,51 +79,33 @@ const isAdmin = role === "admin";
 
   return (
     <div
+      className={navigationOpen ? "inclura-sidebar expanded" : "inclura-sidebar collapsed"}
       style={{
-        width: "240px",
-        minWidth: "220px",
+        width: navigationOpen ? "248px" : "64px",
+        minWidth: navigationOpen ? "248px" : "64px",
         background: "#0f172a",
-        padding: "16px",
+        padding: navigationOpen ? "12px" : "8px",
         borderRadius: "20px",
         overflowY: "auto",
         maxHeight: "95vh",
         flexShrink: 0,
       }}
     >
-<div style={{ marginBottom: "24px", display: "flex", alignItems: "center", minWidth: 0 }}>
+<div className="inclura-sidebar-brand" style={{ marginBottom: "14px", display: "flex", alignItems: "center", justifyContent: "center", minWidth: 0, overflow: "hidden" }}>
   <Logo />
 </div>
-
-      <button
-        type="button"
-        onClick={handleLogout}
-        disabled={loggingOut}
-        aria-label={t("logout")}
-        style={{
-          ...itemStyle,
-          width: "100%",
-          border: "none",
-          textAlign: "left",
-          background: "#dc2626",
-          marginTop: "20px",
-          opacity: loggingOut ? 0.7 : 1,
-          cursor: loggingOut ? "wait" : "pointer",
-        }}
-      >
-        <><Icon name="logout" /> {loggingOut ? t("loading") : t("logout")}</>
-      </button>
 
       <button
         type="button"
         aria-expanded={navigationOpen}
         aria-controls="inclura-sidebar-links"
         onClick={() => setNavigationOpen((open) => !open)}
-        style={{ ...itemStyle, width: "100%", border: "1px solid #334155", textAlign: "left", display: "flex", alignItems: "center", justifyContent: "space-between", gap: "10px", background: "#134e4a", marginTop: "8px" }}
+        style={{ ...itemStyle, width: "100%", border: "1px solid #334155", textAlign: "left", display: "flex", alignItems: "center", justifyContent: "space-between", gap: "10px", background: "#134e4a", marginTop: "8px", padding: "12px 8px" }}
       >
         <span><Icon name="menu" /> {t("navigation", { defaultValue: "Navigation" })}</span>
         <Icon name={navigationOpen ? "chevron-up" : "chevron-down"} />
       </button>
-      <div id="inclura-sidebar-links" hidden={!navigationOpen}>
+      <div id="inclura-sidebar-links" className="inclura-sidebar-links">
       <button
         type="button"
         aria-label={t("dashboard")}
@@ -334,6 +316,9 @@ const isAdmin = role === "admin";
         <><Icon name="sos" /> {t("sos")}</>
       </button>
 
+      <button type="button" onClick={handleLogout} disabled={loggingOut} aria-label={t("logout")} title={t("logout")} style={{ ...itemStyle, width: "100%", border: "none", textAlign: "left", background: "#dc2626", opacity: loggingOut ? 0.7 : 1, cursor: loggingOut ? "wait" : "pointer", font: "inherit" }}>
+        <><Icon name="logout" /> {loggingOut ? t("loading") : t("logout")}</>
+      </button>
       </div>
     </div>
   );
