@@ -4,8 +4,10 @@ import {
   doc,
   getDoc,
   onSnapshot,
+  query,
   serverTimestamp,
   setDoc,
+  where,
 } from "firebase/firestore";
 import { auth, db } from "../firebase";
 import { getVerificationBadge, getPremiumBadge } from "../config/verificationTypes";
@@ -25,21 +27,72 @@ function StoriesSection() {
   const [stories, setStories] = useState([]);
   const [activeIndex, setActiveIndex] = useState(-1);
   const [seenStories, setSeenStories] = useState([]);
+  const [showComposer, setShowComposer] = useState(false);
 
+  // Only subscribe to the signed-in member, people they follow, and their
+  // followers. Mutual follows are naturally included as friends.
   useEffect(() => {
-    const unsubscribe = onSnapshot(
-      collection(db, "stories"),
-      (snapshot) => {
-        const now = Date.now();
-        const active = snapshot.docs
-          .map((item) => ({ id: item.id, ...item.data() }))
-          .filter((story) => expiryMillis(story.expiresAt) > now)
-          .sort((a, b) => expiryMillis(a.createdAt) - expiryMillis(b.createdAt));
-        setStories(active);
+    const user = auth.currentUser;
+    if (!user) {
+      setStories([]);
+      return undefined;
+    }
+
+    let storyUnsubscribers = [];
+    const storySnapshots = new Map();
+    const stopStorySubscriptions = () => {
+      storyUnsubscribers.forEach((unsubscribe) => unsubscribe());
+      storyUnsubscribers = [];
+      storySnapshots.clear();
+    };
+
+    const userUnsubscribe = onSnapshot(
+      doc(db, "users", user.uid),
+      (userSnapshot) => {
+        stopStorySubscriptions();
+        const profile = userSnapshot.data() || {};
+        const relatedIds = Array.from(new Set([
+          user.uid,
+          ...(Array.isArray(profile.following) ? profile.following : []),
+          ...(Array.isArray(profile.followers) ? profile.followers : []),
+        ].filter((id) => typeof id === "string" && id && id !== "0" && id !== "array")));
+
+        // Firestore 'in' queries are deliberately kept to batches of ten for
+        // compatibility. Each result set is merged into one member Story tray.
+        const batches = [];
+        for (let index = 0; index < relatedIds.length; index += 10) {
+          batches.push(relatedIds.slice(index, index + 10));
+        }
+
+        batches.forEach((batch, batchIndex) => {
+          const unsubscribe = onSnapshot(
+            query(collection(db, "stories"), where("userId", "in", batch)),
+            (snapshot) => {
+              storySnapshots.set(batchIndex, snapshot.docs.map((item) => ({
+                id: item.id,
+                ...item.data(),
+              })));
+              const now = Date.now();
+              const merged = Array.from(storySnapshots.values())
+                .flat()
+                .filter((story) => expiryMillis(story.expiresAt) > now);
+              const unique = new Map(merged.map((story) => [story.id, story]));
+              setStories(Array.from(unique.values()));
+            },
+            (error) => console.error("Stories subscription failed:", error)
+          );
+          storyUnsubscribers.push(unsubscribe);
+        });
+
+        if (!batches.length) setStories([]);
       },
-      (error) => console.error("Stories subscription failed:", error)
+      (error) => console.error("Member Story connections could not be loaded:", error)
     );
-    return unsubscribe;
+
+    return () => {
+      userUnsubscribe();
+      stopStorySubscriptions();
+    };
   }, []);
 
   // Remove expired stories from an already-open feed even when Firestore has
@@ -56,14 +109,29 @@ function StoriesSection() {
     const byUser = new Map();
     stories.forEach((story) => {
       const key = story.userId || story.id;
-      if (!byUser.has(key)) byUser.set(key, { userId: key, userName: story.userName, profilePhoto: story.profilePhoto, firstStoryId: story.id, items: [] });
+      if (!byUser.has(key)) {
+        byUser.set(key, {
+          userId: key,
+          userName: story.userName,
+          profilePhoto: story.profilePhoto,
+          firstStoryId: story.id,
+          items: [],
+        });
+      }
       byUser.get(key).items.push(story);
     });
-    return Array.from(byUser.values());
+    return Array.from(byUser.values())
+      .map((group) => {
+        const items = [...group.items].sort((a, b) => expiryMillis(a.createdAt) - expiryMillis(b.createdAt));
+        return { ...group, items, firstStoryId: items[0]?.id };
+      })
+      .sort((a, b) => expiryMillis(b.items[b.items.length - 1]?.createdAt) - expiryMillis(a.items[a.items.length - 1]?.createdAt));
   }, [stories]);
 
-  // Keep each member's stories together during playback.
+  // Keep each member's Stories together during playback.
   const viewerStories = useMemo(() => groups.flatMap((group) => group.items), [groups]);
+  const ownGroup = groups.find((group) => group.userId === auth.currentUser?.uid);
+  const otherGroups = groups.filter((group) => group.userId !== auth.currentUser?.uid);
 
   const openStory = useCallback((storyId) => {
     const index = viewerStories.findIndex((item) => item.id === storyId);
@@ -73,7 +141,7 @@ function StoriesSection() {
     setSeenStories((previous) => previous.includes(story.id) ? previous : [...previous, story.id]);
   }, [viewerStories]);
 
-  // Record each story as it becomes active, including automatic progression
+  // Record each Story as it becomes active, including automatic progression
   // and manual next/previous navigation inside the full-screen viewer.
   useEffect(() => {
     if (activeIndex < 0) return undefined;
@@ -116,54 +184,92 @@ function StoriesSection() {
     return story?.premium ? getPremiumBadge(story.premiumTier) : null;
   }
 
+  function profileCircle(group, label, isOwn = false) {
+    const latest = group?.items[group.items.length - 1];
+    const isSeen = group ? group.items.every((item) => seenStories.includes(item.id)) : true;
+    return (
+      <div key={group?.userId || "your-story"} style={{ flex: "0 0 76px", width: "76px", color: "inherit", textAlign: "center" }}>
+        <div style={{ position: "relative", width: "68px", height: "68px", margin: "0 auto" }}>
+          <button
+            type="button"
+            onClick={() => group?.firstStoryId ? openStory(group.firstStoryId) : setShowComposer(true)}
+            aria-label={label}
+            style={{
+              display: "flex",
+              width: "68px",
+              height: "68px",
+              borderRadius: "50%",
+              padding: "3px",
+              boxSizing: "border-box",
+              border: 0,
+              cursor: "pointer",
+              background: group && !isSeen
+                ? "linear-gradient(135deg,#16a34a,#14b8a6,#eab308)"
+                : "#64748b",
+            }}
+          >
+            <span style={{ display: "grid", placeItems: "center", width: "100%", height: "100%", borderRadius: "50%", overflow: "hidden", background: "#1e293b", border: "2px solid #0f172a" }}>
+              {group?.profilePhoto
+                ? <img src={group.profilePhoto} alt="" style={{ width: "100%", height: "100%", objectFit: "cover" }} />
+                : <strong style={{ fontSize: "23px" }}>{(group?.userName || auth.currentUser?.displayName || "Y").charAt(0).toUpperCase()}</strong>}
+            </span>
+          </button>
+          {isOwn && (
+            <button
+              type="button"
+              onClick={() => setShowComposer(true)}
+              aria-label={t("addStory", { defaultValue: "Add to your story" })}
+              style={{ position: "absolute", right: "-2px", bottom: "-2px", display: "grid", placeItems: "center", width: "25px", height: "25px", borderRadius: "50%", background: "#16a34a", color: "#fff", border: "2px solid #0f172a", fontSize: "19px", fontWeight: 700, cursor: "pointer", padding: 0 }}
+            >+</button>
+          )}
+        </div>
+        <span style={{ display: "block", marginTop: "5px", fontSize: "11px", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{label}</span>
+        {!isOwn && <span style={{ display: "block", fontSize: "10px" }}>{badgeFor(latest)} {premiumFor(latest)}</span>}
+      </div>
+    );
+  }
+
   return (
     <>
       <section
         aria-label={t("stories")}
-        style={{ background: "#0f172a", color: "white", padding: "16px", borderRadius: "16px", marginBottom: "20px" }}
+        style={{ background: "#0f172a", color: "white", padding: "12px 10px", borderRadius: "16px", marginBottom: "20px" }}
       >
-        <h3 style={{ marginTop: 0 }}>📸 {t("stories")}</h3>
-        <CreateStory />
-        <div style={{ display: "flex", gap: "14px", overflowX: "auto", padding: "8px 2px 4px", WebkitOverflowScrolling: "touch" }}>
-          {!groups.some((group) => group.userId === auth.currentUser?.uid) && (
-            <div
-              aria-label={t("yourStory", { defaultValue: "Your story" })}
-              style={{ flex: "0 0 82px", width: "82px", color: "white", textAlign: "center" }}
-            >
-              <span style={{ position: "relative", display: "flex", width: "70px", height: "70px", margin: "0 auto", borderRadius: "50%", padding: "3px", boxSizing: "border-box", background: "linear-gradient(135deg,#16a34a,#14b8a6,#eab308)" }}>
-                <span style={{ display: "grid", placeItems: "center", width: "100%", height: "100%", borderRadius: "50%", overflow: "hidden", background: "#1e293b", border: "2px solid #0f172a" }}>
-                  {auth.currentUser?.photoURL
-                    ? <img src={auth.currentUser.photoURL} alt="" style={{ width: "100%", height: "100%", objectFit: "cover" }} />
-                    : <strong style={{ fontSize: "24px" }}>{(auth.currentUser?.displayName || "Y").charAt(0).toUpperCase()}</strong>}
-                </span>
-                <span aria-hidden="true" style={{ position: "absolute", right: "-1px", bottom: "-1px", display: "grid", placeItems: "center", width: "24px", height: "24px", borderRadius: "50%", background: "#16a34a", border: "2px solid #0f172a", fontSize: "18px", fontWeight: 700 }}>+</span>
-              </span>
-              <span style={{ display: "block", marginTop: "5px", fontSize: "11px", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{t("yourStory", { defaultValue: "Your story" })}</span>
-            </div>
+        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", padding: "0 4px 8px" }}>
+          <h3 style={{ margin: 0 }}>📸 {t("stories")}</h3>
+        </div>
+        <div style={{ display: "flex", gap: "12px", overflowX: "auto", padding: "4px 2px 6px", WebkitOverflowScrolling: "touch" }}>
+          {profileCircle(
+            ownGroup,
+            t("yourStory", { defaultValue: "Your story" }),
+            true
           )}
-          {groups.map((group) => {
-            const latest = group.items[group.items.length - 1];
-            const isSeen = group.items.every((item) => seenStories.includes(item.id));
-            return (
-              <button
-                key={group.userId}
-                type="button"
-                onClick={() => openStory(group.firstStoryId)}
-                aria-label={`${group.userName || t("statsUser")} — ${t("stories")}`}
-                style={{ flex: "0 0 82px", width: "82px", border: 0, background: "transparent", color: "white", cursor: "pointer", padding: 0, textAlign: "center" }}
-              >
-                <span style={{ display: "flex", width: "70px", height: "70px", margin: "0 auto", borderRadius: "50%", padding: "3px", boxSizing: "border-box", background: isSeen ? "#64748b" : "linear-gradient(135deg,#16a34a,#14b8a6,#eab308)" }}>
-                  <span style={{ display: "grid", placeItems: "center", width: "100%", height: "100%", borderRadius: "50%", overflow: "hidden", background: "#1e293b", border: "2px solid #0f172a" }}>
-                    {group.profilePhoto ? <img src={group.profilePhoto} alt="" style={{ width: "100%", height: "100%", objectFit: "cover" }} /> : latest.storyType === "image" && latest.storyUrl ? <img src={latest.storyUrl} alt="" style={{ width: "100%", height: "100%", objectFit: "cover" }} /> : <strong style={{ fontSize: "24px" }}>{(group.userName || "?").charAt(0).toUpperCase()}</strong>}
-                  </span>
-                </span>
-                <span style={{ display: "block", marginTop: "5px", fontSize: "11px", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{group.userId === auth.currentUser?.uid ? t("yourStory", { defaultValue: "Your story" }) : group.userName}</span>
-                <span style={{ display: "block", fontSize: "10px" }}>{badgeFor(latest)} {premiumFor(latest)}</span>
-              </button>
-            );
-          })}
+          {otherGroups.map((group) => profileCircle(
+            group,
+            group.userName || t("statsUser")
+          ))}
         </div>
       </section>
+
+      {showComposer && (
+        <div
+          role="presentation"
+          onClick={() => setShowComposer(false)}
+          style={{ position: "fixed", inset: 0, zIndex: 10000, display: "flex", alignItems: "center", justifyContent: "center", padding: "16px", background: "rgba(2,6,23,.78)" }}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label={t("createStoryTitle")}
+            onClick={(event) => event.stopPropagation()}
+            style={{ width: "100%", maxWidth: "560px", maxHeight: "90dvh", overflowY: "auto", position: "relative" }}
+          >
+            <button type="button" onClick={() => setShowComposer(false)} aria-label={t("close")} style={{ position: "sticky", top: "8px", float: "right", zIndex: 2, width: "40px", height: "40px", border: 0, borderRadius: "50%", background: "#334155", color: "#fff", fontSize: "22px", cursor: "pointer" }}>×</button>
+            <CreateStory />
+          </div>
+        </div>
+      )}
+
       {currentStory && (
         <StoryViewer
           story={currentStory}
