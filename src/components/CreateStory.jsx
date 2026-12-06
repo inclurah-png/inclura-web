@@ -1,4 +1,5 @@
 import { useRef, useState } from "react";
+import { uploadStoryMediaToCloudinary } from "../services/cloudinaryUpload";
 import { useTranslation } from "react-i18next";
 import Icon from "./Icon";
 
@@ -19,11 +20,6 @@ auth,
 storage,
 } from "../firebase";
 
-import {
-  ref,
-  uploadBytes,
-  getDownloadURL,
-} from "firebase/storage";
 
 // Mirror Firestore rules' Map.get(key, default) behavior exactly. A stored null
 // must remain null; replacing it with a client default can fail the rules check.
@@ -217,7 +213,7 @@ async function submitMediaStory(file, mediaType) {
     }
     if (!file) return;
 
-    const maxBytes = mediaType === "image" ? 10 * 1024 * 1024 : 100 * 1024 * 1024;
+    const maxBytes = mediaType === "image" ? 10 * 1024 * 1024 : 50 * 1024 * 1024;
     if (file.size > maxBytes) {
       alert(t(mediaType === "image" ? "storyImageTooLarge" : "storyVideoTooLarge"));
       return;
@@ -256,12 +252,9 @@ async function submitMediaStory(file, mediaType) {
       return;
     }
 
-    stage = "uploading image to Firebase Storage";
-    const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, "_").slice(-120) || "story-media";
-    const storagePath = `stories/${user.uid}/${Date.now()}-${safeName}`;
-    const storageRef = ref(storage, storagePath);
-    await uploadBytes(storageRef, file, { contentType: file.type });
-    const mediaUrl = await getDownloadURL(storageRef);
+    stage = "uploading media to Cloudinary";
+    const uploadedMedia = await uploadStoryMediaToCloudinary(file);
+    const mediaUrl = uploadedMedia.secureUrl;
 
     stage = "saving Story details to Firestore";
     await addDoc(collection(db, "stories"), {
@@ -280,6 +273,8 @@ async function submitMediaStory(file, mediaType) {
       storyUrl: mediaUrl,
       mediaUrl,
       mediaType: file.type,
+      mediaProvider: "cloudinary",
+      mediaResourceType: uploadedMedia.resourceType,
       accessibility: { highContrast, largeText },
       createdAt: serverTimestamp(),
       expiresAt: Date.now() + 24 * 60 * 60 * 1000,
