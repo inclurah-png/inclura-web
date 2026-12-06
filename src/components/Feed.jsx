@@ -28,6 +28,7 @@ import {
 } from "../translation/textTranslator";
 import { useAccessibility } from "../context/AccessibilityProvider";
 import Icon from "./Icon";
+import SponsoredAdCard from "./SponsoredAdCard";
 
 const API_BASE_URL = (
   import.meta.env.VITE_AI_BACKEND_URL ||
@@ -146,7 +147,7 @@ function Feed() {
     useState(null);
   const [hydratedAuthors, setHydratedAuthors] = useState({});
   const [reactingPosts, setReactingPosts] = useState({});
-  const [feedError, setFeedError] = useState("");
+  const [feedError, setFeedError] = useState("");\n  const [sponsoredAds, setSponsoredAds] = useState([]);
 
   const {
     accessibilityNeeds,
@@ -169,6 +170,29 @@ function Feed() {
     loadPosts(false);
     // Load the first page once when Feed mounts.
     // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    async function loadSponsoredAds() {
+      const user = auth.currentUser;
+      if (!user) return;
+      try {
+        const token = await user.getIdToken();
+        const response = await fetch(IFSE_API_BASE + "/api/advertisements/feed", {
+          headers: { Authorization: "Bearer " + token },
+        });
+        const result = await response.json().catch(() => ({}));
+        if (active && response.ok && result.success && Array.isArray(result.advertisements)) {
+          setSponsoredAds(result.advertisements);
+        }
+      } catch (error) {
+        // Sponsored delivery is optional and must never interrupt organic feed loading.
+        console.warn("Inclura sponsored feed is temporarily unavailable:", error?.message || error);
+      }
+    }
+    void loadSponsoredAds();
+    return () => { active = false; };
   }, []);
 
   useEffect(() => {
@@ -934,7 +958,7 @@ function Feed() {
                 : t("feed.noPosts")}
           </div>
         ) : (
-          filteredPosts.map((post) => {
+          filteredPosts.map((post, index) => {
             const isTranslating = Boolean(
               translatingPosts[post.id]
             );
@@ -972,8 +996,8 @@ function Feed() {
               : null;
 
             return (
-              <div
-                key={post.id}
+              <div key={post.id} style={{ display: "contents" }}>
+              <article
                 style={{
                   background:
                     currentAccessibility.highContrast ||
@@ -1498,6 +1522,14 @@ function Feed() {
                 </div>
 
                 <CommentBox postId={post.id} />
+              </article>
+              {(index + 1) % 6 === 0 && sponsoredAds[Math.floor(index / 6)] && (
+                <SponsoredAdCard
+                  key={sponsoredAds[Math.floor(index / 6)].id}
+                  ad={sponsoredAds[Math.floor(index / 6)]}
+                  onHidden={(adId) => setSponsoredAds((previous) => previous.filter((item) => item.id !== adId))}
+                />
+              )}
               </div>
             );
           })
