@@ -9,6 +9,7 @@ import CommunityHighlights from "../components/CommunityHighlights";
 import CreatePost from "../components/CreatePost";
 import Feed from "../components/Feed";
 import Rightbar from "../components/Rightbar";
+import StoriesSection from "../components/StoriesSection";
 
 import {
   getVerificationBadge,
@@ -147,11 +148,13 @@ function Profile() {
 
       <CommunityHighlights />
 
-      <Rightbar />
+      <StoriesSection />
 
       <CreatePost />
 
       <Feed profile={profile} />
+
+      <Rightbar />
       </main>
     </DashboardLayout>
   );
