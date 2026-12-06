@@ -129,7 +129,7 @@ function AdvertiserDashboard() {
       await addDoc(collection(db, "advertisements"), {
         advertiserId: user.uid,
         advertiserEmail: user.email || "",
-        advertiserName: user.displayName || user.email?.split("@")[0] || "Inclura advertiser",
+        advertiserName: form.advertiserName.trim() || user.displayName || user.email?.split("@")[0] || "Inclura advertiser",
         title: form.title.trim(),
         description: form.description.trim(),
         type: form.type,
@@ -190,7 +190,7 @@ function AdvertiserDashboard() {
             <label>{t("advertising.campaignTitle", { defaultValue: "Campaign title" })}
               <input required maxLength={200} value={form.title} onChange={(event) => updateField("title", event.target.value)} style={input} />
             </label>
-            <label>{t("advertising.format", { defaultValue: "Creative format" })}
+            <label>{t("advertising.advertiserName", { defaultValue: "Advertiser / business name" })}\n              <input maxLength={120} value={form.advertiserName} onChange={(event) => updateField("advertiserName", event.target.value)} style={input} />\n            </label>\n            <label>{t("advertising.format", { defaultValue: "Creative format" })}
               <select value={form.type} onChange={(event) => { updateField("type", event.target.value); setCreativeFile(null); }} style={input}>
                 <option value="image">Image advertisement</option>
                 <option value="video">Video advertisement</option>
