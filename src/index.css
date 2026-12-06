@@ -267,3 +267,17 @@ html[data-inclura-cognitive-friendly="true"] *::before,
 html[data-inclura-cognitive-friendly="true"] *::after {
   scroll-behavior: auto;
 }
+
+
+/* Full-width, phone-first profile and feed layout. */
+.inclura-dashboard-shell { width: 100%; max-width: 100%; }
+.inclura-dashboard-shell > div:last-child,
+.inclura-dashboard-shell > div:last-child > div:last-child {
+  min-width: 0; width: 100%; max-width: none;
+}
+.inclura-profile-content { width: 100%; max-width: none; min-width: 0; }
+.inclura-profile-content > * { min-width: 0; max-width: 100%; }
+@media (max-width: 760px) {
+  .inclura-dashboard-shell { gap: 0 !important; padding-left: 8px !important; padding-right: 8px !important; }
+  .inclura-profile-content { width: 100%; }
+}

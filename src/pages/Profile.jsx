@@ -138,6 +138,7 @@ function Profile() {
 
   return (
     <DashboardLayout>
+      <main className="inclura-profile-content">
       <ProfileHeader profile={profile} />
 
       <ProfileGallery userId={auth.currentUser?.uid} isOwner showUploader showGallery={false} />
@@ -151,6 +152,7 @@ function Profile() {
       <CreatePost />
 
       <Feed profile={profile} />
+      </main>
     </DashboardLayout>
   );
 }
