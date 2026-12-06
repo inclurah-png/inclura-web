@@ -46,7 +46,7 @@ function DashboardLayout({ children }) {
         .inclura-mobile-sidebar.open { display: block !important; }
         .inclura-dashboard-shell {
           display: block !important;
-          padding: 70px 12px 100px !important;
+          padding: 64px 8px 92px !important;
         }
       }`}</style>
 
@@ -80,8 +80,8 @@ function DashboardLayout({ children }) {
         style={{
           display: "flex",
           alignItems: "flex-start",
-          gap: "24px",
-          padding: "24px",
+          gap: "16px",
+          padding: "16px",
           background: "#020617",
           minHeight: "100vh",
           position: "relative",
@@ -97,7 +97,9 @@ function DashboardLayout({ children }) {
 
         <div
           style={{
-            flex: 1,
+            flex: "1 1 0%",
+            width: "100%",
+            maxWidth: "none",
             minWidth: 0,
             position: "relative",
             zIndex: 2,
