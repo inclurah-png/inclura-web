@@ -4,9 +4,10 @@ import { auth, firestore } from "../config/firebaseAdmin.js";
 const router = express.Router();
 
 function requireAdUser(req, res, next) {
-  const match = String(req.headers.authorization || "").match(/^Bearer\\s+(.+)$/i);
-  if (!match) return res.status(401).json({ success: false, message: "Sign in to view sponsored posts." });
-  auth().verifyIdToken(match[1], true)
+  const header = String(req.headers.authorization || "");
+  const token = header.toLowerCase().startsWith("bearer ") ? header.slice(7).trim() : "";
+  if (!token) return res.status(401).json({ success: false, message: "Sign in to view sponsored posts." });
+  auth().verifyIdToken(token, true)
     .then(async (decoded) => {
       if (decoded.email_verified !== true || decoded.firebase?.sign_in_provider === "anonymous") {
         return res.status(403).json({ success: false, message: "A verified Inclura account is required." });
@@ -67,7 +68,7 @@ router.get("/feed", requireAdUser, async (req, res) => {
       .filter((ad) => {
         if (ad.advertiserId === uid || hidden.has(ad.id)) return false;
         if (!ad.title || !ad.description || !["image", "video", "text"].includes(ad.type)) return false;
-        if (ad.type !== "text" && !/^https:\\/\\/res\\.cloudinary\\.com\\//i.test(String(ad.creativeUrl || ""))) return false;
+        if (ad.type !== "text" && !String(ad.creativeUrl || "").startsWith("https://res.cloudinary.com/")) return false;
         const start = asDate(ad.startAt);
         const end = asDate(ad.endAt);
         if (!start || !end || start > now || end <= now) return false;
