@@ -934,7 +934,7 @@ service cloud.firestore {
         && request.resource.data.targeting is map
         && request.resource.data.creativeUrl is string
         && (request.resource.data.type == 'text'
-            || request.resource.data.creativeUrl.matches('https://res\\\\.cloudinary\\\\.com/.*'))
+            || request.resource.data.creativeUrl.matches('https://res\\.cloudinary\\.com/.*'))
         && request.resource.data.ctaLabel is string
         && request.resource.data.ctaLabel.size() <= 40
         && request.resource.data.ctaUrl is string
