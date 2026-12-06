@@ -196,7 +196,7 @@ function AdvertiserDashboard() {
             <label>{t("advertising.campaignTitle", { defaultValue: "Campaign title" })}
               <input required maxLength={200} value={form.title} onChange={(event) => updateField("title", event.target.value)} style={input} />
             </label>
-            <label>{t("advertising.advertiserName", { defaultValue: "Advertiser / business name" })}\n              <input maxLength={120} value={form.advertiserName} onChange={(event) => updateField("advertiserName", event.target.value)} style={input} />\n            </label>\n            <label>{t("advertising.advertiserName", { defaultValue: "Advertiser / business name" })}
+            <label>{t("advertising.advertiserName", { defaultValue: "Advertiser / business name" })}
               <input maxLength={120} value={form.advertiserName} onChange={(event) => updateField("advertiserName", event.target.value)} style={input} />
             </label>
             <label>{t("advertising.format", { defaultValue: "Creative format" })}
