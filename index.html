@@ -44,8 +44,8 @@
         }
 
         window.__incluraStartupTimer = window.setTimeout(function () {
-          showStartupError("Inclura is having trouble starting", "Startup timed out before React mounted. Check the application bundle and browser compatibility.");
-        }, 15000);
+          showStartupError("Inclura is having trouble starting", "Startup timed out after 60 seconds before React mounted. Check the application bundle, language initialisation, network connection and browser compatibility.");
+        }, 60000);
 
         window.addEventListener("error", function (event) {
           if (event && event.target && event.target !== window && event.target.tagName === "SCRIPT") {
