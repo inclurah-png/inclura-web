@@ -35,6 +35,11 @@ const API_BASE_URL = (
   "https://inclura-ai-backend.onrender.com"
 ).replace(/\/+$/, "");
 
+const IFSE_API_BASE = (
+  import.meta.env.VITE_IFSE_API_BASE ||
+  "https://inclura-ifse-backend.onrender.com"
+).replace(/\/+$/, "");
+
 const REACTION_EMOJIS = [
   "👍",
   "❤️",
