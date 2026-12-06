@@ -152,7 +152,8 @@ function Feed() {
     useState(null);
   const [hydratedAuthors, setHydratedAuthors] = useState({});
   const [reactingPosts, setReactingPosts] = useState({});
-  const [feedError, setFeedError] = useState("");\n  const [sponsoredAds, setSponsoredAds] = useState([]);
+  const [feedError, setFeedError] = useState("");
+  const [sponsoredAds, setSponsoredAds] = useState([]);
 
   const {
     accessibilityNeeds,
