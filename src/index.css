@@ -365,3 +365,41 @@ html[data-inclura-cognitive-friendly="true"] *::after {
   }
   .inclura-profile-content { gap: 12px; }
 }
+
+
+/* Desktop navigation expands as an overlay; it must never reflow the feed. */
+@media (min-width: 761px) {
+  .inclura-dashboard-shell {
+    display: block !important;
+    position: relative !important;
+  }
+  .inclura-dashboard-sidebar-slot {
+    position: absolute !important;
+    top: 16px !important;
+    left: 16px !important;
+    z-index: 20 !important;
+    width: max-content;
+    max-width: min(248px, calc(100vw - 32px));
+  }
+  .inclura-dashboard-main {
+    display: block !important;
+    width: 100% !important;
+    max-width: none !important;
+    min-width: 0 !important;
+    padding-left: 80px !important;
+    box-sizing: border-box !important;
+  }
+  .inclura-dashboard-content {
+    width: 100% !important;
+    max-width: none !important;
+    min-width: 0 !important;
+  }
+  .inclura-sidebar.expanded {
+    box-shadow: 0 18px 48px rgba(0, 0, 0, 0.48);
+  }
+}
+@media (max-width: 760px) {
+  .inclura-dashboard-main {
+    padding-left: 0 !important;
+  }
+}
