@@ -9,15 +9,20 @@ function AdApprovalQueue() {
   const [isAdmin, setIsAdmin] = useState(false);
   const [error, setError] = useState("");
   const [ads, setAds] = useState([]);
+  const [reports, setReports] = useState([]);
   const [loading, setLoading] = useState(false);
   const [rates, setRates] = useState({});
 
   async function loadAds() {
     setLoading(true);
     try {
-      const snapshot = await getDocs(query(collection(db, "advertisements"), orderBy("createdAt", "desc")));
+      const [snapshot, reportSnapshot] = await Promise.all([
+        getDocs(query(collection(db, "advertisements"), orderBy("createdAt", "desc"))),
+        getDocs(query(collection(db, "adReports"), orderBy("createdAt", "desc"))),
+      ]);
       const items = snapshot.docs.map((item) => ({ id: item.id, ...item.data() }));
       setAds(items);
+      setReports(reportSnapshot.docs.map((item) => ({ id: item.id, ...item.data() })));
       setRates((previous) => {
         const next = { ...previous };
         items.forEach((ad) => {
@@ -122,6 +127,20 @@ function AdApprovalQueue() {
     }
   }
 
+  async function reviewReport(report, status) {
+    try {
+      await updateDoc(doc(db, "adReports", report.id), {
+        status,
+        reviewedBy: auth.currentUser?.uid || "",
+        reviewedAt: new Date(),
+      });
+      await loadAds();
+    } catch (reviewError) {
+      console.error("Advertisement report review failed:", reviewError);
+      setError("The report decision could not be saved.");
+    }
+  }
+
   const pending = ads.filter((ad) => ad.status === "pending").length;
   const approved = ads.filter((ad) => ad.status === "approved").length;
   const rejected = ads.filter((ad) => ad.status === "rejected").length;
@@ -189,6 +208,23 @@ function AdApprovalQueue() {
                 </article>
               );
             })}
+            <section style={{ marginTop: "28px" }}>
+              <h2>Member reports ({reports.filter((report) => report.status === "pending").length} pending)</h2>
+              {reports.length === 0 && <div style={card}>No sponsored-post reports have been submitted.</div>}
+              {reports.map((report) => (
+                <article key={report.id} style={card}>
+                  <div><strong>Ad ID:</strong> {report.adId}</div>
+                  <p style={{ color: "#cbd5e1" }}>{report.reason}</p>
+                  <div style={meta}>Status: {report.status || "pending"} · Reporter: {report.reporterId || "—"}</div>
+                  {report.status === "pending" && (
+                    <div style={{ display: "flex", gap: "10px", flexWrap: "wrap", marginTop: "12px" }}>
+                      <button type="button" onClick={() => reviewReport(report, "actioned")} style={approve}>Action report</button>
+                      <button type="button" onClick={() => reviewReport(report, "dismissed")} style={reject}>Dismiss report</button>
+                    </div>
+                  )}
+                </article>
+              ))}
+            </section>
           </>
         )}
       </main>
