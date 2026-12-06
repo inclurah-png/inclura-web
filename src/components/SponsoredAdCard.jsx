@@ -4,7 +4,7 @@ import { auth } from "../firebase";
 const API_BASE_URL = (
   import.meta.env.VITE_IFSE_API_BASE ||
   "https://inclura-ifse-backend.onrender.com"
-).replace(/\\/+$/, "");
+).replace(/\/+$/, "");
 
 function SponsoredAdCard({ ad, onHidden }) {
   const cardRef = useRef(null);
