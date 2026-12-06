@@ -41,7 +41,7 @@ const CATEGORY_RULES = {
   profilePhoto: { folder: "profilePhotos", private: false, resources: ["image"] },
   profileGallery: { folder: "profileGallery", private: false, resources: ["image", "video"] },
   post: { folder: "posts", private: false, resources: ["image", "video", "raw"] },
-  story: { folder: "stories", private: false, resources: ["image"] },
+  story: { folder: "stories", private: false, resources: ["image", "video"] },
   chat: { folder: "chat", private: false, resources: ["image", "video", "raw"] },
   voiceNote: { folder: "voiceNotes", private: false, resources: ["video"] },
   verificationDocument: { folder: "verificationDocuments", private: true, resources: ["image", "raw"] },
