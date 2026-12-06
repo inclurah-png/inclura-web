@@ -10,6 +10,7 @@ import dotenv from "dotenv";
 
 import passkeyRoutes from "./src/routes/passkeyRoutes.js";
 import mediaRoutes from "./src/routes/mediaRoutes.js";
+import advertisementsRoutes from "./src/routes/advertisementsRoutes.js";
 import emergencyRoutes from "./src/routes/emergencyRoutes.js";
 import sosNotificationRoutes from "./src/routes/sosNotificationRoutes.js";
 import textbeeWebhookRoutes from "./src/routes/textbeeWebhookRoutes.js";
@@ -340,6 +341,7 @@ app.post("/api/analytics/platform", async (req, res) => {
 // =======================================================
 
 app.use("/api/media", mediaRoutes);
+app.use("/api/advertisements", advertisementsRoutes);
 
 // No Inclura wallet, funding, withdrawal or transfer API is exposed.
 

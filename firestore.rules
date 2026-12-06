@@ -932,30 +932,71 @@ service cloud.firestore {
         && request.resource.data.budget is number
         && request.resource.data.budget > 0
         && request.resource.data.targeting is map
+        && request.resource.data.creativeUrl is string
+        && (request.resource.data.type == 'text'
+            || request.resource.data.creativeUrl.matches('https://res\\.cloudinary\\.com/.*'))
+        && request.resource.data.ctaLabel is string
+        && request.resource.data.ctaLabel.size() <= 40
+        && request.resource.data.ctaUrl is string
+        && (request.resource.data.ctaUrl == ''
+            || request.resource.data.ctaUrl.matches('https://.*'))
+        && request.resource.data.startAt is timestamp
+        && request.resource.data.endAt is timestamp
+        && request.resource.data.endAt > request.resource.data.startAt
+        && request.resource.data.dailyBudgetUsd is number
+        && request.resource.data.spentUsd == 0
+        && request.resource.data.impressions == 0
+        && request.resource.data.clicks == 0
         && request.resource.data.createdAt is timestamp
         && request.resource.data.updatedAt is timestamp
         && request.resource.data.keys().hasOnly([
-          'advertiserId','advertiserEmail','title','description','type','budget',
-          'targeting','status','impressions','clicks','createdAt','updatedAt'
+          'advertiserId','advertiserEmail','advertiserName','title','description','type',
+          'creativeUrl','ctaLabel','ctaUrl','budget','dailyBudgetUsd','targeting',
+          'startAt','endAt','status','impressions','clicks','spentUsd','dailySpendUsd',
+          'createdAt','updatedAt'
         ]);
       allow update: if isActiveAccount()
         && (
           (
             resource.data.advertiserId == request.auth.uid
+            && resource.data.status in ['pending','rejected']
             && request.resource.data.advertiserId == resource.data.advertiserId
             && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
-              'title','description','type','budget','targeting','updatedAt'
+              'title','description','type','creativeUrl','ctaLabel','ctaUrl','budget',
+              'dailyBudgetUsd','targeting','startAt','endAt','updatedAt'
             ])
           )
           || (
             isVerifiedAdmin()
             && request.resource.data.advertiserId == resource.data.advertiserId
             && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
-              'status','reviewedBy','reviewedAt','updatedAt'
+              'status','reviewedBy','reviewedAt','approvedAt','cpmUsd','cpcUsd',
+              'dailyBudgetUsd','maxImpressions','updatedAt'
             ])
+            && request.resource.data.status in ['approved','rejected','paused']
+            && request.resource.data.cpmUsd is number
+            && request.resource.data.cpcUsd is number
+            && request.resource.data.dailyBudgetUsd is number
           )
         );
       allow delete: if false;
+    }
+
+    match /advertisementEvents/{eventId} {
+      allow read, write: if false;
+    }
+
+    match /adUserPreferences/{userId}/{document=**} {
+      allow read, write: if false;
+    }
+
+    match /adReports/{reportId} {
+      allow get, list: if isVerifiedAdmin();
+      allow update: if isVerifiedAdmin()
+        && request.resource.data.diff(resource.data).affectedKeys()
+          .hasOnly(['status','reviewedBy','reviewedAt'])
+        && request.resource.data.status in ['reviewed','actioned','dismissed'];
+      allow create, delete: if false;
     }
 
     match /notifications/{notificationId} {

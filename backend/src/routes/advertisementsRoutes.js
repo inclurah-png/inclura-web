@@ -1,0 +1,201 @@
+import express from "express";
+import { auth, firestore } from "../config/firebaseAdmin.js";
+
+const router = express.Router();
+
+function requireAdUser(req, res, next) {
+  const header = String(req.headers.authorization || "");
+  const token = header.toLowerCase().startsWith("bearer ") ? header.slice(7).trim() : "";
+  if (!token) return res.status(401).json({ success: false, message: "Sign in to view sponsored posts." });
+  auth().verifyIdToken(token, true)
+    .then(async (decoded) => {
+      if (decoded.email_verified !== true || decoded.firebase?.sign_in_provider === "anonymous") {
+        return res.status(403).json({ success: false, message: "A verified Inclura account is required." });
+      }
+      const account = await auth().getUser(decoded.uid);
+      if (account.disabled) return res.status(403).json({ success: false, message: "This account is disabled." });
+      const profile = await firestore().collection("users").doc(decoded.uid).get();
+      if (profile.exists && (profile.data()?.status || "active") !== "active") {
+        return res.status(403).json({ success: false, message: "This Inclura account is not active." });
+      }
+      req.adUser = decoded;
+      return next();
+    })
+    .catch(() => res.status(401).json({ success: false, message: "Your session is invalid or expired." }));
+}
+
+function asDate(value) {
+  if (!value) return null;
+  if (typeof value.toDate === "function") return value.toDate();
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? null : date;
+}
+
+function matchesTargeting(targeting = {}, profile = {}) {
+  const location = String(profile.location || "").toLowerCase();
+  const country = String(profile.country || "").toLowerCase();
+  const state = String(profile.state || "").toLowerCase();
+  const city = String(profile.city || "").toLowerCase();
+  for (const key of ["country", "state", "city"]) {
+    const wanted = String(targeting[key] || "").trim().toLowerCase();
+    if (!wanted) continue;
+    const actual = key === "country" ? country : key === "state" ? state : city;
+    if (!(actual === wanted || (!actual && location.includes(wanted)))) return false;
+  }
+  const minAge = Number(targeting.minAge);
+  const maxAge = Number(targeting.maxAge);
+  const ageTargeted = Number.isFinite(minAge) || Number.isFinite(maxAge);
+  if (ageTargeted) {
+    const age = Number(profile.age);
+    if (!Number.isFinite(age)) return false;
+    if (Number.isFinite(minAge) && age < minAge) return false;
+    if (Number.isFinite(maxAge) && age > maxAge) return false;
+  }
+  // Disability and health attributes are deliberately never used for ad targeting.
+  return true;
+}
+
+router.get("/feed", requireAdUser, async (req, res) => {
+  try {
+    const db = firestore();
+    const uid = req.adUser.uid;
+    const [profileSnapshot, campaignsSnapshot, hiddenSnapshot] = await Promise.all([
+      db.collection("users").doc(uid).get(),
+      db.collection("advertisements").where("status", "==", "approved").limit(100).get(),
+      db.collection("adUserPreferences").doc(uid).collection("hiddenAds").get(),
+    ]);
+    const profile = profileSnapshot.exists ? profileSnapshot.data() || {} : {};
+    const hidden = new Set(hiddenSnapshot.docs.map((item) => item.id));
+    const now = new Date();
+    const campaigns = campaignsSnapshot.docs
+      .map((item) => ({ id: item.id, ...item.data() }))
+      .filter((ad) => {
+        if (ad.advertiserId === uid || hidden.has(ad.id)) return false;
+        if (!ad.title || !ad.description || !["image", "video", "text"].includes(ad.type)) return false;
+        if (ad.type !== "text" && !String(ad.creativeUrl || "").startsWith("https://res.cloudinary.com/")) return false;
+        const start = asDate(ad.startAt);
+        const end = asDate(ad.endAt);
+        if (!start || !end || start > now || end <= now) return false;
+        if (Number(ad.budget || 0) <= 0 || Number(ad.spentUsd || 0) >= Number(ad.budget || 0)) return false;
+        if (Number(ad.maxImpressions || 0) > 0 && Number(ad.impressions || 0) >= Number(ad.maxImpressions)) return false;
+        if (!matchesTargeting(ad.targeting || {}, profile)) return false;
+        return true;
+      })
+      .sort((a, b) => {
+        const aTime = asDate(a.approvedAt || a.createdAt)?.getTime() || 0;
+        const bTime = asDate(b.approvedAt || b.createdAt)?.getTime() || 0;
+        return bTime - aTime;
+      })
+      .slice(0, 5)
+      .map((ad) => ({
+        id: ad.id,
+        title: ad.title,
+        description: ad.description,
+        type: ad.type,
+        creativeUrl: ad.creativeUrl || "",
+        ctaLabel: ad.ctaLabel || "Learn more",
+        ctaUrl: ad.ctaUrl || "",
+        advertiserName: ad.advertiserName || ad.businessName || "Inclura advertiser",
+      }));
+    return res.status(200).json({ success: true, advertisements: campaigns });
+  } catch (error) {
+    console.error("Sponsored feed load failed:", error?.message || error);
+    return res.status(500).json({ success: false, message: "Sponsored posts are temporarily unavailable." });
+  }
+});
+
+router.post("/:adId/events", requireAdUser, async (req, res) => {
+  try {
+    const adId = String(req.params.adId || "");
+    const eventType = String(req.body?.eventType || "");
+    if (!/^[A-Za-z0-9_-]{1,150}$/.test(adId) || !["impression", "click"].includes(eventType)) {
+      return res.status(400).json({ success: false, message: "Invalid sponsored-post event." });
+    }
+    const db = firestore();
+    const uid = req.adUser.uid;
+    const now = new Date();
+    const day = now.toISOString().slice(0, 10);
+    // One unique impression and one unique click per member, campaign and UTC day.
+    const eventId = [uid, adId, eventType, day].join("_");
+    const adRef = db.collection("advertisements").doc(adId);
+    const eventRef = db.collection("advertisementEvents").doc(eventId);
+    const result = await db.runTransaction(async (tx) => {
+      const [adSnapshot, eventSnapshot] = await Promise.all([tx.get(adRef), tx.get(eventRef)]);
+      if (!adSnapshot.exists) return { recorded: false, reason: "unavailable" };
+      const ad = adSnapshot.data() || {};
+      const start = asDate(ad.startAt);
+      const end = asDate(ad.endAt);
+      if (ad.status !== "approved" || !start || !end || start > now || end <= now) {
+        return { recorded: false, reason: "unavailable" };
+      }
+      if (eventSnapshot.exists) return { recorded: false, reason: "duplicate" };
+      if (Number(ad.maxImpressions || 0) > 0 && Number(ad.impressions || 0) >= Number(ad.maxImpressions)) {
+        return { recorded: false, reason: "limit" };
+      }
+      const rate = eventType === "impression"
+        ? Math.max(0, Number(ad.cpmUsd || 0)) / 1000
+        : Math.max(0, Number(ad.cpcUsd || 0));
+      const spent = Math.max(0, Number(ad.spentUsd || 0));
+      const dailySpent = Math.max(0, Number(ad.dailySpendUsd?.[day] || 0));
+      const dailyBudget = Number(ad.dailyBudgetUsd || 0);
+      if (rate > 0 && (spent + rate > Number(ad.budget || 0) || (dailyBudget > 0 && dailySpent + rate > dailyBudget))) {
+        return { recorded: false, reason: "budget" };
+      }
+      const update = {
+        [eventType === "impression" ? "impressions" : "clicks"]: (Number(ad[eventType === "impression" ? "impressions" : "clicks"]) || 0) + 1,
+        updatedAt: now,
+      };
+      if (rate > 0) {
+        update.spentUsd = Number((spent + rate).toFixed(6));
+        update[`dailySpendUsd.${day}`] = Number((dailySpent + rate).toFixed(6));
+      }
+      tx.create(eventRef, { adId, advertiserId: ad.advertiserId || "", memberId: uid, eventType, createdAt: now });
+      tx.update(adRef, update);
+      return { recorded: true };
+    });
+    return res.status(200).json({ success: true, ...result });
+  } catch (error) {
+    console.error("Sponsored-post event failed:", error?.message || error);
+    return res.status(500).json({ success: false, message: "The sponsored-post event could not be recorded." });
+  }
+});
+
+router.post("/:adId/hide", requireAdUser, async (req, res) => {
+  try {
+    const adId = String(req.params.adId || "");
+    if (!/^[A-Za-z0-9_-]{1,150}$/.test(adId)) return res.status(400).json({ success: false });
+    await firestore().collection("adUserPreferences").doc(req.adUser.uid)
+      .collection("hiddenAds").doc(adId).set({ adId, hiddenAt: new Date() });
+    return res.status(200).json({ success: true });
+  } catch (error) {
+    console.error("Sponsored-post hide failed:", error?.message || error);
+    return res.status(500).json({ success: false, message: "Unable to hide this sponsored post." });
+  }
+});
+
+router.post("/:adId/report", requireAdUser, async (req, res) => {
+  try {
+    const adId = String(req.params.adId || "");
+    const reason = String(req.body?.reason || "").trim().slice(0, 500);
+    if (!/^[A-Za-z0-9_-]{1,150}$/.test(adId) || !reason) {
+      return res.status(400).json({ success: false, message: "Choose a reason before reporting this sponsored post." });
+    }
+    const adRef = firestore().collection("advertisements").doc(adId);
+    const ad = await adRef.get();
+    if (!ad.exists || ad.data()?.status !== "approved") return res.status(404).json({ success: false, message: "This sponsored post is no longer available." });
+    await firestore().collection("adReports").add({
+      adId,
+      advertiserId: ad.data()?.advertiserId || "",
+      reporterId: req.adUser.uid,
+      reason,
+      status: "pending",
+      createdAt: new Date(),
+    });
+    return res.status(200).json({ success: true });
+  } catch (error) {
+    console.error("Sponsored-post report failed:", error?.message || error);
+    return res.status(500).json({ success: false, message: "Unable to submit this sponsored-post report." });
+  }
+});
+
+export default router;

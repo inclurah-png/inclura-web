@@ -5,98 +5,241 @@ import DashboardLayout from "../components/DashboardLayout";
 import { auth, db } from "../firebase";
 
 function AdApprovalQueue() {
-  const [checkingAccess,setCheckingAccess]=useState(true);
-  const [isAdmin,setIsAdmin]=useState(false);
-  const [error,setError]=useState("");
-  const [ads,setAds]=useState([]);
-  const [loading,setLoading]=useState(false);
+  const [checkingAccess, setCheckingAccess] = useState(true);
+  const [isAdmin, setIsAdmin] = useState(false);
+  const [error, setError] = useState("");
+  const [ads, setAds] = useState([]);
+  const [reports, setReports] = useState([]);
+  const [loading, setLoading] = useState(false);
+  const [rates, setRates] = useState({});
 
   async function loadAds() {
     setLoading(true);
     try {
-      const snapshot=await getDocs(query(collection(db,"advertisements"),orderBy("createdAt","desc")));
-      setAds(snapshot.docs.map(d=>({id:d.id,...d.data()})));
+      const [snapshot, reportSnapshot] = await Promise.all([
+        getDocs(query(collection(db, "advertisements"), orderBy("createdAt", "desc"))),
+        getDocs(query(collection(db, "adReports"), orderBy("createdAt", "desc"))),
+      ]);
+      const items = snapshot.docs.map((item) => ({ id: item.id, ...item.data() }));
+      setAds(items);
+      setReports(reportSnapshot.docs.map((item) => ({ id: item.id, ...item.data() })));
+      setRates((previous) => {
+        const next = { ...previous };
+        items.forEach((ad) => {
+          if (!next[ad.id]) {
+            next[ad.id] = {
+              cpmUsd: String(ad.cpmUsd ?? ""),
+              cpcUsd: String(ad.cpcUsd ?? ""),
+              dailyBudgetUsd: String(ad.dailyBudgetUsd ?? ""),
+              maxImpressions: String(ad.maxImpressions ?? ""),
+            };
+          }
+        });
+        return next;
+      });
       setError("");
-    } catch(error) {
-      console.error("Advertisement queue load failed:",error);
+    } catch (loadError) {
+      console.error("Advertisement queue load failed:", loadError);
       setError("Advertisement records could not be loaded.");
-    } finally { setLoading(false); }
+    } finally {
+      setLoading(false);
+    }
   }
 
-  useEffect(()=>{
-    let active=true;
-    (async()=>{
+  useEffect(() => {
+    let active = true;
+    (async () => {
       try {
-        const user=auth.currentUser;
-        if(!user){if(active)setError("Please sign in with an administrator account.");return;}
-        const token=await getIdTokenResult(user,true);
-        if(token.claims.admin!==true){if(active)setError("Access denied. Administrator permission is required.");return;}
-        if(active){setIsAdmin(true);await loadAds();}
-      } catch(error) {
-        console.error("Ad approval access failed:",error);
-        if(active)setError("Unable to verify administrator access or load advertisements.");
-      } finally { if(active)setCheckingAccess(false); }
+        const user = auth.currentUser;
+        if (!user) {
+          if (active) setError("Please sign in with an administrator account.");
+          return;
+        }
+        const token = await getIdTokenResult(user, true);
+        if (token.claims.admin !== true) {
+          if (active) setError("Access denied. Administrator permission is required.");
+          return;
+        }
+        if (active) {
+          setIsAdmin(true);
+          await loadAds();
+        }
+      } catch (accessError) {
+        console.error("Ad approval access failed:", accessError);
+        if (active) setError("Unable to verify administrator access or load advertisements.");
+      } finally {
+        if (active) setCheckingAccess(false);
+      }
     })();
-    return ()=>{active=false;};
-  },[]);
+    return () => { active = false; };
+  }, []);
 
-  async function setStatus(id,status) {
+  function updateRate(adId, field, value) {
+    setRates((previous) => ({
+      ...previous,
+      [adId]: { ...(previous[adId] || {}), [field]: value },
+    }));
+  }
+
+  async function setStatus(ad, status) {
+    const current = rates[ad.id] || {};
+    const cpmUsd = Number(current.cpmUsd || 0);
+    const cpcUsd = Number(current.cpcUsd || 0);
+    const dailyBudgetUsd = Number(current.dailyBudgetUsd || 0);
+    const maxImpressions = Number(current.maxImpressions || 0);
+    if (status === "approved") {
+      const start = ad.startAt?.toDate?.();
+      const end = ad.endAt?.toDate?.();
+      if (ad.type !== "text" && !String(ad.creativeUrl || "").startsWith("https://res.cloudinary.com/")) {
+        setError("This campaign has no valid Cloudinary creative. Ask the advertiser to submit it again.");
+        return;
+      }
+      if (!start || !end || end <= new Date() || end <= start) {
+        setError("A valid future campaign schedule is required before approval.");
+        return;
+      }
+      if (cpmUsd <= 0 && cpcUsd <= 0) {
+        setError("Set a positive CPM or CPC rate in USD before approving this campaign.");
+        return;
+      }
+      if (dailyBudgetUsd < 0 || dailyBudgetUsd > Number(ad.budget || 0)) {
+        setError("The daily budget cap cannot be negative or exceed the total campaign budget.");
+        return;
+      }
+    }
     try {
-      await updateDoc(doc(db,"advertisements",id),{
+      await updateDoc(doc(db, "advertisements", ad.id), {
         status,
-        reviewedBy:auth.currentUser?.uid||"",
-        reviewedAt:new Date(),
-        updatedAt:new Date(),
+        reviewedBy: auth.currentUser?.uid || "",
+        reviewedAt: new Date(),
+        ...(status === "approved" ? { approvedAt: new Date() } : {}),
+        cpmUsd: Math.max(0, cpmUsd),
+        cpcUsd: Math.max(0, cpcUsd),
+        dailyBudgetUsd: Math.max(0, dailyBudgetUsd),
+        maxImpressions: Math.max(0, Math.floor(maxImpressions)),
+        updatedAt: new Date(),
       });
+      setError("");
       await loadAds();
-    } catch(error) {
-      console.error("Advertisement moderation update failed:",error);
+    } catch (saveError) {
+      console.error("Advertisement moderation update failed:", saveError);
       setError("The moderation decision could not be saved.");
     }
   }
 
+  async function reviewReport(report, status) {
+    try {
+      await updateDoc(doc(db, "adReports", report.id), {
+        status,
+        reviewedBy: auth.currentUser?.uid || "",
+        reviewedAt: new Date(),
+      });
+      await loadAds();
+    } catch (reviewError) {
+      console.error("Advertisement report review failed:", reviewError);
+      setError("The report decision could not be saved.");
+    }
+  }
+
+  const pending = ads.filter((ad) => ad.status === "pending").length;
+  const approved = ads.filter((ad) => ad.status === "approved").length;
+  const rejected = ads.filter((ad) => ad.status === "rejected").length;
+
   return (
     <DashboardLayout>
-      <main style={{color:"white",maxWidth:"1100px",margin:"0 auto"}}>
+      <main style={{ color: "white", maxWidth: "1100px", margin: "0 auto", padding: "8px" }}>
         <h1>📋 Ad Approval Queue</h1>
-        <p style={{color:"#cbd5e1",lineHeight:1.6}}>
-          Live moderation queue for advertisement submissions. Decisions are stored in Firestore and shown to the submitting advertiser.
+        <p style={{ color: "#cbd5e1", lineHeight: 1.6 }}>
+          Review creative, destination, targeting and schedule. Set the platform CPM/CPC rates and delivery limits before approving.
         </p>
-        {checkingAccess&&<div style={card} role="status">Verifying administrator access...</div>}
-        {!checkingAccess&&error&&<div style={{...card,background:"#451a1a",color:"#fecaca"}} role="alert">{error}</div>}
-        {!checkingAccess&&isAdmin&&!error&&<>
-          <div style={toolbar}>
-            <span>Pending: {ads.filter(a=>a.status==="pending").length}</span>
-            <span>Approved: {ads.filter(a=>a.status==="approved").length}</span>
-            <span>Rejected: {ads.filter(a=>a.status==="rejected").length}</span>
-            <button type="button" onClick={loadAds} disabled={loading} style={button}>{loading?"Loading...":"↻ Refresh"}</button>
-          </div>
-          {ads.length===0&&<div style={card}><p style={{color:"#cbd5e1"}}>No advertisement submissions are currently recorded.</p></div>}
-          {ads.map(ad=><article key={ad.id} style={card}>
-            <h2 style={{marginTop:0}}>{ad.title||"Untitled advertisement"}</h2>
-            <p style={{color:"#cbd5e1"}}>{ad.description||"No description provided."}</p>
-            <div style={meta}>
-              <span>Status: <strong>{ad.status||"pending"}</strong></span>
-              <span>Type: {ad.type||"text"}</span>
-              <span>Budget: {Number(ad.budget||0).toLocaleString()}</span>
-              <span>Target: {ad.targeting?.country||"—"} {ad.targeting?.state||""} {ad.targeting?.city||""}</span>
+        {checkingAccess && <div style={card} role="status">Verifying administrator access...</div>}
+        {!checkingAccess && error && <div style={{ ...card, background: "#451a1a", color: "#fecaca" }} role="alert">{error}</div>}
+        {!checkingAccess && isAdmin && (
+          <>
+            <div style={toolbar}>
+              <span>Pending: {pending}</span>
+              <span>Approved: {approved}</span>
+              <span>Rejected: {rejected}</span>
+              <button type="button" onClick={loadAds} disabled={loading} style={button}>{loading ? "Loading..." : "↻ Refresh"}</button>
             </div>
-            <div style={{display:"flex",gap:"10px",flexWrap:"wrap",marginTop:"14px"}}>
-              <button type="button" onClick={()=>setStatus(ad.id,"approved")} style={approve}>Approve</button>
-              <button type="button" onClick={()=>setStatus(ad.id,"rejected")} style={reject}>Reject</button>
-              <button type="button" onClick={()=>setStatus(ad.id,"paused")} style={pause}>Pause</button>
-            </div>
-          </article>)}
-        </>}
+            {ads.length === 0 && <div style={card}><p style={{ color: "#cbd5e1" }}>No advertisement submissions are currently recorded.</p></div>}
+            {ads.map((ad) => {
+              const values = rates[ad.id] || {};
+              return (
+                <article key={ad.id} style={card}>
+                  <div style={{ display: "flex", justifyContent: "space-between", gap: "12px", flexWrap: "wrap" }}>
+                    <h2 style={{ marginTop: 0 }}>{ad.title || "Untitled advertisement"}</h2>
+                    <strong>{ad.status || "pending"}</strong>
+                  </div>
+                  <p style={{ color: "#cbd5e1" }}>{ad.description || "No description provided."}</p>
+                  {ad.type === "image" && ad.creativeUrl && <img src={ad.creativeUrl} alt={ad.title || "Advertisement creative"} style={{ width: "100%", maxWidth: "520px", borderRadius: "12px" }} />}
+                  {ad.type === "video" && ad.creativeUrl && <video controls playsInline src={ad.creativeUrl} style={{ width: "100%", maxWidth: "520px", borderRadius: "12px" }} />}
+                  {ad.ctaUrl && <p><a href={ad.ctaUrl} target="_blank" rel="noreferrer" style={{ color: "#7dd3fc" }}>Preview destination: {ad.ctaUrl}</a></p>}
+                  <div style={meta}>
+                    <span>Advertiser: {ad.advertiserName || ad.advertiserEmail || "—"}</span>
+                    <span>Type: {ad.type || "text"}</span>
+                    <span>Total budget: USD {Number(ad.budget || 0).toLocaleString()}</span>
+                    <span>Spent: USD {Number(ad.spentUsd || 0).toFixed(2)}</span>
+                    <span>Impressions: {Number(ad.impressions || 0).toLocaleString()}</span>
+                    <span>Clicks: {Number(ad.clicks || 0).toLocaleString()}</span>
+                    <span>Target: {ad.targeting?.country || "—"} {ad.targeting?.state || ""} {ad.targeting?.city || ""}</span>
+                    <span>Schedule: {ad.startAt?.toDate?.().toLocaleString?.() || "—"} – {ad.endAt?.toDate?.().toLocaleString?.() || "—"}</span>
+                  </div>
+                  <h3 style={{ marginBottom: "8px" }}>Delivery and budget controls</h3>
+                  <div style={rateGrid}>
+                    <label>CPM (USD per 1,000 impressions)
+                      <input type="number" min="0" step="0.01" value={values.cpmUsd ?? ""} onChange={(event) => updateRate(ad.id, "cpmUsd", event.target.value)} style={input} />
+                    </label>
+                    <label>CPC (USD per click)
+                      <input type="number" min="0" step="0.01" value={values.cpcUsd ?? ""} onChange={(event) => updateRate(ad.id, "cpcUsd", event.target.value)} style={input} />
+                    </label>
+                    <label>Daily spend cap (USD; 0 = no daily cap)
+                      <input type="number" min="0" step="0.01" value={values.dailyBudgetUsd ?? ""} onChange={(event) => updateRate(ad.id, "dailyBudgetUsd", event.target.value)} style={input} />
+                    </label>
+                    <label>Maximum impressions (0 = no separate cap)
+                      <input type="number" min="0" step="1" value={values.maxImpressions ?? ""} onChange={(event) => updateRate(ad.id, "maxImpressions", event.target.value)} style={input} />
+                    </label>
+                  </div>
+                  <div style={{ display: "flex", gap: "10px", flexWrap: "wrap", marginTop: "14px" }}>
+                    <button type="button" onClick={() => setStatus(ad, "approved")} style={approve}>Approve / Save delivery limits</button>
+                    <button type="button" onClick={() => setStatus(ad, "rejected")} style={reject}>Reject</button>
+                    <button type="button" onClick={() => setStatus(ad, "paused")} style={pause}>Pause</button>
+                  </div>
+                </article>
+              );
+            })}
+            <section style={{ marginTop: "28px" }}>
+              <h2>Member reports ({reports.filter((report) => report.status === "pending").length} pending)</h2>
+              {reports.length === 0 && <div style={card}>No sponsored-post reports have been submitted.</div>}
+              {reports.map((report) => (
+                <article key={report.id} style={card}>
+                  <div><strong>Ad ID:</strong> {report.adId}</div>
+                  <p style={{ color: "#cbd5e1" }}>{report.reason}</p>
+                  <div style={meta}>Status: {report.status || "pending"} · Reporter: {report.reporterId || "—"}</div>
+                  {report.status === "pending" && (
+                    <div style={{ display: "flex", gap: "10px", flexWrap: "wrap", marginTop: "12px" }}>
+                      <button type="button" onClick={() => reviewReport(report, "actioned")} style={approve}>Action report</button>
+                      <button type="button" onClick={() => reviewReport(report, "dismissed")} style={reject}>Dismiss report</button>
+                    </div>
+                  )}
+                </article>
+              ))}
+            </section>
+          </>
+        )}
       </main>
     </DashboardLayout>
   );
 }
-const card={background:"#0f172a",padding:"22px",borderRadius:"16px",border:"1px solid #334155",marginBottom:"16px"};
-const toolbar={display:"flex",gap:"18px",alignItems:"center",flexWrap:"wrap",margin:"16px 0",color:"#cbd5e1"};
-const meta={display:"flex",gap:"16px",flexWrap:"wrap",color:"#cbd5e1",fontSize:"14px"};
-const button={background:"#064e3b",color:"white",border:"1px solid #d4af37",borderRadius:"10px",padding:"9px 13px",fontWeight:"700",cursor:"pointer"};
-const approve={...button,background:"#065f46"};
-const reject={...button,background:"#7f1d1d",borderColor:"#991b1b"};
-const pause={...button,background:"#78350f",borderColor:"#92400e"};
+
+const card = { background: "#0f172a", padding: "22px", borderRadius: "16px", border: "1px solid #334155", marginBottom: "16px" };
+const toolbar = { display: "flex", gap: "18px", alignItems: "center", flexWrap: "wrap", margin: "16px 0", color: "#cbd5e1" };
+const meta = { display: "flex", gap: "16px", flexWrap: "wrap", color: "#cbd5e1", fontSize: "14px", marginTop: "12px" };
+const rateGrid = { display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(210px,1fr))", gap: "12px" };
+const input = { display: "block", width: "100%", boxSizing: "border-box", marginTop: "6px", background: "#111827", color: "white", border: "1px solid #475569", borderRadius: "9px", padding: "10px" };
+const button = { background: "#064e3b", color: "white", border: "1px solid #d4af37", borderRadius: "10px", padding: "9px 13px", fontWeight: "700", cursor: "pointer" };
+const approve = { ...button, background: "#065f46" };
+const reject = { ...button, background: "#7f1d1d", borderColor: "#991b1b" };
+const pause = { ...button, background: "#78350f", borderColor: "#92400e" };
+
 export default AdApprovalQueue;

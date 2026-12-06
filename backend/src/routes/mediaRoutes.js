@@ -42,6 +42,7 @@ const CATEGORY_RULES = {
   profileGallery: { folder: "profileGallery", private: false, resources: ["image", "video"] },
   post: { folder: "posts", private: false, resources: ["image", "video", "raw"] },
   story: { folder: "stories", private: false, resources: ["image", "video"] },
+  advertisement: { folder: "advertisements", private: false, resources: ["image", "video"] },
   chat: { folder: "chat", private: false, resources: ["image", "video", "raw"] },
   voiceNote: { folder: "voiceNotes", private: false, resources: ["video"] },
   verificationDocument: { folder: "verificationDocuments", private: true, resources: ["image", "raw"] },
@@ -332,6 +333,18 @@ router.post("/sign-upload", requireMediaUser, async (req, res) => {
         success: false,
         message: "This media type is not allowed for the selected upload category.",
       });
+    }
+    if (category === "advertisement") {
+      const requestedFileSize = Number(req.body?.fileSize);
+      const maxSize = resourceType === "image" ? 5 * 1024 * 1024 : 50 * 1024 * 1024;
+      if (!Number.isFinite(requestedFileSize) || requestedFileSize <= 0 || requestedFileSize > maxSize) {
+        return res.status(413).json({
+          success: false,
+          message: resourceType === "image"
+            ? "Advertisement images must be 5 MB or smaller."
+            : "Advertisement videos must be 50 MB or smaller.",
+        });
+      }
     }
     if (rule.private) {
       const requestedFileSize = Number(req.body?.fileSize);
