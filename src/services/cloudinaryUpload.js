@@ -107,6 +107,38 @@ export function uploadProfilePhotoToCloudinary(file) {
   );
 }
 
+export async function uploadAdvertisementMediaToCloudinary(file, onProgress = () => {}) {
+  const image = ALLOWED_IMAGE_TYPES.has(file?.type);
+  const video = STORY_VIDEO_TYPES.has(file?.type);
+  if (!image && !video) {
+    throw new Error("Choose a JPEG, PNG, WebP, GIF, AVIF, MP4, WebM or MOV creative.");
+  }
+  const maxSize = image ? 5 * 1024 * 1024 : 50 * 1024 * 1024;
+  if (!file?.size || file.size > maxSize) {
+    throw new Error(image ? "Advertisement images must be 5 MB or smaller." : "Advertisement videos must be 50 MB or smaller.");
+  }
+  const user = auth.currentUser;
+  if (!user) throw new Error("Please sign in again before uploading an advertisement.");
+  const token = await user.getIdToken();
+  const signingResponse = await fetch(`${IFSE_API_BASE}/api/media/sign-upload`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+    body: JSON.stringify({ category: "advertisement", mimeType: file.type, fileSize: file.size }),
+  });
+  const signingData = await signingResponse.json().catch(() => ({}));
+  if (!signingResponse.ok || !signingData.success || !signingData.uploadUrl || !signingData.params || !signingData.signature) {
+    throw new Error(signingData.message || "The server could not authorize this advertisement upload.");
+  }
+  const formData = new FormData();
+  formData.append("file", file);
+  Object.entries(signingData.params).forEach(([key, value]) => formData.append(key, String(value)));
+  formData.append("api_key", signingData.apiKey);
+  formData.append("signature", signingData.signature);
+  const uploaded = await uploadToCloudinaryWithProgress(signingData.uploadUrl, formData, onProgress);
+  if (!uploaded.secure_url) throw new Error(uploaded.error?.message || "Cloudinary could not complete the advertisement upload.");
+  return { secureUrl: uploaded.secure_url, resourceType: uploaded.resource_type || signingData.resourceType };
+}
+
 export function uploadStoryImageToCloudinary(file) {
   return uploadImageToCloudinary(
     file,
