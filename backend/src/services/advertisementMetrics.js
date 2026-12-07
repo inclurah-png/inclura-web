@@ -101,7 +101,7 @@ export async function recordPaidPackageAdvertisementEvent({
 }
 
 export async function getPaidPackageAdvertisementMetrics({ db, adId, day }) {
-  if (!db || !adId || !/^\\d{4}-\\d{2}-\\d{2}$/.test(day)) {
+  if (!db || !adId || !/^\d{4}-\d{2}-\d{2}$/.test(day)) {
     throw new TypeError("Database, campaign and valid UTC day are required");
   }
   const shards = db.collection("advertisementMetricShards");
