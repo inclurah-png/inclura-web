@@ -13,12 +13,6 @@ function add(left, right) {
   return (asNonNegativeInteger(left) + asNonNegativeInteger(right)).toString();
 }
 
-function subtract(left, right) {
-  const result = asNonNegativeInteger(left) - asNonNegativeInteger(right);
-  if (result < 0n) throw new RangeError("Reservation accounting underflow");
-  return result.toString();
-}
-
 function toSafeCount(value) {
   const parsed = Number(value || 0);
   if (!Number.isSafeInteger(parsed) || parsed < 0) {
