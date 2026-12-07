@@ -192,7 +192,7 @@ function AdApprovalQueue() {
                     <span>Type: {ad.type || "text"}</span>
                     <span>{ad.packageId ? `Package: ${ad.packageId} · USD ${Number(ad.packagePriceUsd || ad.budget || 0).toLocaleString()}` : `Legacy budget: USD ${Number(ad.budget || 0).toLocaleString()}`}</span>
                     {ad.packageId && <span>Payment: {ad.paymentStatus || "unpaid"}</span>}
-                    <span>Spent: USD {Number(ad.spentUsd || 0).toFixed(2)}</span>
+                    <span>{ad.packageId ? "Billing: fixed package price; no CPM/CPC deductions" : `Spent: USD ${Number(ad.spentUsd || 0).toFixed(2)}`}</span>
                     {ad.targeting?.country && <span>Target country: {ad.targeting.country}</span>}
                     {Array.isArray(ad.targeting?.states) && ad.targeting.states.length > 0 && <span>Target states: {ad.targeting.states.join(", ")}</span>}
                     <span>Impressions: {Number(ad.impressions || 0).toLocaleString()}</span>
