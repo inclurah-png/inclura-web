@@ -1,4 +1,6 @@
-export const FEED_PAGE_SIZE = 25;
+// The endpoint returns at most five ads; fetch only those candidates so the cursor
+// never advances past campaigns that were fetched but not returned to the member.
+export const FEED_PAGE_SIZE = 5;
 
 export function asDate(value) {
   if (!value) return null;
