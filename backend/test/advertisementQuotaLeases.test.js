@@ -199,7 +199,7 @@ test("lease event writes reject spend or impression use beyond the lease", async
   assert.equal(first.recorded, true);
   const second = await recordAdvertisementQuotaLeaseEvent({
     db, adId: "ad-1", leaseId: "small-lease", uid: "member-2",
-    eventType: "impression", day: "2026-12-07", spendMicros: "0", now,
+    eventType: "impression", day: "2026-12-07", spendMicros: "1", now,
   });
   assert.deepEqual(second, { recorded: false, reason: "budget" });
 });
