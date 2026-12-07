@@ -969,6 +969,7 @@ service cloud.firestore {
           (
             resource.data.advertiserId == request.auth.uid
             && resource.data.status in ['pending','rejected']
+            && (!('packageId' in resource.data) || (resource.data.paymentStatus == 'pending' && request.resource.data.budget == resource.data.budget))
             && request.resource.data.advertiserId == resource.data.advertiserId
             && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
               'title','description','type','creativeUrl','ctaLabel','ctaUrl','budget',
