@@ -79,14 +79,22 @@ router.get("/feed", requireAdUser, async (req, res) => {
     }
 
     const candidateIds = campaignsSnapshot.docs.map((item) => item.id);
-    const hiddenSnapshot = candidateIds.length
-      ? await db.collection("adUserPreferences").doc(uid).collection("hiddenAds")
-        .where("adId", "in", candidateIds).get()
-      : { docs: [] };
+    const [hiddenSnapshot, memberSnapshot] = await Promise.all([
+      candidateIds.length
+        ? db.collection("adUserPreferences").doc(uid).collection("hiddenAds")
+          .where("adId", "in", candidateIds).get()
+        : Promise.resolve({ docs: [] }),
+      db.collection("users").doc(uid).get(),
+    ]);
     const hidden = new Set(hiddenSnapshot.docs.map((item) => item.id));
+    const member = memberSnapshot.exists ? memberSnapshot.data() || {} : {};
     const campaigns = campaignsSnapshot.docs
       .map((item) => ({ id: item.id, ...item.data() }))
-      .filter((ad) => isEligibleCampaign(ad, { uid, hidden, now, dayKey }))
+      .filter((ad) => isEligibleCampaign(ad, {
+        uid, hidden, now, dayKey,
+        memberCountry: member.country,
+        memberState: member.state,
+      }))
       .sort((a, b) => {
         const deliveryDifference = Number(a.impressions || 0) - Number(b.impressions || 0);
         if (deliveryDifference !== 0) return deliveryDifference;
