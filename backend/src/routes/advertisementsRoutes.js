@@ -63,8 +63,8 @@ router.get("/feed", requireAdUser, async (req, res) => {
     } catch (queryError) {
       // Keep the endpoint available while a newly deployed composite index builds.
       // This fallback is still bounded and cursor-paginated.
-      const missingIndex = queryError?.code === 9
-        || String(queryError?.code || "").toLowerCase().includes("failed-precondition");
+      const errorCode = String(queryError?.code || "").toLowerCase();
+      const missingIndex = errorCode === "9" || errorCode.includes("failed-precondition");
       if (!missingIndex) throw queryError;
       console.warn("Sponsored feed index is not ready; using bounded compatibility query.");
       const approvedQuery = db.collection("advertisements")
