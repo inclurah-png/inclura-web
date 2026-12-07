@@ -31,40 +31,25 @@ function asDate(value) {
   return Number.isNaN(date.getTime()) ? null : date;
 }
 
-function matchesTargeting(targeting = {}, profile = {}) {
-  const location = String(profile.location || "").toLowerCase();
-  const country = String(profile.country || "").toLowerCase();
-  const state = String(profile.state || "").toLowerCase();
-  const city = String(profile.city || "").toLowerCase();
-  for (const key of ["country", "state", "city"]) {
-    const wanted = String(targeting[key] || "").trim().toLowerCase();
-    if (!wanted) continue;
-    const actual = key === "country" ? country : key === "state" ? state : city;
-    if (!(actual === wanted || (!actual && location.includes(wanted)))) return false;
+function campaignRotationOffset(uid, day, count) {
+  if (count <= 1) return 0;
+  const input = `${uid}:${day}`;
+  let hash = 2166136261;
+  for (let index = 0; index < input.length; index += 1) {
+    hash ^= input.charCodeAt(index);
+    hash = Math.imul(hash, 16777619);
   }
-  const minAge = Number(targeting.minAge);
-  const maxAge = Number(targeting.maxAge);
-  const ageTargeted = Number.isFinite(minAge) || Number.isFinite(maxAge);
-  if (ageTargeted) {
-    const age = Number(profile.age);
-    if (!Number.isFinite(age)) return false;
-    if (Number.isFinite(minAge) && age < minAge) return false;
-    if (Number.isFinite(maxAge) && age > maxAge) return false;
-  }
-  // Disability and health attributes are deliberately never used for ad targeting.
-  return true;
+  return (hash >>> 0) % count;
 }
 
 router.get("/feed", requireAdUser, async (req, res) => {
   try {
     const db = firestore();
     const uid = req.adUser.uid;
-    const [profileSnapshot, campaignsSnapshot, hiddenSnapshot] = await Promise.all([
-      db.collection("users").doc(uid).get(),
+    const [campaignsSnapshot, hiddenSnapshot] = await Promise.all([
       db.collection("advertisements").where("status", "==", "approved").limit(100).get(),
       db.collection("adUserPreferences").doc(uid).collection("hiddenAds").get(),
     ]);
-    const profile = profileSnapshot.exists ? profileSnapshot.data() || {} : {};
     const hidden = new Set(hiddenSnapshot.docs.map((item) => item.id));
     const now = new Date();
     const campaigns = campaignsSnapshot.docs
@@ -78,15 +63,21 @@ router.get("/feed", requireAdUser, async (req, res) => {
         if (!start || !end || start > now || end <= now) return false;
         if (Number(ad.budget || 0) <= 0 || Number(ad.spentUsd || 0) >= Number(ad.budget || 0)) return false;
         if (Number(ad.maxImpressions || 0) > 0 && Number(ad.impressions || 0) >= Number(ad.maxImpressions)) return false;
-        if (!matchesTargeting(ad.targeting || {}, profile)) return false;
         return true;
       })
       .sort((a, b) => {
+        const deliveryDifference = Number(a.impressions || 0) - Number(b.impressions || 0);
+        if (deliveryDifference !== 0) return deliveryDifference;
         const aTime = asDate(a.approvedAt || a.createdAt)?.getTime() || 0;
         const bTime = asDate(b.approvedAt || b.createdAt)?.getTime() || 0;
-        return bTime - aTime;
-      })
-      .slice(0, 5)
+        return aTime - bTime;
+      });
+    const dayKey = now.toISOString().slice(0, 10);
+    const rotation = campaignRotationOffset(uid, dayKey, campaigns.length);
+    const rotatedCampaigns = campaigns.length
+      ? [...campaigns.slice(rotation), ...campaigns.slice(0, rotation)]
+      : [];
+    const responseAds = rotatedCampaigns.slice(0, 5)
       .map((ad) => ({
         id: ad.id,
         title: ad.title,
@@ -97,7 +88,7 @@ router.get("/feed", requireAdUser, async (req, res) => {
         ctaUrl: ad.ctaUrl || "",
         advertiserName: ad.advertiserName || ad.businessName || "Inclura advertiser",
       }));
-    return res.status(200).json({ success: true, advertisements: campaigns });
+    return res.status(200).json({ success: true, advertisements: responseAds });
   } catch (error) {
     console.error("Sponsored feed load failed:", error?.message || error);
     return res.status(500).json({ success: false, message: "Sponsored posts are temporarily unavailable." });
