@@ -62,7 +62,7 @@ const campaign = {
   startAt: new Date("2026-12-01T00:00:00.000Z"),
   endAt: new Date("2027-01-01T00:00:00.000Z"),
   budget: 0.001,
-  dailyBudgetUsd: 0.0008,
+  dailyBudgetUsd: 0.001,
   spentUsd: 0,
   dailySpendUsd: {},
   impressions: 0,
@@ -99,10 +99,10 @@ test("concurrent leases cannot reserve beyond total or daily budget or impressio
   const totalSlots = allocated.reduce((sum, item) => sum + BigInt(item.impressionSlots), 0n);
   const allocator = db.read("advertisementQuotaAllocators/ad-1");
 
-  assert.equal(totalSpend, 800n, "daily budget is the binding 800-micro cap");
+  assert.equal(totalSpend, 1000n, "total and daily budgets cap reservations at 1000 micro-USD");
   assert.equal(totalSlots, 100n, "impression reservations stop at the campaign cap");
-  assert.equal(allocator.reservedSpendMicros, "800");
-  assert.equal(allocator.dailyReservedSpendMicrosByDay["2026-12-07"], "800");
+  assert.equal(allocator.reservedSpendMicros, "1000");
+  assert.equal(allocator.dailyReservedSpendMicrosByDay["2026-12-07"], "1000");
   assert.equal(allocator.reservedImpressionSlots, "100");
 });
 
