@@ -37,26 +37,45 @@ router.get("/feed", requireAdUser, async (req, res) => {
     const lastCampaignId = feedStateSnapshot.exists
       ? String(feedStateSnapshot.data()?.lastCampaignId || "")
       : "";
+    const cursorSnapshot = lastCampaignId
+      ? await db.collection("advertisements").doc(lastCampaignId).get()
+      : null;
 
     // Query only approved campaigns whose schedules are currently active.
-    // The composite index bounds the database read; a per-member cursor lets
-    // successive feed requests move through the complete eligible campaign set.
-    const baseQuery = db.collection("advertisements")
+    // The composite index bounds database reads; a per-member cursor lets
+    // successive requests move through the full active campaign set.
+    const activeQuery = db.collection("advertisements")
       .where("status", "==", "approved")
       .where("startAt", "<=", now)
       .where("endAt", ">", now)
       .orderBy("startAt", "asc")
       .orderBy("endAt", "asc");
-    let campaignQuery = baseQuery;
-    if (lastCampaignId) {
-      const cursorSnapshot = await db.collection("advertisements").doc(lastCampaignId).get();
-      if (cursorSnapshot.exists) campaignQuery = baseQuery.startAfter(cursorSnapshot);
-    }
+    const indexedQuery = cursorSnapshot?.exists
+      ? activeQuery.startAfter(cursorSnapshot)
+      : activeQuery;
 
-    let campaignsSnapshot = await campaignQuery.limit(FEED_PAGE_SIZE).get();
-    // Wrap around when the saved cursor has reached the end of the active set.
-    if (campaignsSnapshot.empty && lastCampaignId) {
-      campaignsSnapshot = await baseQuery.limit(FEED_PAGE_SIZE).get();
+    let campaignsSnapshot;
+    try {
+      campaignsSnapshot = await indexedQuery.limit(FEED_PAGE_SIZE).get();
+      if (campaignsSnapshot.empty && lastCampaignId) {
+        campaignsSnapshot = await activeQuery.limit(FEED_PAGE_SIZE).get();
+      }
+    } catch (queryError) {
+      // Keep the endpoint available while a newly deployed composite index builds.
+      // This fallback is still bounded and cursor-paginated.
+      const missingIndex = queryError?.code === 9
+        || String(queryError?.code || "").toLowerCase().includes("failed-precondition");
+      if (!missingIndex) throw queryError;
+      console.warn("Sponsored feed index is not ready; using bounded compatibility query.");
+      const approvedQuery = db.collection("advertisements")
+        .where("status", "==", "approved");
+      const fallbackQuery = cursorSnapshot?.exists
+        ? approvedQuery.startAfter(cursorSnapshot)
+        : approvedQuery;
+      campaignsSnapshot = await fallbackQuery.limit(FEED_PAGE_SIZE).get();
+      if (campaignsSnapshot.empty && lastCampaignId) {
+        campaignsSnapshot = await approvedQuery.limit(FEED_PAGE_SIZE).get();
+      }
     }
 
     const candidateIds = campaignsSnapshot.docs.map((item) => item.id);
