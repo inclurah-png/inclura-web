@@ -179,12 +179,12 @@ router.post("/flutterwave/webhook", async (req, res) => {
         if (!currentCheckout.exists || !campaignSnapshot.exists) throw new Error("Advertising checkout or campaign no longer exists.");
         const current = currentCheckout.data();
         const campaign = campaignSnapshot.data();
+        const samePaymentReplay = campaign.paymentStatus === "paid" && campaign.paymentId === transactionId;
         if (current.userId !== checkout.userId || current.campaignId !== checkout.campaignId ||
             current.packageId !== checkout.packageId || Number(current.amount) !== Number(checkout.amount) ||
             campaign.advertiserId !== checkout.userId || campaign.packageId !== checkout.packageId ||
-            campaign.status !== "pending" || !["pending", "paid"].includes(campaign.paymentStatus) ||
-            (campaign.paymentStatus === "paid" && campaign.paymentId !== transactionId)) {
-          throw new Error("Advertising campaign no longer matches the paid checkout.");
+            (!samePaymentReplay && (campaign.status !== "awaiting_payment" || campaign.contentApproved !== true || campaign.paymentStatus !== "pending"))) {
+          throw new Error("Advertising campaign no longer matches the cleared paid checkout.");
         }
         if (existingPayment.exists) {
           const prior = existingPayment.data();
@@ -199,7 +199,12 @@ router.post("/flutterwave/webhook", async (req, res) => {
             paymentStatus: "paid", gateway: "flutterwave", verifiedByServer: true, createdAt: now,
           });
         }
+        const requestedStart = campaign.startAt?.toDate ? campaign.startAt.toDate() : new Date(campaign.startAt);
+        const deliveryStart = requestedStart > now ? requestedStart : now;
+        const deliveryEnd = new Date(deliveryStart.getTime() + Number(campaign.packageDurationDays) * 24 * 60 * 60 * 1000);
         transaction.set(campaignRef, {
+          status: "approved", contentApproved: true, approvedAt: now,
+          startAt: deliveryStart, endAt: deliveryEnd,
           paymentStatus: "paid", paymentId: transactionId, paymentReference: reference,
           packagePriceUsd: Number(checkout.amount), paidAt: now, updatedAt: now,
         }, { merge: true });
