@@ -46,11 +46,15 @@ router.get("/feed", requireAdUser, async (req, res) => {
   try {
     const db = firestore();
     const uid = req.adUser.uid;
-    const [campaignsSnapshot, hiddenSnapshot] = await Promise.all([
+    const [campaignsSnapshot, hiddenSnapshot, memberSnapshot] = await Promise.all([
       db.collection("advertisements").where("status", "==", "approved").get(),
       db.collection("adUserPreferences").doc(uid).collection("hiddenAds").get(),
+      db.collection("users").doc(uid).get(),
     ]);
     const hidden = new Set(hiddenSnapshot.docs.map((item) => item.id));
+    const member = memberSnapshot.exists ? memberSnapshot.data() || {} : {};
+    const memberCountry = String(member.country || "").trim().toLowerCase();
+    const memberState = String(member.state || "").trim().toLowerCase();
     const now = new Date();
     const dayKey = now.toISOString().slice(0, 10);
     const campaigns = campaignsSnapshot.docs
@@ -62,10 +66,19 @@ router.get("/feed", requireAdUser, async (req, res) => {
         const start = asDate(ad.startAt);
         const end = asDate(ad.endAt);
         if (!start || !end || start > now || end <= now) return false;
-        if (Number(ad.budget || 0) <= 0 || Number(ad.spentUsd || 0) >= Number(ad.budget || 0)) return false;
+        const packageCampaign = ["small", "local", "regional"].includes(ad.packageId);
+        if (packageCampaign && ad.paymentStatus !== "paid") return false;
+        if (!packageCampaign && (Number(ad.budget || 0) <= 0 || Number(ad.spentUsd || 0) >= Number(ad.budget || 0))) return false;
+        if (packageCampaign && ["local", "regional"].includes(ad.packageId)) {
+          const targetCountry = String(ad.targeting?.country || "").trim().toLowerCase();
+          const targetStates = Array.isArray(ad.targeting?.states)
+            ? ad.targeting.states.map((value) => String(value || "").trim().toLowerCase()).filter(Boolean)
+            : [];
+          if (!memberCountry || !memberState || !targetCountry || memberCountry !== targetCountry || !targetStates.includes(memberState)) return false;
+        }
         const dailyCap = Number(ad.dailyBudgetUsd || 0);
-        if (dailyCap > 0 && Number(ad.dailySpendUsd?.[dayKey] || 0) >= dailyCap) return false;
-        if (Number(ad.maxImpressions || 0) > 0 && Number(ad.impressions || 0) >= Number(ad.maxImpressions)) return false;
+        if (!packageCampaign && dailyCap > 0 && Number(ad.dailySpendUsd?.[dayKey] || 0) >= dailyCap) return false;
+        if (!packageCampaign && Number(ad.maxImpressions || 0) > 0 && Number(ad.impressions || 0) >= Number(ad.maxImpressions)) return false;
         return true;
       })
       .sort((a, b) => {
@@ -125,13 +138,17 @@ router.post("/:adId/events", requireAdUser, async (req, res) => {
       if (Number(ad.maxImpressions || 0) > 0 && Number(ad.impressions || 0) >= Number(ad.maxImpressions)) {
         return { recorded: false, reason: "limit" };
       }
-      const rate = eventType === "impression"
+      const packageCampaign = ["small", "local", "regional"].includes(ad.packageId) && ad.paymentStatus === "paid";
+      const rate = packageCampaign ? 0 : (eventType === "impression"
         ? Math.max(0, Number(ad.cpmUsd || 0)) / 1000
-        : Math.max(0, Number(ad.cpcUsd || 0));
+        : Math.max(0, Number(ad.cpcUsd || 0)));
       const spent = Math.max(0, Number(ad.spentUsd || 0));
       const dailySpent = Math.max(0, Number(ad.dailySpendUsd?.[day] || 0));
       const dailyBudget = Number(ad.dailyBudgetUsd || 0);
-      if (rate > 0 && (spent + rate > Number(ad.budget || 0) || (dailyBudget > 0 && dailySpent + rate > dailyBudget))) {
+      if (!packageCampaign && Number(ad.maxImpressions || 0) > 0 && Number(ad.impressions || 0) >= Number(ad.maxImpressions)) {
+        return { recorded: false, reason: "limit" };
+      }
+      if (!packageCampaign && rate > 0 && (spent + rate > Number(ad.budget || 0) || (dailyBudget > 0 && dailySpent + rate > dailyBudget))) {
         return { recorded: false, reason: "budget" };
       }
       const update = {
