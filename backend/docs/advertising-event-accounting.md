@@ -1,6 +1,6 @@
 # Advertising event accounting: quota-lease design
 
-Status: design proposal only. This document does not change production event accounting.
+Status: staged implementation. Fixed-point planning and a transactional quota allocator are implemented on this feature branch. The production event route remains unchanged and does not use leases.
 
 ## Verified current behaviour
 
@@ -50,7 +50,7 @@ Lease creation/replenishment is deliberately less frequent than event recording.
 ## Implementation sequence
 
 1. Add fixed-point quota arithmetic and canonical event-key helpers with unit tests.
-2. Add a lease allocator with transaction-level tests covering simultaneous allocation, total budget, daily budget, impression slots and idempotent lease closure.
+2. Add the transactional allocator and verify concurrent reservation attempts against total budget, daily budget, impression slots and legacy committed counters. Lease spending and closure/reconciliation remain to be implemented.
 3. Add lease-backed event recording behind a disabled feature flag. Keep the existing path as the default.
 4. Add migration/reconciliation tooling and tests for legacy campaigns before enabling the flag.
 5. Add concurrency/load tests with the Firestore emulator (or an isolated test project), including duplicate bursts, many members, multiple lease partitions, lease expiry and campaign pause/rate changes.
@@ -72,4 +72,4 @@ Lease creation/replenishment is deliberately less frequent than event recording.
 
 ## Rollout guardrails
 
-This design is not a claim of 100,000-campaign or high-throughput readiness. A passing unit test or GitHub workflow is not a load test. No production feature flag, Render service, Firestore index, Cloudflare deployment or Firebase production data should be changed as part of the design-only stage.
+This staged implementation is not a claim of 100,000-campaign or high-throughput readiness. The current concurrency test uses a serialized in-memory Firestore test double; it is not the Firestore emulator or a production load test. Event consumption, lease closure/reconciliation, feature-flag integration and emulator/load testing remain outstanding. No production feature flag, Render service, Firestore index or Firebase production data is changed by this stage.
