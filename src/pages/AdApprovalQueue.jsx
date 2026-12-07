@@ -110,7 +110,9 @@ function AdApprovalQueue() {
     }
     try {
       const now = new Date();
-      const nextStatus = packageCampaign && status === "approved" ? "awaiting_payment" : status;
+      const nextStatus = packageCampaign && status === "approved"
+        ? (ad.paymentStatus === "paid" ? "approved" : "awaiting_payment")
+        : status;
       await updateDoc(doc(db, "advertisements", ad.id), {
         status: nextStatus,
         ...(packageCampaign && status === "approved" ? { contentApproved: true } : {}),
@@ -215,7 +217,9 @@ function AdApprovalQueue() {
                   </div>
                   )}
                   <div style={{ display: "flex", gap: "10px", flexWrap: "wrap", marginTop: "14px" }}>
-                    <button type="button" onClick={() => setStatus(ad, "approved")} style={approve}>{ad.packageId ? "Clear for advertiser payment" : "Approve campaign"}</button>
+                    <button type="button" onClick={() => setStatus(ad, "approved")} disabled={Boolean(ad.packageId && ["awaiting_payment", "approved"].includes(ad.status))} style={{ ...approve, opacity: ad.packageId && ["awaiting_payment", "approved"].includes(ad.status) ? 0.55 : 1 }}>
+                      {ad.packageId ? (ad.status === "awaiting_payment" ? "Awaiting advertiser payment" : ad.status === "approved" ? "Campaign activated" : "Clear for advertiser payment") : "Approve campaign"}
+                    </button>
                     <button type="button" onClick={() => setStatus(ad, "rejected")} style={reject}>Reject</button>
                     <button type="button" onClick={() => setStatus(ad, "paused")} style={pause}>Pause</button>
                   </div>
