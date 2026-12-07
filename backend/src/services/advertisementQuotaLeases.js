@@ -1,4 +1,6 @@
 import {
+  advertisementEventId,
+  microsToUsd,
   planQuotaLease,
   usdToMicros,
 } from "./advertisementQuota.js";
@@ -141,6 +143,212 @@ export async function reserveAdvertisementQuotaLease({
       spendMicros: plan.spendMicros,
       impressionSlots: plan.impressionSlots,
       campaignVersion: version,
+    };
+  });
+}
+
+
+function asDate(value) {
+  return value?.toDate ? value.toDate() : new Date(value);
+}
+
+function addCount(left, right) {
+  const result = Number(left || 0) + Number(right || 0);
+  if (!Number.isSafeInteger(result) || result < 0) {
+    throw new RangeError("Event count exceeds the safe integer range");
+  }
+  return result;
+}
+
+/**
+ * Record one event against a previously reserved lease. This transaction
+ * touches the lease partition and idempotency document, never campaign totals.
+ * spendMicros must be calculated by trusted server code from the campaign rate.
+ */
+export async function recordAdvertisementQuotaLeaseEvent({
+  db,
+  adId,
+  leaseId,
+  uid,
+  eventType,
+  day,
+  spendMicros,
+  now = new Date(),
+}) {
+  if (!db || !adId || !leaseId || !uid || !["impression", "click"].includes(eventType)) {
+    throw new TypeError("Database, campaign, lease, member and valid event type are required");
+  }
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(day) || day !== now.toISOString().slice(0, 10)) {
+    throw new TypeError("Event day must match the current UTC day");
+  }
+  const charge = asNonNegativeInteger(spendMicros, "spendMicros");
+  const eventId = advertisementEventId({ uid, adId, eventType, day });
+  const campaignRef = db.collection("advertisements").doc(adId);
+  const leaseRef = db.collection("advertisementQuotaLeases").doc(leaseId);
+  const eventRef = db.collection("advertisementEvents").doc(eventId);
+
+  return db.runTransaction(async (tx) => {
+    const [campaignSnapshot, leaseSnapshot, eventSnapshot] = await Promise.all([
+      tx.get(campaignRef),
+      tx.get(leaseRef),
+      tx.get(eventRef),
+    ]);
+    if (!campaignSnapshot.exists || !leaseSnapshot.exists) {
+      return { recorded: false, reason: "unavailable" };
+    }
+    if (eventSnapshot.exists) return { recorded: false, reason: "duplicate" };
+
+    const campaign = campaignSnapshot.data() || {};
+    const lease = leaseSnapshot.data() || {};
+    if (!activeCampaign(campaign, now)
+      || lease.adId !== adId
+      || lease.day !== day
+      || lease.status !== "active"
+      || asDate(lease.expiresAt) <= now
+      || Number(lease.campaignVersion) !== Number(campaign.accountingVersion || 1)) {
+      return { recorded: false, reason: "unavailable" };
+    }
+
+    const remainingSpend = asNonNegativeInteger(lease.remainingSpendMicros);
+    if (charge > remainingSpend) return { recorded: false, reason: "budget" };
+    const isImpression = eventType === "impression";
+    const remainingSlots = asNonNegativeInteger(lease.remainingImpressionSlots);
+    if (isImpression && remainingSlots === 0n) return { recorded: false, reason: "limit" };
+
+    const usedSpendMicros = add(lease.usedSpendMicros || "0", charge.toString());
+    const nextLease = {
+      remainingSpendMicros: subtractMicros(remainingSpend, charge),
+      usedSpendMicros,
+      remainingImpressionSlots: isImpression
+        ? subtractMicros(remainingSlots, 1n)
+        : remainingSlots.toString(),
+      usedImpressions: isImpression ? addCount(lease.usedImpressions, 1) : toSafeCount(lease.usedImpressions),
+      usedClicks: isImpression ? toSafeCount(lease.usedClicks) : addCount(lease.usedClicks, 1),
+      updatedAt: now,
+    };
+    tx.create(eventRef, {
+      adId,
+      leaseId,
+      advertiserId: campaign.advertiserId || "",
+      memberId: uid,
+      eventType,
+      day,
+      spendMicros: charge.toString(),
+      createdAt: now,
+    });
+    tx.update(leaseRef, nextLease);
+    return { recorded: true, eventId };
+  });
+}
+
+function subtractMicros(left, right) {
+  const result = asNonNegativeInteger(left) - asNonNegativeInteger(right);
+  if (result < 0n) throw new RangeError("Lease quota underflow");
+  return result.toString();
+}
+
+/**
+ * Close an expired lease after its in-flight grace period. The allocator
+ * transaction releases unused reservations and commits actual usage exactly
+ * once, then refreshes the legacy campaign reporting counters.
+ */
+export async function closeAdvertisementQuotaLease({
+  db,
+  leaseId,
+  now = new Date(),
+  graceMs = 30_000,
+}) {
+  if (!db || !leaseId || !Number.isSafeInteger(graceMs) || graceMs < 0) {
+    throw new TypeError("Database, lease ID and a non-negative grace period are required");
+  }
+  const leaseRef = db.collection("advertisementQuotaLeases").doc(leaseId);
+
+  return db.runTransaction(async (tx) => {
+    const leaseSnapshot = await tx.get(leaseRef);
+    if (!leaseSnapshot.exists) return { closed: false, reason: "unavailable" };
+    const lease = leaseSnapshot.data() || {};
+    if (lease.status === "closed") return { closed: false, reason: "already_closed" };
+    if (lease.status !== "active") return { closed: false, reason: "unavailable" };
+    const expiry = asDate(lease.expiresAt);
+    if (!Number.isFinite(expiry.getTime()) || now.getTime() < expiry.getTime() + graceMs) {
+      return { closed: false, reason: "grace_period" };
+    }
+
+    const campaignRef = db.collection("advertisements").doc(lease.adId);
+    const allocatorRef = db.collection("advertisementQuotaAllocators").doc(lease.adId);
+    const [campaignSnapshot, allocatorSnapshot] = await Promise.all([
+      tx.get(campaignRef),
+      tx.get(allocatorRef),
+    ]);
+    if (!campaignSnapshot.exists || !allocatorSnapshot.exists) {
+      throw new Error("Cannot reconcile a lease without its campaign and allocator records");
+    }
+    const campaign = campaignSnapshot.data() || {};
+    const allocator = allocatorSnapshot.data() || {};
+    const day = lease.day;
+    const usedSpend = asNonNegativeInteger(lease.usedSpendMicros || "0");
+    const usedImpressions = toSafeCount(lease.usedImpressions);
+    const usedClicks = toSafeCount(lease.usedClicks);
+    const dailyReserved = allocator.dailyReservedSpendMicrosByDay?.[day] || "0";
+    const dailyCommitted = allocator.dailyCommittedSpendMicrosByDay?.[day]
+      ?? usdToMicros(Number(campaign.dailySpendUsd?.[day] || 0).toFixed(6));
+    const committedSpend = add(allocator.committedSpendMicros || "0", usedSpend.toString());
+    const dailyCommittedNext = add(dailyCommitted, usedSpend.toString());
+    const committedImpressions = addCount(allocator.committedImpressions, usedImpressions);
+    const committedClicks = addCount(allocator.committedClicks ?? campaign.clicks, usedClicks);
+    const nextAllocator = {
+      ...allocator,
+      committedSpendMicros: committedSpend,
+      reservedSpendMicros: subtractMicros(
+        allocator.reservedSpendMicros || "0",
+        lease.reservedSpendMicros || "0",
+      ),
+      dailyCommittedSpendMicrosByDay: {
+        ...(allocator.dailyCommittedSpendMicrosByDay || {}),
+        [day]: dailyCommittedNext,
+      },
+      dailyReservedSpendMicrosByDay: {
+        ...(allocator.dailyReservedSpendMicrosByDay || {}),
+        [day]: subtractMicros(dailyReserved, lease.reservedSpendMicros || "0"),
+      },
+      committedImpressions,
+      reservedImpressionSlots: subtractMicros(
+        allocator.reservedImpressionSlots || "0",
+        lease.reservedImpressionSlots || "0",
+      ),
+      committedClicks,
+      updatedAt: now,
+    };
+    const dailySpendUsd = {
+      ...(campaign.dailySpendUsd || {}),
+      [day]: Number(microsToUsd(dailyCommittedNext)),
+    };
+    tx.update(allocatorRef, nextAllocator);
+    tx.update(campaignRef, {
+      spentUsd: Number(microsToUsd(committedSpend)),
+      dailySpendUsd,
+      impressions: committedImpressions,
+      clicks: committedClicks,
+      updatedAt: now,
+    });
+    tx.update(leaseRef, {
+      status: "closed",
+      closedAt: now,
+      releasedSpendMicros: subtractMicros(
+        lease.reservedSpendMicros || "0",
+        usedSpend.toString(),
+      ),
+      releasedImpressionSlots: subtractMicros(
+        lease.reservedImpressionSlots || "0",
+        String(usedImpressions),
+      ),
+      updatedAt: now,
+    });
+    return {
+      closed: true,
+      committedSpendMicros: usedSpend.toString(),
+      committedImpressions: usedImpressions,
+      committedClicks: usedClicks,
     };
   });
 }
