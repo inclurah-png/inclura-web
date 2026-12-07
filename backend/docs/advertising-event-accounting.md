@@ -1,75 +1,62 @@
-# Advertising event accounting: quota-lease design
+# Advertising event accounting and commercial delivery contract
 
-Status: staged implementation. Fixed-point planning, transactional reservation, lease event consumption and expiry reconciliation are implemented as isolated services on this feature branch. The production event route remains unchanged and does not use leases.
+Status: **the quota-lease implementation in this branch is experimental and is not approved for production integration.** It must not be used to ration, reduce, pause or silently cap a service that an advertiser has purchased.
 
-## Verified current behaviour
+## Commercial rule
 
-At the current advertising-feed branch, `POST /:adId/events` runs a Firestore transaction that reads the campaign document and the member/day event document, then writes the event and increments counters on the same campaign document. This preserves a simple atomic budget and impression-limit check, but every event for a popular campaign contends on one document.
+1. The advertiser chooses the advertising service/package, placements, format, duration and other deliverables offered by Inclura.
+2. Inclura applies the published/approved normal charges for that booking and bills the advertiser under the agreed payment terms.
+3. Inclura delivers the booked service. Internal database, infrastructure or operating-cost targets must never reduce the advertiser's purchased reach, delivery, placement, duration or other agreed deliverables.
+4. Inclura manages its own operating expenses through efficient code, queries, reporting and infrastructure. It must not transfer those savings to the advertiser by reducing service.
+5. Any delivery limit must be an explicit part of the advertiser's accepted booking or a clearly disclosed policy/safety rule—not an internal quota invented to protect Inclura's infrastructure costs.
+6. Payment state, campaign approval, legal/safety checks and the actual booking terms remain authoritative. An internal accounting mechanism cannot override them.
 
-The advertiser dashboard creates pending campaign documents. The administrator approval screen sets CPM/CPC rates, daily budget and maximum impressions. The event endpoint is server-side and Firestore rules deny browser writes to `advertisementEvents`.
+## What accounting is allowed to do
 
-## Required invariants
+- Record genuine impressions and clicks accurately.
+- Prevent duplicate event records and duplicate billing.
+- Calculate charges from the agreed rate card and the advertiser's accepted booking.
+- Keep an auditable record of the booking, payments, delivery and charges.
+- Produce reporting without unnecessary database reads/writes.
 
-1. A member/campaign/event-type/UTC-day event is recorded at most once.
-2. Total committed spend plus outstanding reservations never exceeds the campaign budget.
-3. Daily committed spend plus outstanding reservations for that UTC day never exceeds the daily budget when a daily cap is configured.
-4. Committed impressions plus outstanding impression reservations never exceed `maxImpressions` when that limit is configured.
-5. Clicks consume CPC budget but do not consume impression slots.
-6. A duplicate, expired, paused, rejected, not-yet-started or exhausted campaign cannot consume a reservation.
-7. A failed event write must not consume a quota permanently; retries must be safe.
-8. Existing campaign reporting fields remain meaningful, and the dashboard must distinguish committed spend from reserved spend if reservations are exposed.
+Accounting is not allowed to silently reduce booked delivery. A technical failure must be surfaced and handled under the booking's service terms; it must not be disguised as successful delivery.
 
-## Proposed architecture: bounded quota leases
+## Verified current implementation
 
-Do not replace the campaign counter with unbounded distributed increments. That would make hard budget and impression caps race-prone.
+At the advertising-feed branch, `POST /:adId/events` uses a Firestore transaction that reads the campaign and member/day event, creates the event once, and updates campaign counters. This is simple and atomic but all events for a popular campaign contend on the campaign document.
 
-Instead, reserve small, bounded quota leases in a short transaction against the campaign's authoritative accounting document. A lease reserves:
-- a maximum USD amount against the remaining total campaign budget;
-- a maximum USD amount against the remaining daily budget for its UTC day, if configured;
-- a maximum number of impression slots, if `maxImpressions` is configured;
-- an expiry and immutable campaign/rate version.
+The advertiser dashboard creates pending campaign documents. The administrator approval flow currently supplies CPM/CPC rates, daily budget and maximum impressions. Before changing this model, inspect the actual advertiser booking/payment flow and confirm which values are advertiser-selected booking terms versus administrator-set pricing or operational metadata. Do not assume that every legacy `budget`, `dailyBudgetUsd` or `maxImpressions` field represents a contractual advertiser choice.
 
-The reservation transaction must calculate availability from committed spend plus all outstanding reservations. It must refuse to create a lease if any cap has no remaining capacity. The lease allocation must never exceed any one of the applicable caps.
+## Why the current lease code is not approved
 
-Event requests are assigned to one of a fixed number of lease partitions. The event transaction reads the idempotency record and that lease, verifies lease status, expiry, campaign/rate version, remaining USD and (for impressions) remaining impression slots, then atomically creates the event and decrements that lease. It does not update the campaign's hot aggregate counters on every event.
+The isolated lease service reserves spend and impression slots and rejects events when a lease's remaining spend or impression slots are exhausted. It also requires campaign/version checks on event recording and reconciles reserved quota later.
 
-Lease creation/replenishment is deliberately less frequent than event recording. The number of partitions and lease size must be configurable and conservative; they must be tuned from load tests rather than guessed.
+Although this can protect accounting caps, it introduces additional documents, transactions, reconciliation and failure modes. More importantly, if its reservation values are not derived from the exact accepted advertiser booking, it can become an artificial delivery ceiling. Therefore:
 
-## Accounting and lifecycle requirements
+- Do not connect `reserveAdvertisementQuotaLease` or `recordAdvertisementQuotaLeaseEvent` to the production event route.
+- Do not make lease exhaustion a reason to withhold a booked impression or click.
+- Do not interpret this experimental implementation as the approved advertising architecture.
+- Keep this PR unmerged until the booking and billing contract is mapped and a simpler, commercially correct design is reviewed.
+- Preserve existing production behaviour while that review is pending.
 
-- Keep total and daily reservations separate. A lease must satisfy both limits; unused daily reservation cannot roll into another UTC day.
-- Reserve impression slots separately from click spend. CPC clicks must not consume impression capacity.
-- Use integer micro-USD (or another explicitly documented fixed-point unit) for all quota arithmetic. Do not use binary floating-point for budget enforcement.
-- Use collision-safe event IDs, such as a SHA-256 digest of a canonical, length-delimited tuple of UID, campaign ID, event type and UTC day. Preserve the original tuple in the event document for audit.
-- A lease cannot be reclaimed while a request may still be using it. Expiry requires a grace period and a transactional close/reconciliation step.
-- Closing a lease releases only its unused reservations, exactly once. Used amounts become committed accounting totals. Reconciliation must be idempotent.
-- A campaign pause, rejection, rate change, budget reduction or schedule change must invalidate or safely drain existing leases. The campaign version checked by every lease must prevent old-rate leases from continuing.
-- Existing campaigns require a migration path. Do not infer reservations as zero if a prior deployment may already have in-flight events. Reconcile committed counters before enabling leases.
-- Preserve the current event API response contract for duplicate/unavailable/limit/budget outcomes unless a deliberate versioned API change is approved.
+## Preferred technical direction
 
-## Implementation sequence
+1. First map the actual booking form, accepted price/rate, payment state, approval, schedule and promised deliverables.
+2. Make the accepted booking the source of truth for what Inclura must deliver and what the advertiser owes.
+3. Keep event idempotency and accurate charge calculation. Use fixed-point arithmetic for money where appropriate.
+4. Avoid per-event writes to one hot campaign aggregate where practical, but do not replace it with a single hot lease document or a complicated allocator that costs more than it saves.
+5. If aggregation is needed, use a measured, bounded reporting strategy that cannot lose billable events or change booked delivery.
+6. Retain sufficient event evidence for billing disputes and fraud review; define retention deliberately rather than allowing unlimited growth.
+7. Test duplicate events, concurrent events, payment/booking changes, campaign pause, refunds and reporting reconciliation against the agreed contract.
+8. Compare Firestore operation counts and actual load before adding queues, shards, leases, scheduled workers or new infrastructure.
 
-1. Add fixed-point quota arithmetic and canonical event-key helpers with unit tests.
-2. Add the transactional allocator, lease event-consumption transaction and expiry close/reconciliation. Unit tests cover concurrent reservations, event idempotency, lease caps, stale campaign versions and one-time closure.
-3. Add lease-backed event recording behind a disabled feature flag. Keep the existing path as the default.
-4. Add migration/reconciliation tooling and tests for legacy campaigns before enabling the flag.
-5. Add concurrency/load tests with the Firestore emulator (or an isolated test project), including duplicate bursts, many members, multiple lease partitions, lease expiry and campaign pause/rate changes.
-6. Compare committed spend, reserved spend, impressions and clicks against a serial reference model. Any cap overrun or accounting mismatch blocks rollout.
-7. Enable gradually only after tests pass; verify Render deployment and live API behaviour separately from GitHub CI. Do not enable via PR merge alone.
+## Release gates
 
-## Required test matrix
+- Confirm the advertiser-facing booking and payment contract from source code.
+- Demonstrate that booked deliverables are not reduced by internal quota or infrastructure settings.
+- Verify event records and billing are idempotent and auditable.
+- Run unit and Firestore-emulator concurrency tests for any proposed accounting change.
+- Verify GitHub CI, Cloudflare Pages and Render independently.
+- No production route switch, Firebase data migration, feature-flag enablement, merge or production deployment is authorized by this document.
 
-- Same member submits the same event concurrently many times: exactly one event is committed.
-- Different members submit events concurrently against one lease: no negative remaining quota and no cap overrun.
-- Different lease partitions are exercised concurrently: aggregate reserved plus committed spend stays within total and daily caps.
-- Impression cap is approached concurrently: committed plus reserved impressions never exceeds the cap.
-- CPC clicks and CPM impressions compete for the same total/daily budget without overspending.
-- UTC midnight boundary: yesterday's daily reservation cannot be spent today or silently carried over.
-- Lease expires while a request is in flight: either the event commits within a valid lease or it is safely rejected/retried.
-- Campaign paused or rates/budgets changed while leases exist: old leases cannot spend under stale terms.
-- Crash/retry around event creation and lease closure: no double charge, lost quota or duplicate event.
-- Legacy campaign with existing counters: migration starts from reconciled committed values and does not reset usage.
-
-## Rollout guardrails
-
-This staged implementation is not a claim of 100,000-campaign or high-throughput readiness. The current transaction tests use a serialized in-memory Firestore test double; they are not the Firestore emulator or a production load test. Production route integration behind a disabled feature flag, migration tooling, Firestore-emulator concurrency tests and load testing remain outstanding. No production feature flag, Render service, Firestore index or Firebase production data is changed by this stage.
+The purpose of scalability work is to help Inclura serve more advertisers reliably and economically **without reducing the service they purchased**.
