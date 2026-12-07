@@ -148,8 +148,11 @@ router.post("/:adId/events", requireAdUser, async (req, res) => {
       if (!packageCampaign && rate > 0 && (spent + rate > Number(ad.budget || 0) || (dailyBudget > 0 && dailySpent + rate > dailyBudget))) {
         return { recorded: false, reason: "budget" };
       }
+      const metricName = eventType === "impression" ? "impressions" : "clicks";
+      const dailyMetric = ad.dailyMetrics?.[day] || {};
       const update = {
-        [eventType === "impression" ? "impressions" : "clicks"]: (Number(ad[eventType === "impression" ? "impressions" : "clicks"]) || 0) + 1,
+        [metricName]: (Number(ad[metricName]) || 0) + 1,
+        [`dailyMetrics.${day}.${metricName}`]: (Number(dailyMetric[metricName]) || 0) + 1,
         updatedAt: now,
       };
       if (rate > 0) {
