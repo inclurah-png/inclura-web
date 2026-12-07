@@ -24,6 +24,10 @@ function requireAdUser(req, res, next) {
     .catch(() => res.status(401).json({ success: false, message: "Your session is invalid or expired." }));
 }
 
+function normalizeLocation(value) {
+  return String(value || "").trim().toLowerCase().replace(/\\s+state$/, "").replace(/\\s+/g, " ");
+}
+
 function asDate(value) {
   if (!value) return null;
   if (typeof value.toDate === "function") return value.toDate();
@@ -53,8 +57,8 @@ router.get("/feed", requireAdUser, async (req, res) => {
     ]);
     const hidden = new Set(hiddenSnapshot.docs.map((item) => item.id));
     const member = memberSnapshot.exists ? memberSnapshot.data() || {} : {};
-    const memberCountry = String(member.country || "").trim().toLowerCase();
-    const memberState = String(member.state || "").trim().toLowerCase();
+    const memberCountry = normalizeLocation(member.country);
+    const memberState = normalizeLocation(member.state);
     const now = new Date();
     const dayKey = now.toISOString().slice(0, 10);
     const campaigns = campaignsSnapshot.docs
@@ -70,9 +74,9 @@ router.get("/feed", requireAdUser, async (req, res) => {
         if (packageCampaign && ad.paymentStatus !== "paid") return false;
         if (!packageCampaign && (Number(ad.budget || 0) <= 0 || Number(ad.spentUsd || 0) >= Number(ad.budget || 0))) return false;
         if (packageCampaign && ["local", "regional"].includes(ad.packageId)) {
-          const targetCountry = String(ad.targeting?.country || "").trim().toLowerCase();
+          const targetCountry = normalizeLocation(ad.targeting?.country);
           const targetStates = Array.isArray(ad.targeting?.states)
-            ? ad.targeting.states.map((value) => String(value || "").trim().toLowerCase()).filter(Boolean)
+            ? ad.targeting.states.map(normalizeLocation).filter(Boolean)
             : [];
           if (!memberCountry || !memberState || !targetCountry || memberCountry !== targetCountry || !targetStates.includes(memberState)) return false;
         }
