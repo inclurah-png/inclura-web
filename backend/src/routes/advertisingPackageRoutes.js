@@ -48,7 +48,7 @@ function validateCampaignPackage(campaign, selected, userId) {
     error.status = 403;
     throw error;
   }
-  const expectedDays = Number(String(selected.duration || "").match(/\\d+/)?.[0] || 0);
+  const expectedDays = Number(String(selected.duration || "").match(/\d+/)?.[0] || 0);
   const start = campaign.startAt?.toDate ? campaign.startAt.toDate() : new Date(campaign.startAt);
   const end = campaign.endAt?.toDate ? campaign.endAt.toDate() : new Date(campaign.endAt);
   const actualDays = (end.getTime() - start.getTime()) / (24 * 60 * 60 * 1000);
