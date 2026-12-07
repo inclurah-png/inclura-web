@@ -47,7 +47,7 @@ router.get("/feed", requireAdUser, async (req, res) => {
     const db = firestore();
     const uid = req.adUser.uid;
     const [campaignsSnapshot, hiddenSnapshot] = await Promise.all([
-      db.collection("advertisements").where("status", "==", "approved").limit(100).get(),
+      db.collection("advertisements").where("status", "==", "approved").get(),
       db.collection("adUserPreferences").doc(uid).collection("hiddenAds").get(),
     ]);
     const hidden = new Set(hiddenSnapshot.docs.map((item) => item.id));
