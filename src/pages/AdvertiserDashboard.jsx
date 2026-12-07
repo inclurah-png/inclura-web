@@ -69,7 +69,7 @@ function ResumePackagePayment({ campaign, onComplete }) {
     }
   }
 
-  if (!selected || campaign.paymentStatus === "paid") return null;
+  if (!selected || campaign.status !== "awaiting_payment" || campaign.paymentStatus === "paid") return null;
   return <button type="button" onClick={resume} disabled={busy} style={buttonStyle}>{busy ? "Preparing secure checkout..." : `Complete payment — USD ${Number(selected.usd).toLocaleString()}`}</button>;
 }
 
@@ -78,25 +78,13 @@ function AdvertiserDashboard() {
   const [campaigns, setCampaigns] = useState([]);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
-  const [checkoutOpen, setCheckoutOpen] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [uploadProgress, setUploadProgress] = useState(0);
   const [message, setMessage] = useState("");
   const [creativeFile, setCreativeFile] = useState(null);
   const [selectedPackageId, setSelectedPackageId] = useState("small");
-  const [checkoutTxRef, setCheckoutTxRef] = useState(() => makeAdTxRef(auth.currentUser?.uid));
   const selectedPackage = advertising.find((item) => item.id === selectedPackageId) || null;
   const fixedPricePackage = Boolean(selectedPackage && Number(selectedPackage.usd) > 0);
-  const flutterwavePublicKey = import.meta.env.VITE_FLUTTERWAVE_PUBLIC_KEY || "";
-  const handleFlutterPayment = useFlutterwave({
-    public_key: flutterwavePublicKey,
-    tx_ref: checkoutTxRef,
-    amount: Number(selectedPackage?.usd || 0),
-    currency: "USD",
-    payment_options: "card,banktransfer,ussd",
-    customer: { email: auth.currentUser?.email || "", name: auth.currentUser?.displayName || "Inclura Advertiser" },
-    customizations: { title: "Inclura Advertising", description: selectedPackage?.name || "Advertising package booking" },
-  });
   const [form, setForm] = useState(() => ({
     title: "",
     advertiserName: "",
@@ -141,7 +129,7 @@ function AdvertiserDashboard() {
 
   useEffect(() => {
     const start = new Date(form.startAt);
-    const days = Number(String(selectedPackage?.duration || "").match(/\\d+/)?.[0] || 0);
+    const days = Number(String(selectedPackage?.duration || "").match(/\d+/)?.[0] || 0);
     if (!Number.isNaN(start.getTime()) && days > 0) {
       const end = new Date(start.getTime() + days * 24 * 60 * 60 * 1000);
       setForm((previous) => ({ ...previous, endAt: toLocalInput(end) }));
@@ -241,41 +229,6 @@ function AdvertiserDashboard() {
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
       });
-      const initialized = await initializeAdvertisingPackagePayment({ packageId: selectedPackage.id, campaignId: campaignRef.id, txRef: checkoutTxRef });
-      if (Number(initialized.amount) !== Number(selectedPackage.usd) || initialized.currency !== "USD" || initialized.txRef !== checkoutTxRef) {
-        throw new Error("The secure checkout details do not match the selected Inclura package.");
-      }
-      setSaving(false);
-      setCheckoutOpen(true);
-      handleFlutterPayment({
-        callback: async (response) => {
-          try {
-            if (response.status !== "successful" || !response.transaction_id) throw new Error("Flutterwave did not report a successful payment.");
-            await verifyAdvertisingPackagePayment({
-              campaignId: campaignRef.id,
-              packageId: selectedPackage.id,
-              transactionId: String(response.transaction_id),
-              txRef: response.tx_ref || checkoutTxRef,
-            });
-            setMessage("Payment confirmed. Your campaign is now awaiting administrator review.");
-            setCreativeFile(null);
-            setCheckoutTxRef(makeAdTxRef(auth.currentUser?.uid));
-            await loadCampaigns();
-          } catch (paymentError) {
-            setMessage(paymentError.message || "Payment verification is pending. Your campaign has not been approved.");
-          } finally {
-            setSaving(false);
-            setCheckoutOpen(false);
-            setCheckoutTxRef(makeAdTxRef(auth.currentUser?.uid));
-            closePaymentModal();
-          }
-        },
-        onClose: () => {
-          setSaving(false);
-          setCheckoutOpen(false);
-          setCheckoutTxRef(makeAdTxRef(auth.currentUser?.uid));
-        },
-      });
       setCreativeFile(null);
       setForm((previous) => ({
         ...previous,
@@ -293,11 +246,10 @@ function AdvertiserDashboard() {
         startAt: toLocalInput(new Date()),
         endAt: toLocalInput(new Date(Date.now() + 7 * 24 * 60 * 60 * 1000)),
       }));
-      setMessage("Secure checkout opened. Campaign approval begins only after server-verified payment.");
+      setMessage("Campaign submitted for administrator content review. No payment is collected until the campaign is cleared; its full package duration begins after payment confirmation.");
       await loadCampaigns();
     } catch (error) {
       console.error("Campaign creation failed:", error);
-      setCheckoutTxRef(makeAdTxRef(auth.currentUser?.uid));
       setMessage(error?.message || t("advertising.createFailed", { defaultValue: "Campaign could not be submitted. Check your account permissions." }));
     } finally {
       setUploading(false);
@@ -389,7 +341,7 @@ function AdvertiserDashboard() {
           </div>
 
           <p style={{ color: "#99f6e4", fontSize: "13px", lineHeight: 1.6 }}>Your selected package determines the published price and duration. Local requires one selected state; Regional requires four. Payment is verified by IFSE before administrator review. National, Continental and Global packages require negotiated quotations.</p>
-          <button type="submit" disabled={saving || checkoutOpen || !flutterwavePublicKey || !fixedPricePackage} style={buttonStyle}>{saving ? "Preparing secure checkout..." : fixedPricePackage ? `Continue to payment — USD ${Number(selectedPackage.usd).toLocaleString()}` : "Online checkout unavailable for negotiated packages"}</button>
+          <button type="submit" disabled={saving || !fixedPricePackage} style={buttonStyle}>{saving ? "Submitting campaign..." : fixedPricePackage ? "Submit campaign for content review" : "Negotiated quotation required"}</button>
           {message && <p role="status" style={{ color: "#ccfbf1" }}>{message}</p>}
         </form>
 
@@ -406,9 +358,12 @@ function AdvertiserDashboard() {
               <p style={{ color: "#cbd5e1" }}>{campaign.description}</p>
               {campaign.creativeUrl && campaign.type === "image" && <img src={campaign.creativeUrl} alt={campaign.title} style={{ width: "100%", maxWidth: "420px", borderRadius: "12px" }} />}
               {campaign.creativeUrl && campaign.type === "video" && <video controls playsInline src={campaign.creativeUrl} style={{ width: "100%", maxWidth: "420px", borderRadius: "12px" }} />}
-              {campaign.packageId && campaign.paymentStatus !== "paid" && (
+              {campaign.packageId && campaign.status === "pending" && campaign.paymentStatus !== "paid" && (
+                <p style={{ color: "#fde68a" }}>Your campaign is awaiting administrator content review. No payment has been collected.</p>
+              )}
+              {campaign.packageId && campaign.status === "awaiting_payment" && campaign.paymentStatus !== "paid" && (
                 <div style={{ margin: "10px 0" }}>
-                  <p style={{ color: "#fde68a" }}>Payment is still pending. This campaign cannot be reviewed or delivered until payment is confirmed.</p>
+                  <p style={{ color: "#99f6e4" }}>Content review passed. Complete payment to activate your full package duration.</p>
                   <ResumePackagePayment campaign={{ ...campaign, id: campaign.id }} onComplete={loadCampaigns} />
                 </div>
               )}
