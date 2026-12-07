@@ -294,10 +294,10 @@ function AdvertiserDashboard() {
               {campaign.creativeUrl && campaign.type === "image" && <img src={campaign.creativeUrl} alt={campaign.title} style={{ width: "100%", maxWidth: "420px", borderRadius: "12px" }} />}
               {campaign.creativeUrl && campaign.type === "video" && <video controls playsInline src={campaign.creativeUrl} style={{ width: "100%", maxWidth: "420px", borderRadius: "12px" }} />}
               <div style={stats}>
-                <span>Budget: USD {Number(campaign.budget || 0).toLocaleString()}</span>
-                <span>Spent: USD {Number(campaign.spentUsd || 0).toFixed(2)}</span>
-                <span>Impressions: {Number(campaign.impressions || 0).toLocaleString()}</span>
-                <span>Clicks: {Number(campaign.clicks || 0).toLocaleString()}</span>
+                <span>{["small", "local", "regional"].includes(campaign.packageId) ? t("advertising.packagePrice", { defaultValue: "Package price" }) : t("advertising.budget", { defaultValue: "Budget" })}: USD {Number(campaign.packagePriceUsd || campaign.budget || 0).toLocaleString()}</span>
+                {!["small", "local", "regional"].includes(campaign.packageId) && <span>Spent: USD {Number(campaign.spentUsd || 0).toFixed(2)}</span>}
+                <span>Impressions: {campaign.packageMetricsUnavailable ? "—" : Number(campaign.impressions || 0).toLocaleString()}</span>
+                <span>Clicks: {campaign.packageMetricsUnavailable ? "—" : Number(campaign.clicks || 0).toLocaleString()}</span>
               </div>
               {["small", "local", "regional"].includes(campaign.packageId) && campaign.paymentStatus === "paid" && (
                 campaign.packageMetricsUnavailable ? (
