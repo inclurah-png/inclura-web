@@ -42,6 +42,34 @@ function fixedPackage(packageId) {
   return selected;
 }
 
+function validateCampaignPackage(campaign, selected, userId) {
+  if (campaign.advertiserId !== userId) {
+    const error = new Error("This campaign does not belong to your account.");
+    error.status = 403;
+    throw error;
+  }
+  const expectedDays = Number(String(selected.duration || "").match(/\\d+/)?.[0] || 0);
+  const start = campaign.startAt?.toDate ? campaign.startAt.toDate() : new Date(campaign.startAt);
+  const end = campaign.endAt?.toDate ? campaign.endAt.toDate() : new Date(campaign.endAt);
+  const actualDays = (end.getTime() - start.getTime()) / (24 * 60 * 60 * 1000);
+  const states = Array.isArray(campaign.targeting?.states)
+    ? campaign.targeting.states.map((value) => String(value || "").trim().toLowerCase()).filter(Boolean)
+    : [];
+  const uniqueStates = new Set(states);
+  const expectedStateCount = selected.id === "local" ? 1 : selected.id === "regional" ? 4 : 0;
+  if (campaign.packageId !== selected.id || Number(campaign.budget) !== Number(selected.usd) ||
+      Number(campaign.packagePriceUsd) !== Number(selected.usd) ||
+      Number(campaign.packageDurationDays) !== expectedDays ||
+      !Number.isFinite(start.getTime()) || !Number.isFinite(end.getTime()) ||
+      Math.abs(actualDays - expectedDays) > 0.0001 || start.getTime() < Date.now() - 60_000 ||
+      (expectedStateCount > 0 && (states.length !== expectedStateCount || uniqueStates.size !== expectedStateCount)) ||
+      (expectedStateCount > 0 && !String(campaign.targeting?.country || "").trim())) {
+    const error = new Error("The campaign details do not match the selected package's price, duration or geographic coverage.");
+    error.status = 409;
+    throw error;
+  }
+}
+
 router.post("/initialize", async (req, res) => {
   try {
     const { decoded, record } = await verifiedUser(req);
@@ -58,12 +86,13 @@ router.post("/initialize", async (req, res) => {
     const campaignSnapshot = await campaignRef.get();
     if (!campaignSnapshot.exists) return fail(res, 404, "Advertising campaign not found.");
     const campaign = campaignSnapshot.data() || {};
-    if (campaign.advertiserId !== decoded.uid) return fail(res, 403, "This campaign does not belong to your account.");
-    if (campaign.status !== "pending" || campaign.paymentStatus !== "pending" || campaign.packageId !== packageId) {
-      return fail(res, 409, "This campaign is not eligible for package payment.");
+    try {
+      validateCampaignPackage(campaign, selected, decoded.uid);
+    } catch (validationError) {
+      return fail(res, validationError.status || 409, validationError.message);
     }
-    if (Number(campaign.budget) !== Number(selected.usd)) {
-      return fail(res, 409, "The campaign amount does not match Inclura's published package price.");
+    if (campaign.status !== "pending" || campaign.paymentStatus !== "pending") {
+      return fail(res, 409, "This campaign is not eligible for package payment.");
     }
     const checkoutRef = db.collection("advertisingPackageCheckouts").doc(txRef);
     const checkout = {
@@ -115,6 +144,13 @@ router.post("/verify", async (req, res) => {
     if (checkout.userId !== decoded.uid || checkout.campaignId !== campaignId || checkout.packageId !== packageId ||
         Number(checkout.amount) !== Number(selected.usd) || checkout.currency !== "USD") {
       return fail(res, 403, "The checkout does not match this account and package.");
+    }
+    const initialCampaignSnapshot = await db.collection("advertisements").doc(campaignId).get();
+    if (!initialCampaignSnapshot.exists) return fail(res, 404, "Advertising campaign not found.");
+    try {
+      validateCampaignPackage(initialCampaignSnapshot.data() || {}, selected, decoded.uid);
+    } catch (validationError) {
+      return fail(res, validationError.status || 409, validationError.message);
     }
 
     const response = await fetch(`https://api.flutterwave.com/v3/transactions/${transactionId}/verify`, {
