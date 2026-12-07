@@ -52,6 +52,7 @@ router.get("/feed", requireAdUser, async (req, res) => {
     ]);
     const hidden = new Set(hiddenSnapshot.docs.map((item) => item.id));
     const now = new Date();
+    const dayKey = now.toISOString().slice(0, 10);
     const campaigns = campaignsSnapshot.docs
       .map((item) => ({ id: item.id, ...item.data() }))
       .filter((ad) => {
@@ -62,6 +63,8 @@ router.get("/feed", requireAdUser, async (req, res) => {
         const end = asDate(ad.endAt);
         if (!start || !end || start > now || end <= now) return false;
         if (Number(ad.budget || 0) <= 0 || Number(ad.spentUsd || 0) >= Number(ad.budget || 0)) return false;
+        const dailyCap = Number(ad.dailyBudgetUsd || 0);
+        if (dailyCap > 0 && Number(ad.dailySpendUsd?.[dayKey] || 0) >= dailyCap) return false;
         if (Number(ad.maxImpressions || 0) > 0 && Number(ad.impressions || 0) >= Number(ad.maxImpressions)) return false;
         return true;
       })
@@ -72,7 +75,6 @@ router.get("/feed", requireAdUser, async (req, res) => {
         const bTime = asDate(b.approvedAt || b.createdAt)?.getTime() || 0;
         return aTime - bTime;
       });
-    const dayKey = now.toISOString().slice(0, 10);
     const rotation = campaignRotationOffset(uid, dayKey, campaigns.length);
     const rotatedCampaigns = campaigns.length
       ? [...campaigns.slice(rotation), ...campaigns.slice(0, rotation)]
