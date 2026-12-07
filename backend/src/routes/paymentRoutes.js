@@ -200,8 +200,9 @@ router.post("/flutterwave/webhook", async (req, res) => {
           });
         }
         const requestedStart = campaign.startAt?.toDate ? campaign.startAt.toDate() : new Date(campaign.startAt);
-        const deliveryStart = requestedStart > now ? requestedStart : now;
-        const deliveryEnd = new Date(deliveryStart.getTime() + Number(campaign.packageDurationDays) * 24 * 60 * 60 * 1000);
+        const deliveryStart = samePaymentReplay ? requestedStart : (requestedStart > now ? requestedStart : now);
+        const requestedEnd = campaign.endAt?.toDate ? campaign.endAt.toDate() : new Date(campaign.endAt);
+        const deliveryEnd = samePaymentReplay ? requestedEnd : new Date(deliveryStart.getTime() + Number(campaign.packageDurationDays) * 24 * 60 * 60 * 1000);
         transaction.set(campaignRef, {
           status: "approved", contentApproved: true, approvedAt: now,
           startAt: deliveryStart, endAt: deliveryEnd,
