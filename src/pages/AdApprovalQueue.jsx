@@ -87,6 +87,7 @@ function AdApprovalQueue() {
     const cpcUsd = Number(current.cpcUsd || 0);
     const dailyBudgetUsd = Number(current.dailyBudgetUsd || 0);
     const maxImpressions = Number(current.maxImpressions || 0);
+    const packageCampaign = ["small", "local", "regional"].includes(ad.packageId);
     if (status === "approved") {
       const start = ad.startAt?.toDate?.();
       const end = ad.endAt?.toDate?.();
@@ -94,29 +95,34 @@ function AdApprovalQueue() {
         setError("This campaign has no valid Cloudinary creative. Ask the advertiser to submit it again.");
         return;
       }
-      if (!start || !end || end <= new Date() || end <= start) {
-        setError("A valid future campaign schedule is required before approval.");
+      if (!start || !end || end <= start || (!packageCampaign && end <= new Date())) {
+        setError("A valid campaign schedule is required before approval.");
         return;
       }
-      if (cpmUsd <= 0 && cpcUsd <= 0) {
-        setError("Set a positive CPM or CPC rate in USD before approving this campaign.");
+      if (!packageCampaign && cpmUsd <= 0 && cpcUsd <= 0) {
+        setError("Set a positive CPM or CPC rate in USD before approving this legacy budget-based campaign.");
         return;
       }
-      if (dailyBudgetUsd < 0 || dailyBudgetUsd > Number(ad.budget || 0)) {
+      if (!packageCampaign && (dailyBudgetUsd < 0 || dailyBudgetUsd > Number(ad.budget || 0))) {
         setError("The daily budget cap cannot be negative or exceed the total campaign budget.");
         return;
       }
     }
     try {
+      const now = new Date();
+      const nextStatus = packageCampaign && status === "approved"
+        ? (ad.paymentStatus === "paid" ? "approved" : "awaiting_payment")
+        : status;
       await updateDoc(doc(db, "advertisements", ad.id), {
-        status,
+        status: nextStatus,
+        ...(packageCampaign && status === "approved" ? { contentApproved: true } : {}),
         reviewedBy: auth.currentUser?.uid || "",
-        reviewedAt: new Date(),
-        ...(status === "approved" ? { approvedAt: new Date() } : {}),
-        cpmUsd: Math.max(0, cpmUsd),
-        cpcUsd: Math.max(0, cpcUsd),
-        dailyBudgetUsd: Math.max(0, dailyBudgetUsd),
-        maxImpressions: Math.max(0, Math.floor(maxImpressions)),
+        reviewedAt: now,
+        ...(!packageCampaign && status === "approved" ? { approvedAt: now } : {}),
+        cpmUsd: packageCampaign ? 0 : Math.max(0, cpmUsd),
+        cpcUsd: packageCampaign ? 0 : Math.max(0, cpcUsd),
+        dailyBudgetUsd: packageCampaign ? 0 : Math.max(0, dailyBudgetUsd),
+        maxImpressions: packageCampaign ? 0 : Math.max(0, Math.floor(maxImpressions)),
         updatedAt: new Date(),
       });
       setError("");
@@ -142,6 +148,7 @@ function AdApprovalQueue() {
   }
 
   const pending = ads.filter((ad) => ad.status === "pending").length;
+  const awaitingPayment = ads.filter((ad) => ad.status === "awaiting_payment").length;
   const approved = ads.filter((ad) => ad.status === "approved").length;
   const rejected = ads.filter((ad) => ad.status === "rejected").length;
 
@@ -150,15 +157,16 @@ function AdApprovalQueue() {
       <main style={{ color: "white", maxWidth: "1100px", margin: "0 auto", padding: "8px" }}>
         <h1>📋 Ad Approval Queue</h1>
         <p style={{ color: "#cbd5e1", lineHeight: 1.6 }}>
-          Review creative, destination and schedule. Approved campaigns are eligible worldwide for all active, verified members. Set CPM/CPC rates and delivery limits before approving.
+          Review creative, destination, targeting and schedule first. Cleared fixed-price packages are sent to the advertiser for payment; delivery starts only after IFSE confirms payment. Legacy budget-based campaigns retain CPM/CPC controls.
         </p>
         {checkingAccess && <div style={card} role="status">Verifying administrator access...</div>}
         {!checkingAccess && error && <div style={{ ...card, background: "#451a1a", color: "#fecaca" }} role="alert">{error}</div>}
         {!checkingAccess && isAdmin && (
           <>
             <div style={toolbar}>
-              <span>Pending: {pending}</span>
-              <span>Approved: {approved}</span>
+              <span>Pending review: {pending}</span>
+              <span>Awaiting advertiser payment: {awaitingPayment}</span>
+              <span>Approved / active: {approved}</span>
               <span>Rejected: {rejected}</span>
               <button type="button" onClick={loadAds} disabled={loading} style={button}>{loading ? "Loading..." : "↻ Refresh"}</button>
             </div>
@@ -169,7 +177,7 @@ function AdApprovalQueue() {
                 <article key={ad.id} style={card}>
                   <div style={{ display: "flex", justifyContent: "space-between", gap: "12px", flexWrap: "wrap" }}>
                     <h2 style={{ marginTop: 0 }}>{ad.title || "Untitled advertisement"}</h2>
-                    <strong>{ad.status || "pending"}</strong>
+                    <strong>{ad.status === "awaiting_payment" ? "Cleared — awaiting payment" : ad.status || "pending"}</strong>
                   </div>
                   <p style={{ color: "#cbd5e1" }}>{ad.description || "No description provided."}</p>
                   {ad.type === "image" && ad.creativeUrl && <img src={ad.creativeUrl} alt={ad.title || "Advertisement creative"} style={{ width: "100%", maxWidth: "520px", borderRadius: "12px" }} />}
@@ -178,14 +186,21 @@ function AdApprovalQueue() {
                   <div style={meta}>
                     <span>Advertiser: {ad.advertiserName || ad.advertiserEmail || "—"}</span>
                     <span>Type: {ad.type || "text"}</span>
-                    <span>Total budget: USD {Number(ad.budget || 0).toLocaleString()}</span>
-                    <span>Spent: USD {Number(ad.spentUsd || 0).toFixed(2)}</span>
+                    <span>{ad.packageId ? `Package: ${ad.packageId} · USD ${Number(ad.packagePriceUsd || ad.budget || 0).toLocaleString()}` : `Legacy budget: USD ${Number(ad.budget || 0).toLocaleString()}`}</span>
+                    {ad.packageId && <span>Payment: {ad.paymentStatus || "unpaid"}</span>}
+                    <span>{ad.packageId ? "Billing: fixed package price; no CPM/CPC deductions" : `Spent: USD ${Number(ad.spentUsd || 0).toFixed(2)}`}</span>
+                    {ad.targeting?.country && <span>Target country: {ad.targeting.country}</span>}
+                    {Array.isArray(ad.targeting?.states) && ad.targeting.states.length > 0 && <span>Target states: {ad.targeting.states.join(", ")}</span>}
                     <span>Impressions: {Number(ad.impressions || 0).toLocaleString()}</span>
                     <span>Clicks: {Number(ad.clicks || 0).toLocaleString()}</span>
-                    <span>Audience: All active, verified members worldwide</span>
+                    <span>Audience: {ad.packageId === "local" || ad.packageId === "regional" ? `Members in ${ad.targeting?.country || "the selected country"} / ${(ad.targeting?.states || []).join(", ")}` : "All active, verified members"}</span>
+                    <span>CTR: {Number(ad.impressions || 0) > 0 ? ((Number(ad.clicks || 0) / Number(ad.impressions || 0)) * 100).toFixed(2) : "0.00"}%</span>
                     <span>Schedule: {ad.startAt?.toDate?.().toLocaleString?.() || "—"} – {ad.endAt?.toDate?.().toLocaleString?.() || "—"}</span>
                   </div>
                   <h3 style={{ marginBottom: "8px" }}>Delivery and budget controls</h3>
+                  {ad.packageId ? (
+                    <p style={{ color: "#99f6e4", lineHeight: 1.6 }}>Fixed-price package: CPM/CPC billing, daily spend caps and impression ceilings are disabled. The paid package is delivered throughout its agreed schedule, subject to moderation, user hide/report choices and verified geographic eligibility.</p>
+                  ) : (
                   <div style={rateGrid}>
                     <label>CPM (USD per 1,000 impressions)
                       <input type="number" min="0" step="0.01" value={values.cpmUsd ?? ""} onChange={(event) => updateRate(ad.id, "cpmUsd", event.target.value)} style={input} />
@@ -200,8 +215,11 @@ function AdApprovalQueue() {
                       <input type="number" min="0" step="1" value={values.maxImpressions ?? ""} onChange={(event) => updateRate(ad.id, "maxImpressions", event.target.value)} style={input} />
                     </label>
                   </div>
+                  )}
                   <div style={{ display: "flex", gap: "10px", flexWrap: "wrap", marginTop: "14px" }}>
-                    <button type="button" onClick={() => setStatus(ad, "approved")} style={approve}>Approve / Save delivery limits</button>
+                    <button type="button" onClick={() => setStatus(ad, "approved")} disabled={Boolean(ad.packageId && ["awaiting_payment", "approved"].includes(ad.status))} style={{ ...approve, opacity: ad.packageId && ["awaiting_payment", "approved"].includes(ad.status) ? 0.55 : 1 }}>
+                      {ad.packageId ? (ad.status === "awaiting_payment" ? "Awaiting advertiser payment" : ad.status === "approved" ? "Campaign activated" : "Clear for advertiser payment") : "Approve campaign"}
+                    </button>
                     <button type="button" onClick={() => setStatus(ad, "rejected")} style={reject}>Reject</button>
                     <button type="button" onClick={() => setStatus(ad, "paused")} style={pause}>Pause</button>
                   </div>

@@ -1,6 +1,6 @@
 import express from "express";
 import { auth, firestore } from "../config/firebaseAdmin.js";
-import { asDate, campaignRotationOffset, FEED_PAGE_SIZE, isEligibleCampaign } from "../services/advertisementFeed.js";
+import { FEED_PAGE_SIZE, isEligibleCampaign } from "../services/advertisementFeed.js";
 import { getPaidPackageAdvertisementMetrics, recordPaidPackageAdvertisementEvent } from "../services/advertisementMetrics.js";
 
 const router = express.Router();
@@ -24,6 +24,28 @@ function requireAdUser(req, res, next) {
       return next();
     })
     .catch(() => res.status(401).json({ success: false, message: "Your session is invalid or expired." }));
+}
+
+function normalizeLocation(value) {
+  return String(value || "").trim().toLowerCase().replace(/\s+state$/, "").replace(/\s+/g, " ");
+}
+
+function asDate(value) {
+  if (!value) return null;
+  if (typeof value.toDate === "function") return value.toDate();
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? null : date;
+}
+
+function campaignRotationOffset(uid, day, count) {
+  if (count <= 1) return 0;
+  const input = `${uid}:${day}`;
+  let hash = 2166136261;
+  for (let index = 0; index < input.length; index += 1) {
+    hash ^= input.charCodeAt(index);
+    hash = Math.imul(hash, 16777619);
+  }
+  return (hash >>> 0) % count;
 }
 
 router.get("/feed", requireAdUser, async (req, res) => {
