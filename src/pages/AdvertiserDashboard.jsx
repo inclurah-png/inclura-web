@@ -1,13 +1,77 @@
 import { useEffect, useState } from "react";
+import { useFlutterwave, closePaymentModal } from "flutterwave-react-v3";
 import { addDoc, collection, getDocs, query, serverTimestamp, Timestamp, where } from "firebase/firestore";
 import { useTranslation } from "react-i18next";
 import DashboardLayout from "../components/DashboardLayout";
 import { auth, db } from "../firebase";
 import { uploadAdvertisementMediaToCloudinary } from "../services/cloudinaryUpload";
+import advertising from "../config/pricing/advertising";
+import { initializeAdvertisingPackagePayment, verifyAdvertisingPackagePayment } from "../services/advertisingPackagePayment";
+
+const makeAdTxRef = (uid) => `INCLURA-AD-${uid || "USER"}-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
 
 function toLocalInput(date) {
   const local = new Date(date.getTime() - date.getTimezoneOffset() * 60000);
   return local.toISOString().slice(0, 16);
+}
+
+function ResumePackagePayment({ campaign, onComplete }) {
+  const [busy, setBusy] = useState(false);
+  const [txRef, setTxRef] = useState(() => makeAdTxRef(auth.currentUser?.uid));
+  const selected = advertising.find((item) => item.id === campaign.packageId && Number(item.usd) > 0);
+  const publicKey = import.meta.env.VITE_FLUTTERWAVE_PUBLIC_KEY || "";
+  const handler = useFlutterwave({
+    public_key: publicKey,
+    tx_ref: txRef,
+    amount: Number(selected?.usd || 0),
+    currency: "USD",
+    payment_options: "card,banktransfer,ussd",
+    customer: { email: auth.currentUser?.email || "", name: auth.currentUser?.displayName || "Inclura Advertiser" },
+    customizations: { title: "Inclura Advertising", description: selected?.name || "Advertising package" },
+  });
+
+  async function resume() {
+    if (!selected || !auth.currentUser) return;
+    setBusy(true);
+    try {
+      const initialized = await initializeAdvertisingPackagePayment({
+        packageId: campaign.packageId, campaignId: campaign.id, txRef,
+      });
+      if (Number(initialized.amount) !== Number(selected.usd) || initialized.currency !== "USD") {
+        throw new Error("The secure checkout does not match this package.");
+      }
+      handler({
+        callback: async (response) => {
+          try {
+            if (response.status !== "successful" || !response.transaction_id) {
+              throw new Error("Flutterwave did not report a successful payment.");
+            }
+            await verifyAdvertisingPackagePayment({
+              campaignId: campaign.id, packageId: campaign.packageId,
+              transactionId: String(response.transaction_id), txRef: response.tx_ref || txRef,
+            });
+            await onComplete?.();
+          } catch (error) {
+            window.alert(error.message || "Payment verification is pending.");
+          } finally {
+            setBusy(false);
+            closePaymentModal();
+            setTxRef(makeAdTxRef(auth.currentUser?.uid));
+          }
+        },
+        onClose: () => {
+          setBusy(false);
+          setTxRef(makeAdTxRef(auth.currentUser?.uid));
+        },
+      });
+    } catch (error) {
+      window.alert(error.message || "Secure checkout could not be initialized.");
+      setBusy(false);
+    }
+  }
+
+  if (!selected || campaign.status !== "awaiting_payment" || campaign.paymentStatus === "paid") return null;
+  return <button type="button" onClick={resume} disabled={busy || !publicKey} style={buttonStyle}>{busy ? "Preparing secure checkout..." : publicKey ? `Complete payment — USD ${Number(selected.usd).toLocaleString()}` : "Payment temporarily unavailable — contact Inclura"}</button>;
 }
 
 function AdvertiserDashboard() {
@@ -19,6 +83,9 @@ function AdvertiserDashboard() {
   const [uploadProgress, setUploadProgress] = useState(0);
   const [message, setMessage] = useState("");
   const [creativeFile, setCreativeFile] = useState(null);
+  const [selectedPackageId, setSelectedPackageId] = useState("small");
+  const selectedPackage = advertising.find((item) => item.id === selectedPackageId) || null;
+  const fixedPricePackage = Boolean(selectedPackage && Number(selectedPackage.usd) > 0);
   const [form, setForm] = useState(() => ({
     title: "",
     advertiserName: "",
@@ -61,6 +128,15 @@ function AdvertiserDashboard() {
 
   useEffect(() => { void loadCampaigns(); }, []);
 
+  useEffect(() => {
+    const start = new Date(form.startAt);
+    const days = Number(String(selectedPackage?.duration || "").match(/\d+/)?.[0] || 0);
+    if (!Number.isNaN(start.getTime()) && days > 0) {
+      const end = new Date(start.getTime() + days * 24 * 60 * 60 * 1000);
+      setForm((previous) => ({ ...previous, endAt: toLocalInput(end) }));
+    }
+  }, [form.startAt, selectedPackageId]);
+
   function updateField(field, value) {
     setForm((previous) => ({ ...previous, [field]: value }));
   }
@@ -78,14 +154,16 @@ function AdvertiserDashboard() {
       setMessage(t("advertising.signIn", { defaultValue: "Please sign in again." }));
       return;
     }
-    if (!form.title.trim() || !form.description.trim() || Number(form.budget) <= 0 || !form.ctaUrl.trim()) {
-      setMessage(t("advertising.required", { defaultValue: "Enter a title, description, campaign budget and HTTPS call-to-action destination." }));
+    if (!fixedPricePackage || !form.title.trim() || !form.description.trim() || !form.ctaUrl.trim()) {
+      setMessage(t("advertising.required", { defaultValue: "Select a priced advertising package and enter the campaign title, description and HTTPS destination." }));
       return;
     }
     const start = new Date(form.startAt);
-    const end = new Date(form.endAt);
-    if (form.dailyBudgetUsd && Number(form.dailyBudgetUsd) > Number(form.budget)) {
-      setMessage("The daily budget cap cannot exceed the total campaign budget.");
+    const durationDays = Number(String(selectedPackage.duration || "").match(/\d+/)?.[0] || 0);
+    const end = new Date(start.getTime() + durationDays * 24 * 60 * 60 * 1000);
+    const selectedStates = String(form.state || "").split(",").map((value) => value.trim()).filter(Boolean);
+    if (!durationDays || (selectedPackage.id === "local" && selectedStates.length !== 1) || (selectedPackage.id === "regional" && selectedStates.length !== 4)) {
+      setMessage(selectedPackage.id === "local" ? "Enter exactly one state for a Local Campaign." : selectedPackage.id === "regional" ? "Enter exactly four comma-separated states for a Regional Campaign." : "The selected package duration is invalid.");
       return;
     }
     if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime()) || end <= start) {
@@ -134,8 +212,14 @@ function AdvertiserDashboard() {
         creativeUrl,
         ctaLabel: form.ctaLabel.trim() || "Learn more",
         ctaUrl,
-        budget: Number(form.budget),
-        dailyBudgetUsd: form.dailyBudgetUsd ? Number(form.dailyBudgetUsd) : 0,
+        budget: Number(selectedPackage.usd),
+        packageId: selectedPackage.id,
+        packagePriceUsd: Number(selectedPackage.usd),
+        packageDurationDays: durationDays,
+        paymentStatus: "pending",
+        targeting: { country: form.country.trim() || "Nigeria", states: selectedStates },
+        dailyBudgetUsd: 0,
+        maxImpressions: 0,
         startAt: Timestamp.fromDate(start),
         endAt: Timestamp.fromDate(end),
         status: "pending",
@@ -163,7 +247,7 @@ function AdvertiserDashboard() {
         startAt: toLocalInput(new Date()),
         endAt: toLocalInput(new Date(Date.now() + 7 * 24 * 60 * 60 * 1000)),
       }));
-      setMessage(t("advertising.submitted", { defaultValue: "Campaign submitted for administrator approval. It will not appear in the feed until approved and its schedule begins." }));
+      setMessage("Campaign submitted for administrator content review. No payment is collected until the campaign is cleared; its full package duration begins after payment confirmation.");
       await loadCampaigns();
     } catch (error) {
       console.error("Campaign creation failed:", error);
@@ -185,6 +269,25 @@ function AdvertiserDashboard() {
         <form onSubmit={createCampaign} style={card}>
           <h2 style={{ marginTop: 0 }}>＋ {t("advertising.createCampaign", { defaultValue: "Create a campaign" })}</h2>
           <div style={grid}>
+            <label>Advertising package
+              <select value={selectedPackageId} onChange={(event) => setSelectedPackageId(event.target.value)} style={input}>
+                {advertising.map((item) => (
+                  <option key={item.id} value={item.id}>{item.name} — {Number(item.usd) > 0 ? `${Number(item.usd).toLocaleString()} USD / ${item.duration}` : `${item.pricing || "Negotiated quotation"} / ${item.duration}`}</option>
+                ))}
+              </select>
+              {selectedPackage && (
+                <div style={{ color: "#cbd5e1", marginTop: "8px", lineHeight: 1.6 }}>
+                  <strong style={{ color: "#99f6e4" }}>{Number(selectedPackage.usd) > 0 ? `Fixed package price: USD ${Number(selectedPackage.usd).toLocaleString()}` : `Commercial terms: ${selectedPackage.pricing || "Negotiated quotation"}`} · {selectedPackage.duration} · {selectedPackage.coverage}</strong>
+                  <p><strong>What you gain</strong></p>
+                  <ul>{(selectedPackage.benefits || []).map((item) => <li key={item}>{item}</li>)}</ul>
+                  <p><strong>Included service deliverables</strong></p>
+                  <ul>{(selectedPackage.deliverables || []).map((item) => <li key={item}>{item}</li>)}</ul>
+                  <p><strong>Monitoring and measurement</strong>: {(selectedPackage.measurement?.metrics || []).join(", ")}.</p>
+                  <small>{selectedPackage.measurement?.reporting}</small>
+                </div>
+              )}
+            </label>
+            {selectedPackage && !fixedPricePackage && <p style={{ gridColumn: "1 / -1", color: "#cbd5e1" }}>This package requires a negotiated scope and quotation before booking. <a href="/enterprise-partnership" style={{ color: "#99f6e4" }}>Request a negotiated campaign</a>.</p>}
             <label>{t("advertising.campaignTitle", { defaultValue: "Campaign title" })}
               <input required maxLength={200} value={form.title} onChange={(event) => updateField("title", event.target.value)} style={input} />
             </label>
@@ -198,11 +301,11 @@ function AdvertiserDashboard() {
                 <option value="text">Text-only advertisement</option>
               </select>
             </label>
-            <label>{t("advertising.totalBudget", { defaultValue: "Total campaign budget (USD)" })}
-              <input required type="number" min="1" step="0.01" value={form.budget} onChange={(event) => updateField("budget", event.target.value)} style={input} />
+            <label>Country
+              <input required maxLength={100} value={form.country} onChange={(event) => updateField("country", event.target.value)} style={input} />
             </label>
-            <label>{t("advertising.dailyBudget", { defaultValue: "Daily budget cap (USD, optional)" })}
-              <input type="number" min="0" step="0.01" value={form.dailyBudgetUsd} onChange={(event) => updateField("dailyBudgetUsd", event.target.value)} style={input} />
+            <label>{selectedPackage?.id === "regional" ? "Four target states (comma-separated)" : "Target state"}
+              <input maxLength={300} value={form.state} onChange={(event) => updateField("state", event.target.value)} placeholder={selectedPackage?.id === "regional" ? "State 1, State 2, State 3, State 4" : "Enter one state for Local"} style={input} />
             </label>
           </div>
 
@@ -234,12 +337,12 @@ function AdvertiserDashboard() {
               <input required type="datetime-local" value={form.startAt} onChange={(event) => updateField("startAt", event.target.value)} style={input} />
             </label>
             <label>{t("advertising.ends", { defaultValue: "Ends" })}
-              <input required type="datetime-local" value={form.endAt} onChange={(event) => updateField("endAt", event.target.value)} style={input} />
+              <input required type="datetime-local" value={form.endAt} readOnly style={{ ...input, opacity: 0.8 }} />
             </label>
           </div>
 
-          <p style={{ color: "#99f6e4", fontSize: "13px", lineHeight: 1.6 }}>Inclura campaigns are eligible for all active, verified members worldwide. Delivery is fairly rotated; moderation, schedule, budgets and member hide/report choices still apply. Account type and accessibility settings never restrict eligibility.</p>
-          <button type="submit" disabled={saving} style={buttonStyle}>{saving ? "Submitting..." : t("advertising.submit", { defaultValue: "Submit for approval" })}</button>
+          <p style={{ color: "#99f6e4", fontSize: "13px", lineHeight: 1.6 }}>Your selected package determines the published price and duration. Local requires one selected state; Regional requires four. Payment is verified by IFSE before administrator review. National, Continental and Global packages require negotiated quotations.</p>
+          <button type="submit" disabled={saving || !fixedPricePackage} style={buttonStyle}>{saving ? "Submitting campaign..." : fixedPricePackage ? "Submit campaign for content review" : "Negotiated quotation required"}</button>
           {message && <p role="status" style={{ color: "#ccfbf1" }}>{message}</p>}
         </form>
 
@@ -256,12 +359,41 @@ function AdvertiserDashboard() {
               <p style={{ color: "#cbd5e1" }}>{campaign.description}</p>
               {campaign.creativeUrl && campaign.type === "image" && <img src={campaign.creativeUrl} alt={campaign.title} style={{ width: "100%", maxWidth: "420px", borderRadius: "12px" }} />}
               {campaign.creativeUrl && campaign.type === "video" && <video controls playsInline src={campaign.creativeUrl} style={{ width: "100%", maxWidth: "420px", borderRadius: "12px" }} />}
+              {campaign.packageId && campaign.status === "pending" && campaign.paymentStatus !== "paid" && (
+                <p style={{ color: "#fde68a" }}>Your campaign is awaiting administrator content review. No payment has been collected.</p>
+              )}
+              {campaign.packageId && campaign.status === "awaiting_payment" && campaign.paymentStatus !== "paid" && (
+                <div style={{ margin: "10px 0" }}>
+                  <p style={{ color: "#99f6e4" }}>Content review passed. Complete payment to activate your full package duration.</p>
+                  <ResumePackagePayment campaign={{ ...campaign, id: campaign.id }} onComplete={loadCampaigns} />
+                </div>
+              )}
               <div style={stats}>
-                <span>Budget: USD {Number(campaign.budget || 0).toLocaleString()}</span>
-                <span>Spent: USD {Number(campaign.spentUsd || 0).toFixed(2)}</span>
+                <span>Package: {campaign.packageId || "Legacy campaign"}</span>
+                <span>Package price: USD {Number(campaign.packagePriceUsd || campaign.budget || 0).toLocaleString()}</span>
+                <span>Payment: {campaign.paymentStatus || "Not recorded"}</span>
                 <span>Impressions: {Number(campaign.impressions || 0).toLocaleString()}</span>
                 <span>Clicks: {Number(campaign.clicks || 0).toLocaleString()}</span>
+                <span>CTR: {Number(campaign.impressions || 0) > 0 ? ((Number(campaign.clicks || 0) / Number(campaign.impressions || 0)) * 100).toFixed(2) : "0.00"}%</span>
+                <span>Campaign status: {campaign.status || "pending"}</span>
               </div>
+              {Object.keys(campaign.dailyMetrics || {}).length > 0 && (
+                <details style={{ marginTop: "12px", color: "#cbd5e1" }}>
+                  <summary style={{ cursor: "pointer", color: "#99f6e4" }}>Daily performance report</summary>
+                  <div style={{ overflowX: "auto", marginTop: "8px" }}>
+                    <table style={{ width: "100%", textAlign: "left", borderCollapse: "collapse" }}>
+                      <thead><tr><th style={{ padding: "6px" }}>Date (UTC)</th><th style={{ padding: "6px" }}>Impressions</th><th style={{ padding: "6px" }}>Clicks</th><th style={{ padding: "6px" }}>CTR</th></tr></thead>
+                      <tbody>
+                        {Object.entries(campaign.dailyMetrics || {}).sort(([a], [b]) => a.localeCompare(b)).map(([day, metrics]) => {
+                          const impressions = Number(metrics.impressions || 0);
+                          const clicks = Number(metrics.clicks || 0);
+                          return <tr key={day}><td style={{ padding: "6px" }}>{day}</td><td style={{ padding: "6px" }}>{impressions.toLocaleString()}</td><td style={{ padding: "6px" }}>{clicks.toLocaleString()}</td><td style={{ padding: "6px" }}>{impressions > 0 ? ((clicks / impressions) * 100).toFixed(2) : "0.00"}%</td></tr>;
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                </details>
+              )}
               <p style={{ color: "#94a3b8", fontSize: "13px" }}>Schedule: {campaign.startAt?.toDate?.().toLocaleString?.() || "—"} – {campaign.endAt?.toDate?.().toLocaleString?.() || "—"}</p>
             </article>
           ))}

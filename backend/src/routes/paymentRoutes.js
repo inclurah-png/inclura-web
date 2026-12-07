@@ -151,6 +151,71 @@ router.post("/flutterwave/webhook", async (req, res) => {
     if (!process.env.FLW_SECRET_KEY) return res.status(503).json({ received: false });
 
     const database = firestore();
+    const advertisingCheckoutRef = database.collection("advertisingPackageCheckouts").doc(reference);
+    const advertisingCheckoutSnapshot = await advertisingCheckoutRef.get();
+    if (advertisingCheckoutSnapshot.exists) {
+      const checkout = advertisingCheckoutSnapshot.data() || {};
+      const campaignRef = database.collection("advertisements").doc(String(checkout.campaignId || ""));
+      const packagePaymentRef = database.collection("advertisingPackagePayments").doc(transactionId);
+      const verifyResponse = await fetch(`https://api.flutterwave.com/v3/transactions/${transactionId}/verify`, {
+        headers: { Authorization: `Bearer ${process.env.FLW_SECRET_KEY}`, Accept: "application/json" },
+      });
+      const verification = await verifyResponse.json().catch(() => ({}));
+      const payment = verification.data || {};
+      const matches = verifyResponse.ok && verification.status === "success" &&
+        String(payment.id) === transactionId && payment.status === "successful" &&
+        payment.tx_ref === reference &&
+        String(payment.currency || "").toUpperCase() === String(checkout.currency || "").toUpperCase() &&
+        Number.isFinite(Number(payment.amount)) && Math.abs(Number(payment.amount) - Number(checkout.amount)) <= 0.01 &&
+        String(payment.customer?.email || "").trim().toLowerCase() === String(checkout.customerEmail || "").trim().toLowerCase();
+      if (!matches || checkout.gateway !== "flutterwave") {
+        return res.status(409).json({ received: false, message: "Advertising payment did not match its server-created checkout." });
+      }
+      const now = new Date();
+      await database.runTransaction(async (transaction) => {
+        const [currentCheckout, campaignSnapshot, existingPayment] = await Promise.all([
+          transaction.get(advertisingCheckoutRef), transaction.get(campaignRef), transaction.get(packagePaymentRef),
+        ]);
+        if (!currentCheckout.exists || !campaignSnapshot.exists) throw new Error("Advertising checkout or campaign no longer exists.");
+        const current = currentCheckout.data();
+        const campaign = campaignSnapshot.data();
+        const samePaymentReplay = campaign.paymentStatus === "paid" && campaign.paymentId === transactionId;
+        if (current.userId !== checkout.userId || current.campaignId !== checkout.campaignId ||
+            current.packageId !== checkout.packageId || Number(current.amount) !== Number(checkout.amount) ||
+            campaign.advertiserId !== checkout.userId || campaign.packageId !== checkout.packageId ||
+            (!samePaymentReplay && (campaign.status !== "awaiting_payment" || campaign.contentApproved !== true || campaign.paymentStatus !== "pending"))) {
+          throw new Error("Advertising campaign no longer matches the cleared paid checkout.");
+        }
+        if (existingPayment.exists) {
+          const prior = existingPayment.data();
+          if (prior.userId !== checkout.userId || prior.campaignId !== checkout.campaignId ||
+              prior.txRef !== reference || prior.paymentStatus !== "paid" || prior.verifiedByServer !== true) {
+            throw new Error("Flutterwave transaction is already associated with another advertising payment.");
+          }
+        } else {
+          transaction.create(packagePaymentRef, {
+            userId: checkout.userId, campaignId: checkout.campaignId, packageId: checkout.packageId,
+            txRef: reference, transactionId, amount: Number(payment.amount), currency: String(payment.currency).toUpperCase(),
+            paymentStatus: "paid", gateway: "flutterwave", verifiedByServer: true, createdAt: now,
+          });
+        }
+        const requestedStart = campaign.startAt?.toDate ? campaign.startAt.toDate() : new Date(campaign.startAt);
+        const deliveryStart = samePaymentReplay ? requestedStart : (requestedStart > now ? requestedStart : now);
+        const requestedEnd = campaign.endAt?.toDate ? campaign.endAt.toDate() : new Date(campaign.endAt);
+        const deliveryEnd = samePaymentReplay ? requestedEnd : new Date(deliveryStart.getTime() + Number(campaign.packageDurationDays) * 24 * 60 * 60 * 1000);
+        transaction.set(campaignRef, {
+          status: "approved", contentApproved: true, approvedAt: now,
+          startAt: deliveryStart, endAt: deliveryEnd,
+          paymentStatus: "paid", paymentId: transactionId, paymentReference: reference,
+          packagePriceUsd: Number(checkout.amount), paidAt: now, updatedAt: now,
+        }, { merge: true });
+        transaction.set(advertisingCheckoutRef, {
+          paymentStatus: "paid", transactionId, verifiedByServer: true, paidAt: now,
+        }, { merge: true });
+      });
+      return res.status(200).json({ received: true, verified: true, advertisingPackage: true });
+    }
+
     const pendingRef = database.collection("flutterwavePendingPayments").doc(reference);
     const pendingSnapshot = await pendingRef.get();
     if (!pendingSnapshot.exists) return res.status(404).json({ received: false });

@@ -932,6 +932,12 @@ service cloud.firestore {
         && request.resource.data.budget is number
         && request.resource.data.budget > 0
         && request.resource.data.targeting is map
+        && request.resource.data.packageId in ['small', 'local', 'regional']
+        && request.resource.data.packagePriceUsd is number
+        && request.resource.data.packagePriceUsd > 0
+        && request.resource.data.packagePriceUsd == request.resource.data.budget
+        && request.resource.data.packageDurationDays in [7, 30, 60]
+        && request.resource.data.paymentStatus == 'pending'
         && request.resource.data.creativeUrl is string
         && (request.resource.data.type == 'text'
             || request.resource.data.creativeUrl.matches('https://res\\.cloudinary\\.com/.*'))
@@ -953,6 +959,7 @@ service cloud.firestore {
           'advertiserId','advertiserEmail','advertiserName','title','description','type',
           'creativeUrl','ctaLabel','ctaUrl','budget','dailyBudgetUsd','targeting',
           'startAt','endAt','status','impressions','clicks','spentUsd','dailySpendUsd',
+          'packageId','packagePriceUsd','packageDurationDays','paymentStatus','maxImpressions',
           'createdAt','updatedAt'
         ]);
       allow update: if isActiveAccount()
@@ -960,6 +967,7 @@ service cloud.firestore {
           (
             resource.data.advertiserId == request.auth.uid
             && resource.data.status in ['pending','rejected']
+            && (!('packageId' in resource.data) || (resource.data.paymentStatus == 'pending' && request.resource.data.budget == resource.data.budget))
             && request.resource.data.advertiserId == resource.data.advertiserId
             && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
               'title','description','type','creativeUrl','ctaLabel','ctaUrl','budget',
@@ -968,12 +976,15 @@ service cloud.firestore {
           )
           || (
             isVerifiedAdmin()
+            && (!('packageId' in resource.data) || resource.data.paymentStatus == 'paid' || request.resource.data.status != 'approved')
+            && (request.resource.data.status != 'awaiting_payment' || ('packageId' in resource.data && request.resource.data.contentApproved == true && resource.data.paymentStatus == 'pending'))
+            && (request.resource.data.status != 'approved' || !('packageId' in resource.data) || (resource.data.paymentStatus == 'paid' && request.resource.data.contentApproved == true))
             && request.resource.data.advertiserId == resource.data.advertiserId
             && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
-              'status','reviewedBy','reviewedAt','approvedAt','cpmUsd','cpcUsd',
-              'dailyBudgetUsd','maxImpressions','updatedAt'
+              'status','contentApproved','reviewedBy','reviewedAt','approvedAt','cpmUsd','cpcUsd',
+              'dailyBudgetUsd','maxImpressions','startAt','endAt','updatedAt'
             ])
-            && request.resource.data.status in ['approved','rejected','paused']
+            && request.resource.data.status in ['approved','awaiting_payment','rejected','paused']
             && request.resource.data.cpmUsd is number
             && request.resource.data.cpcUsd is number
             && request.resource.data.dailyBudgetUsd is number
