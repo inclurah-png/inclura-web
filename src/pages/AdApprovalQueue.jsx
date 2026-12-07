@@ -150,7 +150,7 @@ function AdApprovalQueue() {
       <main style={{ color: "white", maxWidth: "1100px", margin: "0 auto", padding: "8px" }}>
         <h1>📋 Ad Approval Queue</h1>
         <p style={{ color: "#cbd5e1", lineHeight: 1.6 }}>
-          Review creative, destination, targeting and schedule. Set the platform CPM/CPC rates and delivery limits before approving.
+          Review creative, destination and schedule. Approved campaigns are eligible worldwide for all active, verified members. Set CPM/CPC rates and delivery limits before approving.
         </p>
         {checkingAccess && <div style={card} role="status">Verifying administrator access...</div>}
         {!checkingAccess && error && <div style={{ ...card, background: "#451a1a", color: "#fecaca" }} role="alert">{error}</div>}
@@ -182,7 +182,7 @@ function AdApprovalQueue() {
                     <span>Spent: USD {Number(ad.spentUsd || 0).toFixed(2)}</span>
                     <span>Impressions: {Number(ad.impressions || 0).toLocaleString()}</span>
                     <span>Clicks: {Number(ad.clicks || 0).toLocaleString()}</span>
-                    <span>Target: {ad.targeting?.country || "—"} {ad.targeting?.state || ""} {ad.targeting?.city || ""}</span>
+                    <span>Audience: All active, verified members worldwide</span>
                     <span>Schedule: {ad.startAt?.toDate?.().toLocaleString?.() || "—"} – {ad.endAt?.toDate?.().toLocaleString?.() || "—"}</span>
                   </div>
                   <h3 style={{ marginBottom: "8px" }}>Delivery and budget controls</h3>
