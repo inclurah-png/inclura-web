@@ -9,9 +9,13 @@ on:
       - "package.json"
       - "package-lock.json"
       - "vite.config.*"
+      - "backend/**"
+      - "firebase.json"
+      - "firestore.indexes.json"
       - ".github/workflows/inclura-frontend-build.yml"
   push:
     branches:
+      - main
       - fix/auth-payment-security
     paths:
       - "src/**"
@@ -20,6 +24,9 @@ on:
       - "package.json"
       - "package-lock.json"
       - "vite.config.*"
+      - "backend/**"
+      - "firebase.json"
+      - "firestore.indexes.json"
       - ".github/workflows/inclura-frontend-build.yml"
 
 permissions:
@@ -40,3 +47,22 @@ jobs:
         run: npm ci --ignore-scripts --no-audit --no-fund
       - name: Build production frontend
         run: npm run build
+
+  backend-tests:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+      - name: Install locked backend dependencies
+        run: npm ci
+      - name: Run backend unit tests
+        run: npm test
