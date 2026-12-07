@@ -9,7 +9,7 @@ import {
 } from "../src/services/advertisementMetrics.js";
 
 class MemoryFirestore {
-  constructor(seed = {}) { this.documents = new Map(Object.entries(seed)); }
+  constructor(seed = {}) { this.documents = new Map(Object.entries(seed)); this.tail = Promise.resolve(); }
   collection(name) {
     const db = this;
     return {
@@ -45,8 +45,13 @@ class MemoryFirestore {
     };
   }
   async runTransaction(callback) {
-    const writes = [];
-    const tx = {
+    const previous = this.tail;
+    let release;
+    this.tail = new Promise((resolve) => { release = resolve; });
+    await previous;
+    try {
+      const writes = [];
+      const tx = {
       get: async (ref) => {
         const value = this.documents.get(ref.path);
         return { exists: value !== undefined, data: () => value === undefined ? undefined : structuredClone(value) };
@@ -54,12 +59,15 @@ class MemoryFirestore {
       create: (ref, value) => writes.push({ type: "create", path: ref.path, value }),
       set: (ref, value) => writes.push({ type: "set", path: ref.path, value }),
     };
-    const result = await callback(tx);
-    for (const write of writes) {
-      if (write.type === "create" && this.documents.has(write.path)) throw new Error("already exists");
-      this.documents.set(write.path, structuredClone(write.value));
+      const result = await callback(tx);
+      for (const write of writes) {
+        if (write.type === "create" && this.documents.has(write.path)) throw new Error("already exists");
+        this.documents.set(write.path, structuredClone(write.value));
+      }
+      return result;
+    } finally {
+      release();
     }
-    return result;
   }
 }
 
@@ -111,8 +119,12 @@ test("paid package events update two metric shards and never update the campaign
 test("duplicate event submissions are idempotent and do not increment shards twice", async () => {
   const db = dbFor();
   const input = { db, adId: "ad-1", uid: "member-1", eventType: "click", now };
-  assert.equal((await recordPaidPackageAdvertisementEvent(input)).recorded, true);
-  assert.deepEqual(await recordPaidPackageAdvertisementEvent(input), { recorded: false, reason: "duplicate" });
+  const results = await Promise.all([
+    recordPaidPackageAdvertisementEvent(input),
+    recordPaidPackageAdvertisementEvent(input),
+  ]);
+  assert.equal(results.filter((result) => result.recorded).length, 1);
+  assert.equal(results.filter((result) => result.reason === "duplicate").length, 1);
   const metrics = [...db.documents.entries()].filter(([path]) => path.startsWith("advertisementMetricShards/"));
   assert.equal(metrics.reduce((sum, [, value]) => sum + value.clicks, 0), 2);
 });
