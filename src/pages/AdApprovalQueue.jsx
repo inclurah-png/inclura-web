@@ -99,8 +99,8 @@ function AdApprovalQueue() {
         setError("This campaign has no valid Cloudinary creative. Ask the advertiser to submit it again.");
         return;
       }
-      if (!start || !end || end <= new Date() || end <= start) {
-        setError("A valid future campaign schedule is required before approval.");
+      if (!start || !end || end <= start || (!packageCampaign && end <= new Date())) {
+        setError("A valid campaign schedule is required before approval.");
         return;
       }
       if (!packageCampaign && cpmUsd <= 0 && cpcUsd <= 0) {
@@ -113,11 +113,18 @@ function AdApprovalQueue() {
       }
     }
     try {
+      const now = new Date();
+      const scheduledStart = ad.startAt?.toDate?.() || new Date(ad.startAt);
+      const packageStart = packageCampaign && scheduledStart < now ? now : scheduledStart;
+      const packageEnd = packageCampaign
+        ? new Date(packageStart.getTime() + Number(ad.packageDurationDays || 0) * 24 * 60 * 60 * 1000)
+        : null;
       await updateDoc(doc(db, "advertisements", ad.id), {
         status,
         reviewedBy: auth.currentUser?.uid || "",
-        reviewedAt: new Date(),
-        ...(status === "approved" ? { approvedAt: new Date() } : {}),
+        reviewedAt: now,
+        ...(status === "approved" ? { approvedAt: now } : {}),
+        ...(status === "approved" && packageCampaign ? { startAt: packageStart, endAt: packageEnd } : {}),
         cpmUsd: packageCampaign ? 0 : Math.max(0, cpmUsd),
         cpcUsd: packageCampaign ? 0 : Math.max(0, cpcUsd),
         dailyBudgetUsd: packageCampaign ? 0 : Math.max(0, dailyBudgetUsd),
