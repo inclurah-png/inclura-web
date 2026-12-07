@@ -25,7 +25,7 @@ function requireAdUser(req, res, next) {
 }
 
 function normalizeLocation(value) {
-  return String(value || "").trim().toLowerCase().replace(/\\s+state$/, "").replace(/\\s+/g, " ");
+  return String(value || "").trim().toLowerCase().replace(/\s+state$/, "").replace(/\s+/g, " ");
 }
 
 function asDate(value) {
