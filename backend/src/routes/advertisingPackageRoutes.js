@@ -98,8 +98,8 @@ router.post("/initialize", limitPaymentVerification, async (req, res) => {
     } catch (validationError) {
       return fail(res, validationError.status || 409, validationError.message);
     }
-    if (campaign.status !== "pending" || campaign.paymentStatus !== "pending") {
-      return fail(res, 409, "This campaign is not eligible for package payment.");
+    if (campaign.status !== "awaiting_payment" || campaign.contentApproved !== true || campaign.paymentStatus !== "pending") {
+      return fail(res, 409, "This campaign must pass administrator content review before package payment.");
     }
     const checkoutRef = db.collection("advertisingPackageCheckouts").doc(txRef);
     const checkout = {
@@ -154,10 +154,15 @@ router.post("/verify", limitPaymentVerification, async (req, res) => {
     }
     const initialCampaignSnapshot = await db.collection("advertisements").doc(campaignId).get();
     if (!initialCampaignSnapshot.exists) return fail(res, 404, "Advertising campaign not found.");
+    const initialCampaign = initialCampaignSnapshot.data() || {};
     try {
-      validateCampaignPackage(initialCampaignSnapshot.data() || {}, selected, decoded.uid);
+      validateCampaignPackage(initialCampaign, selected, decoded.uid);
     } catch (validationError) {
       return fail(res, validationError.status || 409, validationError.message);
+    }
+    const replayOfSamePayment = initialCampaign.paymentStatus === "paid" && initialCampaign.paymentId === transactionId;
+    if (!replayOfSamePayment && (initialCampaign.status !== "awaiting_payment" || initialCampaign.contentApproved !== true || initialCampaign.paymentStatus !== "pending")) {
+      return fail(res, 409, "The campaign must be cleared by an administrator before payment can be confirmed.");
     }
 
     const response = await fetch(`https://api.flutterwave.com/v3/transactions/${transactionId}/verify`, {
@@ -184,11 +189,11 @@ router.post("/verify", limitPaymentVerification, async (req, res) => {
       if (!currentCheckout.exists || !currentCampaign.exists) throw new Error("The checkout or campaign no longer exists.");
       const current = currentCheckout.data();
       const campaign = currentCampaign.data();
+      const samePaymentReplay = campaign.paymentStatus === "paid" && campaign.paymentId === transactionId;
       if (current.userId !== decoded.uid || current.campaignId !== campaignId || current.packageId !== packageId ||
           Number(current.amount) !== Number(selected.usd) ||
           campaign.advertiserId !== decoded.uid || campaign.packageId !== packageId ||
-          campaign.status !== "pending" || !["pending", "paid"].includes(campaign.paymentStatus) ||
-          (campaign.paymentStatus === "paid" && campaign.paymentId !== transactionId)) {
+          (!samePaymentReplay && (campaign.status !== "awaiting_payment" || campaign.contentApproved !== true || campaign.paymentStatus !== "pending"))) {
         throw new Error("The campaign or checkout changed before payment confirmation.");
       }
       if (existingPayment.exists) {
@@ -205,7 +210,12 @@ router.post("/verify", limitPaymentVerification, async (req, res) => {
           verifiedByServer: true, createdAt: now,
         });
       }
+      const requestedStart = campaign.startAt?.toDate ? campaign.startAt.toDate() : new Date(campaign.startAt);
+      const deliveryStart = requestedStart > now ? requestedStart : now;
+      const deliveryEnd = new Date(deliveryStart.getTime() + Number(campaign.packageDurationDays) * 24 * 60 * 60 * 1000);
       transaction.set(campaignRef, {
+        status: "approved", contentApproved: true, approvedAt: now,
+        startAt: deliveryStart, endAt: deliveryEnd,
         paymentStatus: "paid", paymentId: transactionId, paymentReference: txRef,
         packagePriceUsd: Number(selected.usd), paidAt: now, updatedAt: now,
       }, { merge: true });
@@ -213,7 +223,7 @@ router.post("/verify", limitPaymentVerification, async (req, res) => {
         paymentStatus: "paid", transactionId, verifiedByServer: true, paidAt: now,
       }, { merge: true });
     });
-    return res.status(200).json({ success: true, verified: true, transactionId, campaignId, message: "Advertising package payment confirmed. Your campaign is now awaiting administrator review." });
+    return res.status(200).json({ success: true, verified: true, transactionId, campaignId, message: "Advertising package payment confirmed. Your cleared campaign is now scheduled for delivery." });
   } catch (error) {
     const status = Number.isInteger(error.status) ? error.status : 500;
     if (status === 500) console.error("Advertising package payment verification failed:", error);
