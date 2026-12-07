@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { Navigate } from "react-router-dom";
+import { signOut } from "firebase/auth";
 import { auth } from "../firebase";
 import { useAuth } from "../context/AuthContext";
 
@@ -15,11 +16,30 @@ export default function OwnerBootstrap() {
   if (loading) return <main style={{ padding: 24 }}>Checking your sign-in…</main>;
   if (!user) return <Navigate to="/login" replace />;
   const email = String(user.email || "").trim().toLowerCase();
+
+  async function switchToOwnerAccount() {
+    setBusy(true);
+    setMessage("");
+    try {
+      await signOut(auth);
+      window.location.replace("/login");
+    } catch (error) {
+      setBusy(false);
+      setMessage(error?.message || "Could not sign out. Open Inclura login and switch accounts.");
+    }
+  }
+
   if (email !== OWNER_EMAIL) {
     return <main style={{ maxWidth: 560, margin: "12vh auto", padding: 24, fontFamily: "system-ui", color: "var(--text-primary, #172033)" }}>
       <h1>Owner verification</h1>
       <p>This one-time setup is restricted to the configured platform-owner account.</p>
-      <p>Signed in as: {user.email || "unknown account"}</p>
+      <p>Currently signed in: <strong>{user.email || "unknown account"}</strong></p>
+      <p>Required owner account: <strong>{OWNER_EMAIL}</strong></p>
+      <p>You are signed into a different Inclura account. Switch accounts, then sign in with the required owner email. No administrator access has been changed.</p>
+      <button type="button" onClick={switchToOwnerAccount} disabled={busy} style={{ padding: "13px 20px", border: 0, borderRadius: 10, background: "#087f68", color: "#fff", fontWeight: 700, opacity: busy ? .65 : 1 }}>
+        {busy ? "Signing out…" : "Switch to owner account"}
+      </button>
+      {message && <p role="status" aria-live="polite">{message}</p>}
     </main>;
   }
 
