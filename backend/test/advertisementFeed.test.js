@@ -55,3 +55,46 @@ test("rotation is deterministic and remains in range", () => {
   assert.equal(campaignRotationOffset("member-1", dayKey, 17), first);
   assert.ok(first >= 0 && first < 17);
 });
+
+
+test("paid fixed-price package campaigns are not rejected for lacking CPM budgets", () => {
+  const packageCampaign = {
+    ...baseCampaign,
+    packageId: "small",
+    paymentStatus: "paid",
+    budget: undefined,
+    spentUsd: undefined,
+    dailyBudgetUsd: undefined,
+    maxImpressions: undefined,
+  };
+  assert.equal(isEligibleCampaign(packageCampaign, context), true);
+  assert.equal(isEligibleCampaign({ ...packageCampaign, paymentStatus: "pending" }, context), false);
+});
+
+test("paid Local and Regional packages require matching member country and state", () => {
+  const localCampaign = {
+    ...baseCampaign,
+    packageId: "local",
+    paymentStatus: "paid",
+    targeting: { country: "Nigeria", states: ["Oyo State"] },
+    budget: undefined,
+  };
+  const memberContext = { ...context, memberCountry: "Nigeria", memberState: "Oyo" };
+  assert.equal(isEligibleCampaign(localCampaign, memberContext), true);
+  assert.equal(isEligibleCampaign(localCampaign, { ...memberContext, memberState: "Lagos" }), false);
+  assert.equal(isEligibleCampaign(localCampaign, { ...memberContext, memberCountry: "Ghana" }), false);
+  assert.equal(isEligibleCampaign(localCampaign, { ...memberContext, memberState: "" }), false);
+});
+
+test("Abuja and FCT targeting are treated as equivalent", () => {
+  const regionalCampaign = {
+    ...baseCampaign,
+    packageId: "regional",
+    paymentStatus: "paid",
+    targeting: { country: "Nigeria", states: ["FCT"] },
+    budget: undefined,
+  };
+  assert.equal(isEligibleCampaign(regionalCampaign, {
+    ...context, memberCountry: "Nigeria", memberState: "Federal Capital Territory",
+  }), true);
+});
