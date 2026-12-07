@@ -81,7 +81,7 @@ export function planQuotaLease({
       - nonNegativeInteger(committedImpressions, "committedImpressions")
       - nonNegativeInteger(reservedImpressionSlots, "reservedImpressionSlots");
   const impressionSlots = [requestedSlots, impressionRemaining, 0n]
-    .sort((a, b) => a < b ? -1 : a > b ? 1 : 0)[1];
+    .reduce((min, value) => value < min ? value : min);
 
   return {
     spendMicros: spendMicros.toString(),
