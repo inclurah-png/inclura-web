@@ -11,6 +11,15 @@ import { Link } from "react-router-dom";
 import { auth, db } from "../firebase";
 import DashboardLayout from "../components/DashboardLayout";
 
+function countOrUnavailable(countRequest) {
+  return countRequest
+    .then((snapshot) => snapshot.data().count)
+    .catch((error) => {
+      console.warn("Admin dashboard metric unavailable:", error);
+      return null;
+    });
+}
+
 function AdminPanel() {
   const [stats, setStats] = useState({
     users: 0,
@@ -78,104 +87,99 @@ function AdminPanel() {
           mentorSnap,
           employerSnap,
         ] = await Promise.all([
-          getCountFromServer(collection(db, "users")),
+          countOrUnavailable(getCountFromServer(collection(db, "users"))),
 
-          getCountFromServer(
+          countOrUnavailable(getCountFromServer(
             query(
               collection(db, "verificationRequests"),
               where("status", "==", "pending")
             )
-          ),
+          )),
 
-          getCountFromServer(
-            query(
-              collection(db, "reports"),
-              where("status", "==", "open")
-            )
-          ),
+          // The legacy reports collection has no published client read rule.
+          // Keep this card visibly unavailable rather than failing the whole dashboard.
+          countOrUnavailable(Promise.reject(new Error("Reports count requires the secured moderation API."))),
 
-          getCountFromServer(collection(db, "enterprisePartners")),
+          // Use the collection name that exists in the published Firestore rules.
+          countOrUnavailable(getCountFromServer(collection(db, "enterprisePartnerships"))),
 
-          getCountFromServer(
+          countOrUnavailable(getCountFromServer(
             query(
               collection(db, "advertisements"),
               where("status", "==", "pending")
             )
-          ),
+          )),
 
-          getCountFromServer(
-            query(
-              collection(db, "emergencySOS"),
-              where("status", "==", "open")
-            )
-          ),
+          // SOS records remain private to their owners in client Firestore rules.
+          // Do not weaken those rules to populate an overview card.
+          countOrUnavailable(Promise.reject(new Error("SOS count requires the secured IFSE admin API."))),
 
-          getCountFromServer(
+          countOrUnavailable(getCountFromServer(
             query(
               collection(db, "users"),
               where("verified", "==", true)
             )
-          ),
+          )),
 
-          getCountFromServer(
+          countOrUnavailable(getCountFromServer(
             query(
               collection(db, "users"),
               where("accountType", "==", "Creator")
             )
-          ),
+          )),
 
-          getCountFromServer(
+          countOrUnavailable(getCountFromServer(
             query(
               collection(db, "users"),
               where("accountType", "==", "Organization")
             )
-          ),
+          )),
 
-          getCountFromServer(
+          countOrUnavailable(getCountFromServer(
             query(
               collection(db, "users"),
               where("accountType", "==", "Government")
             )
-          ),
+          )),
 
-          getCountFromServer(
+          countOrUnavailable(getCountFromServer(
             query(
               collection(db, "users"),
               where("accountType", "==", "Caregiver")
             )
-          ),
+          )),
 
-          getCountFromServer(
+          countOrUnavailable(getCountFromServer(
             query(
               collection(db, "users"),
               where("accountType", "==", "Mentor")
             )
-          ),
+          )),
 
-          getCountFromServer(
+          countOrUnavailable(getCountFromServer(
             query(
               collection(db, "users"),
               where("accountType", "==", "Employer")
             )
-          ),
+          )),
         ]);
 
         if (cancelled) return;
 
         setStats({
-          users: usersSnap.data().count,
-          verification: verificationSnap.data().count,
-          reports: reportsSnap.data().count,
-          enterprise: enterpriseSnap.data().count,
-          adsPending: adsPendingSnap.data().count,
-          emergencySOS: sosSnap.data().count,
-          verifiedUsers: verifiedSnap.data().count,
-          creators: creatorSnap.data().count,
-          organizations: organizationSnap.data().count,
-          governments: governmentSnap.data().count,
-          mentors: mentorSnap.data().count,
-          caregivers: caregiverSnap.data().count,
-          employers: employerSnap.data().count,
+          users: usersSnap,
+          verification: verificationSnap,
+          reports: reportsSnap,
+          enterprise: enterpriseSnap,
+          adsPending: adsPendingSnap,
+          emergencySOS: sosSnap,
+          verifiedUsers: verifiedSnap,
+          creators: creatorSnap,
+          organizations: organizationSnap,
+          governments: governmentSnap,
+          mentors: mentorSnap,
+          caregivers: caregiverSnap,
+          employers: employerSnap,
         });
       } catch (err) {
         console.error("Admin dashboard error:", err);
@@ -341,7 +345,7 @@ function AdminPanel() {
               {summaryCards.map((item) => (
                 <div style={summaryCard} key={item.title}>
                   <h3>{item.title}</h3>
-                  <h2>{item.value.toLocaleString()}</h2>
+                  <h2>{item.value == null ? "—" : item.value.toLocaleString()}</h2>
                   <p>{item.description}</p>
                 </div>
               ))}
