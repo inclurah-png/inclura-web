@@ -1549,6 +1549,8 @@ function Feed() {
                   key={sponsoredAds[Math.floor(index / 6)].id}
                   ad={sponsoredAds[Math.floor(index / 6)]}
                   onHidden={(adId) => setSponsoredAds((previous) => previous.map((item) => item?.id === adId ? null : item))}
+                  fontScale={fontScale}
+                  highContrast={highContrast}
                 />
               )}
               </div>
