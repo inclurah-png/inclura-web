@@ -80,6 +80,7 @@ test("impression reservations cannot exceed the remaining impression cap", () =>
     reservedImpressionSlots: "20",
   });
   assert.equal(plan.impressionSlots, "10");
+  assert.equal(plan.spendMicros, "5000");
   assert.equal(plan.canAllocate, true);
 });
 
