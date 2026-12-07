@@ -8,7 +8,7 @@ import { uploadAdvertisementMediaToCloudinary } from "../services/cloudinaryUplo
 import advertising from "../config/pricing/advertising";
 import { initializeAdvertisingPackagePayment, verifyAdvertisingPackagePayment } from "../services/advertisingPackagePayment";
 
-const makeAdTxRef = (uid) => `INCLURA-AD-${uid || "USER"}-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+const makeAdTxRef = (uid, campaignId) => `INCLURA-AD-${uid || "USER"}-${campaignId || "CAMPAIGN"}`;
 
 function toLocalInput(date) {
   const local = new Date(date.getTime() - date.getTimezoneOffset() * 60000);
@@ -17,7 +17,7 @@ function toLocalInput(date) {
 
 function ResumePackagePayment({ campaign, onComplete }) {
   const [busy, setBusy] = useState(false);
-  const [txRef, setTxRef] = useState(() => makeAdTxRef(auth.currentUser?.uid));
+  const [txRef, setTxRef] = useState(() => makeAdTxRef(auth.currentUser?.uid, campaign.id));
   const selected = advertising.find((item) => item.id === campaign.packageId && Number(item.usd) > 0);
   const publicKey = import.meta.env.VITE_FLUTTERWAVE_PUBLIC_KEY || "";
   const handler = useFlutterwave({
@@ -56,12 +56,12 @@ function ResumePackagePayment({ campaign, onComplete }) {
           } finally {
             setBusy(false);
             closePaymentModal();
-            setTxRef(makeAdTxRef(auth.currentUser?.uid));
+            setTxRef(makeAdTxRef(auth.currentUser?.uid, campaign.id));
           }
         },
         onClose: () => {
           setBusy(false);
-          setTxRef(makeAdTxRef(auth.currentUser?.uid));
+          setTxRef(makeAdTxRef(auth.currentUser?.uid, campaign.id));
         },
       });
     } catch (error) {
