@@ -67,7 +67,7 @@ function validateCampaignPackage(campaign, selected, userId) {
       Number(campaign.packagePriceUsd) !== Number(selected.usd) ||
       Number(campaign.packageDurationDays) !== expectedDays ||
       !Number.isFinite(start.getTime()) || !Number.isFinite(end.getTime()) ||
-      Math.abs(actualDays - expectedDays) > 0.0001 || start.getTime() < Date.now() - 60_000 ||
+      Math.abs(actualDays - expectedDays) > 0.0001 ||
       (expectedStateCount > 0 && (states.length !== expectedStateCount || uniqueStates.size !== expectedStateCount)) ||
       (expectedStateCount > 0 && !String(campaign.targeting?.country || "").trim())) {
     const error = new Error("The campaign details do not match the selected package's price, duration or geographic coverage.");
