@@ -986,6 +986,11 @@ service cloud.firestore {
       allow read, write: if false;
     }
 
+    // Sharded campaign metrics are written and read only by the trusted IFSE backend.
+    match /advertisementMetricShards/{shardId} {
+      allow read, write: if false;
+    }
+
     match /adUserPreferences/{userId}/{document=**} {
       allow read, write: if false;
     }
