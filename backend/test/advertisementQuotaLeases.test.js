@@ -256,3 +256,21 @@ test("lease event is rejected after campaign accounting version changes", async 
   });
   assert.deepEqual(result, { recorded: false, reason: "unavailable" });
 });
+
+
+test("event recording rejects malformed lease expiry and missing trusted charge", async () => {
+  const db = seedDb();
+  await reserve(db, "malformed-lease", "400", "40");
+  const leasePath = "advertisementQuotaLeases/malformed-lease";
+  db.documents.set(leasePath, { ...db.read(leasePath), expiresAt: "not-a-date" });
+  const invalidExpiry = await recordAdvertisementQuotaLeaseEvent({
+    db, adId: "ad-1", leaseId: "malformed-lease", uid: "member-1",
+    eventType: "click", day: "2026-12-07", spendMicros: "1", now,
+  });
+  assert.deepEqual(invalidExpiry, { recorded: false, reason: "unavailable" });
+
+  await assert.rejects(() => recordAdvertisementQuotaLeaseEvent({
+    db, adId: "ad-1", leaseId: "malformed-lease", uid: "member-2",
+    eventType: "click", day: "2026-12-07", now,
+  }), /Trusted event spend is required/);
+});
