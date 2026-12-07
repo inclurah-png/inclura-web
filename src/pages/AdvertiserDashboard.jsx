@@ -15,6 +15,64 @@ function toLocalInput(date) {
   return local.toISOString().slice(0, 16);
 }
 
+function ResumePackagePayment({ campaign, onComplete }) {
+  const [busy, setBusy] = useState(false);
+  const [txRef, setTxRef] = useState(() => makeAdTxRef(auth.currentUser?.uid));
+  const selected = advertising.find((item) => item.id === campaign.packageId && Number(item.usd) > 0);
+  const handler = useFlutterwave({
+    public_key: import.meta.env.VITE_FLUTTERWAVE_PUBLIC_KEY || "",
+    tx_ref: txRef,
+    amount: Number(selected?.usd || 0),
+    currency: "USD",
+    payment_options: "card,banktransfer,ussd",
+    customer: { email: auth.currentUser?.email || "", name: auth.currentUser?.displayName || "Inclura Advertiser" },
+    customizations: { title: "Inclura Advertising", description: selected?.name || "Advertising package" },
+  });
+
+  async function resume() {
+    if (!selected || !auth.currentUser) return;
+    setBusy(true);
+    try {
+      const initialized = await initializeAdvertisingPackagePayment({
+        packageId: campaign.packageId, campaignId: campaign.id, txRef,
+      });
+      if (Number(initialized.amount) !== Number(selected.usd) || initialized.currency !== "USD") {
+        throw new Error("The secure checkout does not match this package.");
+      }
+      handler({
+        callback: async (response) => {
+          try {
+            if (response.status !== "successful" || !response.transaction_id) {
+              throw new Error("Flutterwave did not report a successful payment.");
+            }
+            await verifyAdvertisingPackagePayment({
+              campaignId: campaign.id, packageId: campaign.packageId,
+              transactionId: String(response.transaction_id), txRef: response.tx_ref || txRef,
+            });
+            await onComplete?.();
+          } catch (error) {
+            window.alert(error.message || "Payment verification is pending.");
+          } finally {
+            setBusy(false);
+            closePaymentModal();
+            setTxRef(makeAdTxRef(auth.currentUser?.uid));
+          }
+        },
+        onClose: () => {
+          setBusy(false);
+          setTxRef(makeAdTxRef(auth.currentUser?.uid));
+        },
+      });
+    } catch (error) {
+      window.alert(error.message || "Secure checkout could not be initialized.");
+      setBusy(false);
+    }
+  }
+
+  if (!selected || campaign.paymentStatus === "paid") return null;
+  return <button type="button" onClick={resume} disabled={busy} style={buttonStyle}>{busy ? "Preparing secure checkout..." : `Complete payment — USD ${Number(selected.usd).toLocaleString()}`}</button>;
+}
+
 function AdvertiserDashboard() {
   const { t } = useTranslation();
   const [campaigns, setCampaigns] = useState([]);
@@ -331,6 +389,12 @@ function AdvertiserDashboard() {
               <p style={{ color: "#cbd5e1" }}>{campaign.description}</p>
               {campaign.creativeUrl && campaign.type === "image" && <img src={campaign.creativeUrl} alt={campaign.title} style={{ width: "100%", maxWidth: "420px", borderRadius: "12px" }} />}
               {campaign.creativeUrl && campaign.type === "video" && <video controls playsInline src={campaign.creativeUrl} style={{ width: "100%", maxWidth: "420px", borderRadius: "12px" }} />}
+              {campaign.packageId && campaign.paymentStatus !== "paid" && (
+                <div style={{ margin: "10px 0" }}>
+                  <p style={{ color: "#fde68a" }}>Payment is still pending. This campaign cannot be reviewed or delivered until payment is confirmed.</p>
+                  <ResumePackagePayment campaign={{ ...campaign, id: campaign.id }} onComplete={loadCampaigns} />
+                </div>
+              )}
               <div style={stats}>
                 <span>Package: {campaign.packageId || "Legacy campaign"}</span>
                 <span>Package price: USD {Number(campaign.packagePriceUsd || campaign.budget || 0).toLocaleString()}</span>
