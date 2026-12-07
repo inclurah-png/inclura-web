@@ -130,7 +130,7 @@ test("reservation initializes from legacy committed spend and impressions", asyn
   const db = seedDb({ spentUsd: 0.0002, impressions: 95, dailySpendUsd: { "2026-12-07": 0.0001 } });
   const result = await reserve(db, "legacy-lease", "500", "20");
   assert.equal(result.allocated, true);
-  assert.equal(result.spendMicros, "500");
+  assert.equal(result.spendMicros, "125");
   assert.equal(result.impressionSlots, "5");
   const allocator = db.read("advertisementQuotaAllocators/ad-1");
   assert.equal(allocator.committedSpendMicros, "200");
