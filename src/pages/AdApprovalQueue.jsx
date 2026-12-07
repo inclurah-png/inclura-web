@@ -87,7 +87,12 @@ function AdApprovalQueue() {
     const cpcUsd = Number(current.cpcUsd || 0);
     const dailyBudgetUsd = Number(current.dailyBudgetUsd || 0);
     const maxImpressions = Number(current.maxImpressions || 0);
+    const packageCampaign = ["small", "local", "regional"].includes(ad.packageId);
     if (status === "approved") {
+      if (packageCampaign && ad.paymentStatus !== "paid") {
+        setError("This fixed-price package has not been paid. IFSE payment verification is required before approval.");
+        return;
+      }
       const start = ad.startAt?.toDate?.();
       const end = ad.endAt?.toDate?.();
       if (ad.type !== "text" && !String(ad.creativeUrl || "").startsWith("https://res.cloudinary.com/")) {
@@ -98,11 +103,11 @@ function AdApprovalQueue() {
         setError("A valid future campaign schedule is required before approval.");
         return;
       }
-      if (cpmUsd <= 0 && cpcUsd <= 0) {
-        setError("Set a positive CPM or CPC rate in USD before approving this campaign.");
+      if (!packageCampaign && cpmUsd <= 0 && cpcUsd <= 0) {
+        setError("Set a positive CPM or CPC rate in USD before approving this legacy budget-based campaign.");
         return;
       }
-      if (dailyBudgetUsd < 0 || dailyBudgetUsd > Number(ad.budget || 0)) {
+      if (!packageCampaign && (dailyBudgetUsd < 0 || dailyBudgetUsd > Number(ad.budget || 0))) {
         setError("The daily budget cap cannot be negative or exceed the total campaign budget.");
         return;
       }
@@ -113,10 +118,10 @@ function AdApprovalQueue() {
         reviewedBy: auth.currentUser?.uid || "",
         reviewedAt: new Date(),
         ...(status === "approved" ? { approvedAt: new Date() } : {}),
-        cpmUsd: Math.max(0, cpmUsd),
-        cpcUsd: Math.max(0, cpcUsd),
-        dailyBudgetUsd: Math.max(0, dailyBudgetUsd),
-        maxImpressions: Math.max(0, Math.floor(maxImpressions)),
+        cpmUsd: packageCampaign ? 0 : Math.max(0, cpmUsd),
+        cpcUsd: packageCampaign ? 0 : Math.max(0, cpcUsd),
+        dailyBudgetUsd: packageCampaign ? 0 : Math.max(0, dailyBudgetUsd),
+        maxImpressions: packageCampaign ? 0 : Math.max(0, Math.floor(maxImpressions)),
         updatedAt: new Date(),
       });
       setError("");
@@ -150,7 +155,7 @@ function AdApprovalQueue() {
       <main style={{ color: "white", maxWidth: "1100px", margin: "0 auto", padding: "8px" }}>
         <h1>📋 Ad Approval Queue</h1>
         <p style={{ color: "#cbd5e1", lineHeight: 1.6 }}>
-          Review creative, destination and schedule. Approved campaigns are eligible worldwide for all active, verified members. Set CPM/CPC rates and delivery limits before approving.
+          Review creative, destination, payment and schedule. Paid fixed-price packages are delivered for their booked term; legacy budget-based campaigns retain CPM/CPC controls.
         </p>
         {checkingAccess && <div style={card} role="status">Verifying administrator access...</div>}
         {!checkingAccess && error && <div style={{ ...card, background: "#451a1a", color: "#fecaca" }} role="alert">{error}</div>}
@@ -178,14 +183,20 @@ function AdApprovalQueue() {
                   <div style={meta}>
                     <span>Advertiser: {ad.advertiserName || ad.advertiserEmail || "—"}</span>
                     <span>Type: {ad.type || "text"}</span>
-                    <span>Total budget: USD {Number(ad.budget || 0).toLocaleString()}</span>
+                    <span>{ad.packageId ? `Package: ${ad.packageId} · USD ${Number(ad.packagePriceUsd || ad.budget || 0).toLocaleString()}` : `Legacy budget: USD ${Number(ad.budget || 0).toLocaleString()}`}</span>
+                    {ad.packageId && <span>Payment: {ad.paymentStatus || "unpaid"}</span>}
                     <span>Spent: USD {Number(ad.spentUsd || 0).toFixed(2)}</span>
+                    {ad.targeting?.country && <span>Target country: {ad.targeting.country}</span>}
+                    {Array.isArray(ad.targeting?.states) && ad.targeting.states.length > 0 && <span>Target states: {ad.targeting.states.join(", ")}</span>}
                     <span>Impressions: {Number(ad.impressions || 0).toLocaleString()}</span>
                     <span>Clicks: {Number(ad.clicks || 0).toLocaleString()}</span>
                     <span>Audience: All active, verified members worldwide</span>
                     <span>Schedule: {ad.startAt?.toDate?.().toLocaleString?.() || "—"} – {ad.endAt?.toDate?.().toLocaleString?.() || "—"}</span>
                   </div>
                   <h3 style={{ marginBottom: "8px" }}>Delivery and budget controls</h3>
+                  {ad.packageId ? (
+                    <p style={{ color: "#99f6e4", lineHeight: 1.6 }}>Fixed-price package: CPM/CPC billing, daily spend caps and impression ceilings are disabled. The paid package is delivered throughout its agreed schedule, subject to moderation, user hide/report choices and verified geographic eligibility.</p>
+                  ) : (
                   <div style={rateGrid}>
                     <label>CPM (USD per 1,000 impressions)
                       <input type="number" min="0" step="0.01" value={values.cpmUsd ?? ""} onChange={(event) => updateRate(ad.id, "cpmUsd", event.target.value)} style={input} />
@@ -200,8 +211,9 @@ function AdApprovalQueue() {
                       <input type="number" min="0" step="1" value={values.maxImpressions ?? ""} onChange={(event) => updateRate(ad.id, "maxImpressions", event.target.value)} style={input} />
                     </label>
                   </div>
+                  )}
                   <div style={{ display: "flex", gap: "10px", flexWrap: "wrap", marginTop: "14px" }}>
-                    <button type="button" onClick={() => setStatus(ad, "approved")} style={approve}>Approve / Save delivery limits</button>
+                    <button type="button" onClick={() => setStatus(ad, "approved")} style={approve}>Approve campaign</button>
                     <button type="button" onClick={() => setStatus(ad, "rejected")} style={reject}>Reject</button>
                     <button type="button" onClick={() => setStatus(ad, "paused")} style={pause}>Pause</button>
                   </div>
