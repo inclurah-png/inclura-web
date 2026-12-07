@@ -2,6 +2,7 @@ import express from "express";
 import { timingSafeEqual } from "node:crypto";
 import { limitPaymentVerification } from "../middleware/passkeyRateLimit.js";
 import { auth, firestore } from "../config/firebaseAdmin.js";
+import { assertAdvertisingCheckoutLock } from "../services/advertisingPackageCheckoutLock.js";
 import creator from "../../../src/config/pricing/creator.js";
 import group from "../../../src/config/pricing/group.js";
 import organization from "../../../src/config/pricing/organization.js";
@@ -156,6 +157,7 @@ router.post("/flutterwave/webhook", async (req, res) => {
     if (advertisingCheckoutSnapshot.exists) {
       const checkout = advertisingCheckoutSnapshot.data() || {};
       const campaignRef = database.collection("advertisements").doc(String(checkout.campaignId || ""));
+      const checkoutLockRef = database.collection("advertisingPackageCheckoutLocks").doc(String(checkout.campaignId || ""));
       const packagePaymentRef = database.collection("advertisingPackagePayments").doc(transactionId);
       const verifyResponse = await fetch(`https://api.flutterwave.com/v3/transactions/${transactionId}/verify`, {
         headers: { Authorization: `Bearer ${process.env.FLW_SECRET_KEY}`, Accept: "application/json" },
@@ -173,13 +175,17 @@ router.post("/flutterwave/webhook", async (req, res) => {
       }
       const now = new Date();
       await database.runTransaction(async (transaction) => {
-        const [currentCheckout, campaignSnapshot, existingPayment] = await Promise.all([
-          transaction.get(advertisingCheckoutRef), transaction.get(campaignRef), transaction.get(packagePaymentRef),
+        const [currentCheckout, campaignSnapshot, existingPayment, lockSnapshot] = await Promise.all([
+          transaction.get(advertisingCheckoutRef), transaction.get(campaignRef),
+          transaction.get(packagePaymentRef), transaction.get(checkoutLockRef),
         ]);
         if (!currentCheckout.exists || !campaignSnapshot.exists) throw new Error("Advertising checkout or campaign no longer exists.");
         const current = currentCheckout.data();
         const campaign = campaignSnapshot.data();
         const samePaymentReplay = campaign.paymentStatus === "paid" && campaign.paymentId === transactionId;
+        assertAdvertisingCheckoutLock(lockSnapshot.exists ? lockSnapshot.data() : null, current, {
+          allowPaidReplay: samePaymentReplay, transactionId,
+        });
         if (current.userId !== checkout.userId || current.campaignId !== checkout.campaignId ||
             current.packageId !== checkout.packageId || Number(current.amount) !== Number(checkout.amount) ||
             campaign.advertiserId !== checkout.userId || campaign.packageId !== checkout.packageId ||
@@ -211,6 +217,10 @@ router.post("/flutterwave/webhook", async (req, res) => {
         }, { merge: true });
         transaction.set(advertisingCheckoutRef, {
           paymentStatus: "paid", transactionId, verifiedByServer: true, paidAt: now,
+        }, { merge: true });
+        transaction.set(checkoutLockRef, {
+          txRef: reference, campaignId: checkout.campaignId, packageId: checkout.packageId,
+          userId: checkout.userId, paymentStatus: "paid", transactionId, paidAt: now, updatedAt: now,
         }, { merge: true });
       });
       return res.status(200).json({ received: true, verified: true, advertisingPackage: true });
