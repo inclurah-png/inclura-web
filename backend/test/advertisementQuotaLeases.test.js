@@ -1,6 +1,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { reserveAdvertisementQuotaLease } from "../src/services/advertisementQuotaLeases.js";
+import {
+  closeAdvertisementQuotaLease,
+  recordAdvertisementQuotaLeaseEvent,
+  reserveAdvertisementQuotaLease,
+} from "../src/services/advertisementQuotaLeases.js";
 
 class MemoryFirestore {
   constructor(seed = {}) {
@@ -43,7 +47,10 @@ class MemoryFirestore {
         if (write.type === "update" && !this.documents.has(write.path)) {
           throw new Error(`Document does not exist: ${write.path}`);
         }
-        this.documents.set(write.path, structuredClone(write.value));
+        const nextValue = write.type === "update"
+          ? { ...this.documents.get(write.path), ...write.value }
+          : write.value;
+        this.documents.set(write.path, structuredClone(nextValue));
       }
       return result;
     } finally {
@@ -150,4 +157,102 @@ test("invalid expiry is rejected before any write", async () => {
     now,
   }), /later than now/);
   assert.equal(db.read("advertisementQuotaAllocators/ad-1"), undefined);
+});
+
+
+test("duplicate event submissions spend a lease exactly once without touching the allocator", async () => {
+  const db = seedDb();
+  await reserve(db, "event-lease", "400", "40");
+  const submit = () => recordAdvertisementQuotaLeaseEvent({
+    db,
+    adId: "ad-1",
+    leaseId: "event-lease",
+    uid: "member-1",
+    eventType: "impression",
+    day: "2026-12-07",
+    spendMicros: "10",
+    now,
+  });
+  const results = await Promise.all([submit(), submit()]);
+  assert.equal(results.filter((item) => item.recorded).length, 1);
+  assert.equal(results.filter((item) => item.reason === "duplicate").length, 1);
+  const lease = db.read("advertisementQuotaLeases/event-lease");
+  assert.equal(lease.usedSpendMicros, "10");
+  assert.equal(lease.usedImpressions, 1);
+  assert.equal(lease.remainingSpendMicros, "390");
+  assert.equal(lease.remainingImpressionSlots, "39");
+  assert.equal(db.read("advertisementQuotaAllocators/ad-1").reservedSpendMicros, "400");
+});
+
+test("lease event writes reject spend or impression use beyond the lease", async () => {
+  const db = seedDb();
+  await reserve(db, "small-lease", "100", "1");
+  const tooExpensive = await recordAdvertisementQuotaLeaseEvent({
+    db, adId: "ad-1", leaseId: "small-lease", uid: "member-1",
+    eventType: "click", day: "2026-12-07", spendMicros: "101", now,
+  });
+  assert.deepEqual(tooExpensive, { recorded: false, reason: "budget" });
+  const first = await recordAdvertisementQuotaLeaseEvent({
+    db, adId: "ad-1", leaseId: "small-lease", uid: "member-1",
+    eventType: "impression", day: "2026-12-07", spendMicros: "100", now,
+  });
+  assert.equal(first.recorded, true);
+  const second = await recordAdvertisementQuotaLeaseEvent({
+    db, adId: "ad-1", leaseId: "small-lease", uid: "member-2",
+    eventType: "impression", day: "2026-12-07", spendMicros: "0", now,
+  });
+  assert.deepEqual(second, { recorded: false, reason: "budget" });
+});
+
+test("expired lease closes after grace, commits used quota and releases the remainder once", async () => {
+  const db = seedDb();
+  await reserve(db, "close-lease", "400", "40");
+  await recordAdvertisementQuotaLeaseEvent({
+    db, adId: "ad-1", leaseId: "close-lease", uid: "member-1",
+    eventType: "impression", day: "2026-12-07", spendMicros: "100", now,
+  });
+  const beforeGrace = await closeAdvertisementQuotaLease({
+    db, leaseId: "close-lease", now: new Date("2026-12-07T12:05:29.999Z"),
+  });
+  assert.deepEqual(beforeGrace, { closed: false, reason: "grace_period" });
+
+  const closed = await closeAdvertisementQuotaLease({
+    db, leaseId: "close-lease", now: new Date("2026-12-07T12:05:30.000Z"),
+  });
+  assert.deepEqual(closed, {
+    closed: true,
+    committedSpendMicros: "100",
+    committedImpressions: 1,
+    committedClicks: 0,
+  });
+  const allocator = db.read("advertisementQuotaAllocators/ad-1");
+  const campaignAfter = db.read("advertisements/ad-1");
+  const lease = db.read("advertisementQuotaLeases/close-lease");
+  assert.equal(allocator.reservedSpendMicros, "0");
+  assert.equal(allocator.committedSpendMicros, "100");
+  assert.equal(allocator.reservedImpressionSlots, "0");
+  assert.equal(allocator.committedImpressions, 1);
+  assert.equal(campaignAfter.spentUsd, 0.0001);
+  assert.equal(campaignAfter.impressions, 1);
+  assert.equal(lease.status, "closed");
+  assert.equal(lease.releasedSpendMicros, "300");
+  assert.equal(lease.releasedImpressionSlots, "39");
+
+  const secondClose = await closeAdvertisementQuotaLease({
+    db, leaseId: "close-lease", now: new Date("2026-12-07T12:06:00.000Z"),
+  });
+  assert.deepEqual(secondClose, { closed: false, reason: "already_closed" });
+  assert.equal(db.read("advertisementQuotaAllocators/ad-1").committedSpendMicros, "100");
+});
+
+test("lease event is rejected after campaign accounting version changes", async () => {
+  const db = seedDb();
+  await reserve(db, "stale-lease", "400", "40");
+  const campaignRef = "advertisements/ad-1";
+  db.documents.set(campaignRef, { ...db.read(campaignRef), accountingVersion: 4 });
+  const result = await recordAdvertisementQuotaLeaseEvent({
+    db, adId: "ad-1", leaseId: "stale-lease", uid: "member-1",
+    eventType: "click", day: "2026-12-07", spendMicros: "10", now,
+  });
+  assert.deepEqual(result, { recorded: false, reason: "unavailable" });
 });
