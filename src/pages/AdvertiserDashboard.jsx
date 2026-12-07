@@ -267,7 +267,6 @@ function AdvertiserDashboard() {
         },
         onClose: () => {
           setSaving(false);
-          setMessage("Checkout closed. Your unpaid campaign booking is saved; payment must be completed before review.");
           setCheckoutTxRef(makeAdTxRef(auth.currentUser?.uid));
         },
       });
