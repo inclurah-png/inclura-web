@@ -5,7 +5,7 @@ import DashboardLayout from "../components/DashboardLayout";
 import { auth, db } from "../firebase";
 import { uploadAdvertisementMediaToCloudinary } from "../services/cloudinaryUpload";
 
-const IFSE_API_BASE = (import.meta.env.VITE_IFSE_API_BASE || "https://inclura-ifse-backend.onrender.com").replace(/\\/+$/, "");
+const IFSE_API_BASE = (import.meta.env.VITE_IFSE_API_BASE || "https://inclura-ifse-backend.onrender.com").replace(/\/+$/, "");
 
 function toLocalInput(date) {
   const local = new Date(date.getTime() - date.getTimezoneOffset() * 60000);
