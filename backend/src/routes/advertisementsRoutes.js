@@ -1,5 +1,6 @@
 import express from "express";
 import { auth, firestore } from "../config/firebaseAdmin.js";
+import { normalizeAdvertisingLocation } from "../services/advertisingLocation.js";
 
 const router = express.Router();
 
@@ -22,10 +23,6 @@ function requireAdUser(req, res, next) {
       return next();
     })
     .catch(() => res.status(401).json({ success: false, message: "Your session is invalid or expired." }));
-}
-
-function normalizeLocation(value) {
-  return String(value || "").trim().toLowerCase().replace(/\s+state$/, "").replace(/\s+/g, " ");
 }
 
 function asDate(value) {
@@ -57,8 +54,8 @@ router.get("/feed", requireAdUser, async (req, res) => {
     ]);
     const hidden = new Set(hiddenSnapshot.docs.map((item) => item.id));
     const member = memberSnapshot.exists ? memberSnapshot.data() || {} : {};
-    const memberCountry = normalizeLocation(member.country);
-    const memberState = normalizeLocation(member.state);
+    const memberCountry = normalizeAdvertisingLocation(member.country);
+    const memberState = normalizeAdvertisingLocation(member.state);
     const now = new Date();
     const dayKey = now.toISOString().slice(0, 10);
     const campaigns = campaignsSnapshot.docs
@@ -74,7 +71,7 @@ router.get("/feed", requireAdUser, async (req, res) => {
         if (packageCampaign && ad.paymentStatus !== "paid") return false;
         if (!packageCampaign && (Number(ad.budget || 0) <= 0 || Number(ad.spentUsd || 0) >= Number(ad.budget || 0))) return false;
         if (packageCampaign && ["local", "regional"].includes(ad.packageId)) {
-          const targetCountry = normalizeLocation(ad.targeting?.country);
+          const targetCountry = normalizeAdvertisingLocation(ad.targeting?.country);
           const targetStates = Array.isArray(ad.targeting?.states)
             ? ad.targeting.states.map(normalizeLocation).filter(Boolean)
             : [];
