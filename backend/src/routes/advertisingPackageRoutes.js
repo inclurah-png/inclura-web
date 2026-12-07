@@ -152,6 +152,7 @@ router.post("/verify", limitPaymentVerification, async (req, res) => {
     if (!process.env.FLW_SECRET_KEY) return fail(res, 503, "Flutterwave verification is not configured on the server.");
     const db = firestore();
     const checkoutRef = db.collection("advertisingPackageCheckouts").doc(txRef);
+    const checkoutLockRef = db.collection("advertisingPackageCheckoutLocks").doc(campaignId);
     const campaignRef = db.collection("advertisements").doc(campaignId);
     const checkoutSnapshot = await checkoutRef.get();
     if (!checkoutSnapshot.exists) return fail(res, 404, "No server-created checkout matches this reference.");
@@ -191,13 +192,16 @@ router.post("/verify", limitPaymentVerification, async (req, res) => {
     const paymentRef = db.collection("advertisingPackagePayments").doc(transactionId);
     const now = new Date();
     await db.runTransaction(async (transaction) => {
-      const [currentCheckout, currentCampaign, existingPayment] = await Promise.all([
-        transaction.get(checkoutRef), transaction.get(campaignRef), transaction.get(paymentRef),
+      const [currentCheckout, currentCampaign, existingPayment, lockSnapshot] = await Promise.all([
+        transaction.get(checkoutRef), transaction.get(campaignRef), transaction.get(paymentRef), transaction.get(checkoutLockRef),
       ]);
       if (!currentCheckout.exists || !currentCampaign.exists) throw new Error("The checkout or campaign no longer exists.");
       const current = currentCheckout.data();
       const campaign = currentCampaign.data();
       const samePaymentReplay = campaign.paymentStatus === "paid" && campaign.paymentId === transactionId;
+      assertAdvertisingCheckoutLock(lockSnapshot.exists ? lockSnapshot.data() : null, current, {
+        allowPaidReplay: samePaymentReplay, transactionId,
+      });
       if (current.userId !== decoded.uid || current.campaignId !== campaignId || current.packageId !== packageId ||
           Number(current.amount) !== Number(selected.usd) ||
           campaign.advertiserId !== decoded.uid || campaign.packageId !== packageId ||
@@ -230,6 +234,10 @@ router.post("/verify", limitPaymentVerification, async (req, res) => {
       }, { merge: true });
       transaction.set(checkoutRef, {
         paymentStatus: "paid", transactionId, verifiedByServer: true, paidAt: now,
+      }, { merge: true });
+      transaction.set(checkoutLockRef, {
+        txRef, campaignId, packageId, userId: decoded.uid,
+        paymentStatus: "paid", transactionId, paidAt: now, updatedAt: now,
       }, { merge: true });
     });
     return res.status(200).json({ success: true, verified: true, transactionId, campaignId, message: "Advertising package payment confirmed. Your cleared campaign is now scheduled for delivery." });
