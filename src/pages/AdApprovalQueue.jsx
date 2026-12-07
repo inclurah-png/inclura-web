@@ -190,7 +190,8 @@ function AdApprovalQueue() {
                     {Array.isArray(ad.targeting?.states) && ad.targeting.states.length > 0 && <span>Target states: {ad.targeting.states.join(", ")}</span>}
                     <span>Impressions: {Number(ad.impressions || 0).toLocaleString()}</span>
                     <span>Clicks: {Number(ad.clicks || 0).toLocaleString()}</span>
-                    <span>Audience: All active, verified members worldwide</span>
+                    <span>Audience: {ad.packageId === "local" || ad.packageId === "regional" ? `Members in ${ad.targeting?.country || "the selected country"} / ${(ad.targeting?.states || []).join(", ")}` : "All active, verified members"}</span>
+                    <span>CTR: {Number(ad.impressions || 0) > 0 ? ((Number(ad.clicks || 0) / Number(ad.impressions || 0)) * 100).toFixed(2) : "0.00"}%</span>
                     <span>Schedule: {ad.startAt?.toDate?.().toLocaleString?.() || "—"} – {ad.endAt?.toDate?.().toLocaleString?.() || "—"}</span>
                   </div>
                   <h3 style={{ marginBottom: "8px" }}>Delivery and budget controls</h3>
