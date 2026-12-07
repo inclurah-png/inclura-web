@@ -113,3 +113,19 @@ test("negative or malformed accounting inputs are rejected", () => {
   assert.throws(() => planQuotaLease({ requestedUsdMicros: "-1", totalBudgetMicros: "100" }));
   assert.throws(() => planQuotaLease({ requestedUsdMicros: "1", totalBudgetMicros: "bad" }));
 });
+
+test("over-reserved legacy balances clamp remaining spend and impressions to zero", () => {
+  const plan = planQuotaLease({
+    requestedUsdMicros: "1000",
+    totalBudgetMicros: "10000",
+    committedSpendMicros: "9000",
+    reservedSpendMicros: "2000",
+    requestedImpressionSlots: "5",
+    maxImpressions: "100",
+    committedImpressions: "90",
+    reservedImpressionSlots: "20",
+  });
+  assert.equal(plan.spendMicros, "0");
+  assert.equal(plan.impressionSlots, "0");
+  assert.equal(plan.canAllocate, false);
+});
