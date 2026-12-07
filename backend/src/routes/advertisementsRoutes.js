@@ -1,6 +1,7 @@
 import express from "express";
 import { auth, firestore } from "../config/firebaseAdmin.js";
 import { asDate, campaignRotationOffset, FEED_PAGE_SIZE, isEligibleCampaign } from "../services/advertisementFeed.js";
+import { getPaidPackageAdvertisementMetrics, recordPaidPackageAdvertisementEvent } from "../services/advertisementMetrics.js";
 
 const router = express.Router();
 
@@ -143,6 +144,12 @@ router.post("/:adId/events", requireAdUser, async (req, res) => {
     const uid = req.adUser.uid;
     const now = new Date();
     const day = now.toISOString().slice(0, 10);
+    // Fixed-price packages use distributed counters. This path has no delivery quota.
+    const packageResult = await recordPaidPackageAdvertisementEvent({ db, adId, uid, eventType, now });
+    if (packageResult.reason !== "not_fixed_package") {
+      return res.status(200).json({ success: true, ...packageResult });
+    }
+    // Legacy CPM/CPC campaigns retain their existing transactional budget enforcement.
     // One unique impression and one unique click per member, campaign and UTC day.
     const eventId = [uid, adId, eventType, day].join("_");
     const adRef = db.collection("advertisements").doc(adId);
@@ -185,6 +192,31 @@ router.post("/:adId/events", requireAdUser, async (req, res) => {
   } catch (error) {
     console.error("Sponsored-post event failed:", error?.message || error);
     return res.status(500).json({ success: false, message: "The sponsored-post event could not be recorded." });
+  }
+});
+
+router.get("/:adId/metrics", requireAdUser, async (req, res) => {
+  try {
+    const adId = String(req.params.adId || "");
+    if (!/^[A-Za-z0-9_-]{1,150}$/.test(adId)) {
+      return res.status(400).json({ success: false, message: "Invalid campaign." });
+    }
+    const db = firestore();
+    const campaignSnapshot = await db.collection("advertisements").doc(adId).get();
+    if (!campaignSnapshot.exists) return res.status(404).json({ success: false, message: "Campaign not found." });
+    const campaign = campaignSnapshot.data() || {};
+    const isOwner = campaign.advertiserId === req.adUser.uid;
+    const isAdmin = req.adUser.admin === true;
+    if (!isOwner && !isAdmin) return res.status(403).json({ success: false, message: "You cannot view this campaign's reporting." });
+    if (!["small", "local", "regional"].includes(campaign.packageId) || campaign.paymentStatus !== "paid") {
+      return res.status(409).json({ success: false, message: "Sharded reporting is available for paid fixed-price packages." });
+    }
+    const day = new Date().toISOString().slice(0, 10);
+    const metrics = await getPaidPackageAdvertisementMetrics({ db, adId, day });
+    return res.status(200).json({ success: true, campaignId: adId, metrics });
+  } catch (error) {
+    console.error("Sponsored campaign metrics load failed:", error?.message || error);
+    return res.status(500).json({ success: false, message: "Campaign reporting is temporarily unavailable." });
   }
 });
 
