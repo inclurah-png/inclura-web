@@ -2,6 +2,7 @@ import express from "express";
 import { auth, firestore } from "../config/firebaseAdmin.js";
 import { limitPaymentVerification } from "../middleware/passkeyRateLimit.js";
 import advertising from "../../../src/config/pricing/advertising.js";
+import { assertAdvertisingCheckoutLock } from "../services/advertisingPackageCheckoutLock.js";
 
 const router = express.Router();
 const packages = new Map(advertising.map((item) => [item.id, item]));
@@ -102,6 +103,7 @@ router.post("/initialize", limitPaymentVerification, async (req, res) => {
       return fail(res, 409, "This campaign must pass administrator content review before package payment.");
     }
     const checkoutRef = db.collection("advertisingPackageCheckouts").doc(txRef);
+    const checkoutLockRef = db.collection("advertisingPackageCheckoutLocks").doc(campaignId);
     const checkout = {
       txRef, campaignId, packageId, userId: decoded.uid,
       customerEmail: String(record.email || "").trim().toLowerCase(),
@@ -110,16 +112,22 @@ router.post("/initialize", limitPaymentVerification, async (req, res) => {
       createdAt: new Date(),
     };
     await db.runTransaction(async (transaction) => {
-      const existing = await transaction.get(checkoutRef);
+      const [existing, lockSnapshot] = await Promise.all([
+        transaction.get(checkoutRef), transaction.get(checkoutLockRef),
+      ]);
       if (existing.exists) {
         const prior = existing.data();
         if (prior.userId !== decoded.uid || prior.campaignId !== campaignId || prior.packageId !== packageId ||
             Number(prior.amount) !== checkout.amount || prior.paymentStatus !== "pending") {
           throw new Error("This checkout reference has already been used.");
         }
-        return;
       }
-      transaction.create(checkoutRef, checkout);
+      assertAdvertisingCheckoutLock(lockSnapshot.exists ? lockSnapshot.data() : null, checkout);
+      if (!existing.exists) transaction.create(checkoutRef, checkout);
+      if (!lockSnapshot.exists) transaction.create(checkoutLockRef, {
+        txRef, campaignId, packageId, userId: decoded.uid,
+        paymentStatus: "pending", createdAt: checkout.createdAt, updatedAt: checkout.createdAt,
+      });
     });
     return res.status(200).json({ success: true, txRef, amount: checkout.amount, currency: checkout.currency, email: checkout.customerEmail });
   } catch (error) {
