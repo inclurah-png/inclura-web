@@ -977,7 +977,7 @@ service cloud.firestore {
           )
           || (
             isVerifiedAdmin()
-            && (!('packageId' in resource.data) || resource.data.paymentStatus == 'paid')
+            && (!('packageId' in resource.data) || resource.data.paymentStatus == 'paid' || request.resource.data.status != 'approved')
             && request.resource.data.advertiserId == resource.data.advertiserId
             && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
               'status','reviewedBy','reviewedAt','approvedAt','cpmUsd','cpcUsd',
