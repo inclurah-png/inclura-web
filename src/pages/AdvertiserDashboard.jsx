@@ -79,6 +79,15 @@ function AdvertiserDashboard() {
 
   useEffect(() => { void loadCampaigns(); }, []);
 
+  useEffect(() => {
+    const start = new Date(form.startAt);
+    const days = Number(String(selectedPackage?.duration || "").match(/\\d+/)?.[0] || 0);
+    if (!Number.isNaN(start.getTime()) && days > 0) {
+      const end = new Date(start.getTime() + days * 24 * 60 * 60 * 1000);
+      setForm((previous) => ({ ...previous, endAt: toLocalInput(end) }));
+    }
+  }, [form.startAt, selectedPackageId]);
+
   function updateField(field, value) {
     setForm((previous) => ({ ...previous, [field]: value }));
   }
@@ -300,7 +309,7 @@ function AdvertiserDashboard() {
               <input required type="datetime-local" value={form.startAt} onChange={(event) => updateField("startAt", event.target.value)} style={input} />
             </label>
             <label>{t("advertising.ends", { defaultValue: "Ends" })}
-              <input required type="datetime-local" value={form.endAt} onChange={(event) => updateField("endAt", event.target.value)} style={input} />
+              <input required type="datetime-local" value={form.endAt} readOnly style={{ ...input, opacity: 0.8 }} />
             </label>
           </div>
 
@@ -323,10 +332,13 @@ function AdvertiserDashboard() {
               {campaign.creativeUrl && campaign.type === "image" && <img src={campaign.creativeUrl} alt={campaign.title} style={{ width: "100%", maxWidth: "420px", borderRadius: "12px" }} />}
               {campaign.creativeUrl && campaign.type === "video" && <video controls playsInline src={campaign.creativeUrl} style={{ width: "100%", maxWidth: "420px", borderRadius: "12px" }} />}
               <div style={stats}>
-                <span>Budget: USD {Number(campaign.budget || 0).toLocaleString()}</span>
-                <span>Spent: USD {Number(campaign.spentUsd || 0).toFixed(2)}</span>
+                <span>Package: {campaign.packageId || "Legacy campaign"}</span>
+                <span>Package price: USD {Number(campaign.packagePriceUsd || campaign.budget || 0).toLocaleString()}</span>
+                <span>Payment: {campaign.paymentStatus || "Not recorded"}</span>
                 <span>Impressions: {Number(campaign.impressions || 0).toLocaleString()}</span>
                 <span>Clicks: {Number(campaign.clicks || 0).toLocaleString()}</span>
+                <span>CTR: {Number(campaign.impressions || 0) > 0 ? ((Number(campaign.clicks || 0) / Number(campaign.impressions || 0)) * 100).toFixed(2) : "0.00"}%</span>
+                <span>Campaign status: {campaign.status || "pending"}</span>
               </div>
               <p style={{ color: "#94a3b8", fontSize: "13px" }}>Schedule: {campaign.startAt?.toDate?.().toLocaleString?.() || "—"} – {campaign.endAt?.toDate?.().toLocaleString?.() || "—"}</p>
             </article>
