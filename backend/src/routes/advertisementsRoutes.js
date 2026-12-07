@@ -1,5 +1,6 @@
 import express from "express";
 import { auth, firestore } from "../config/firebaseAdmin.js";
+import { asDate, campaignRotationOffset, FEED_PAGE_SIZE, isEligibleCampaign } from "../services/advertisementFeed.js";
 
 const router = express.Router();
 
@@ -24,50 +25,49 @@ function requireAdUser(req, res, next) {
     .catch(() => res.status(401).json({ success: false, message: "Your session is invalid or expired." }));
 }
 
-function asDate(value) {
-  if (!value) return null;
-  if (typeof value.toDate === "function") return value.toDate();
-  const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? null : date;
-}
-
-function campaignRotationOffset(uid, day, count) {
-  if (count <= 1) return 0;
-  const input = `${uid}:${day}`;
-  let hash = 2166136261;
-  for (let index = 0; index < input.length; index += 1) {
-    hash ^= input.charCodeAt(index);
-    hash = Math.imul(hash, 16777619);
-  }
-  return (hash >>> 0) % count;
-}
-
 router.get("/feed", requireAdUser, async (req, res) => {
   try {
     const db = firestore();
     const uid = req.adUser.uid;
-    const [campaignsSnapshot, hiddenSnapshot] = await Promise.all([
-      db.collection("advertisements").where("status", "==", "approved").get(),
-      db.collection("adUserPreferences").doc(uid).collection("hiddenAds").get(),
-    ]);
-    const hidden = new Set(hiddenSnapshot.docs.map((item) => item.id));
     const now = new Date();
     const dayKey = now.toISOString().slice(0, 10);
+    const feedStateRef = db.collection("adUserPreferences").doc(uid)
+      .collection("feedState").doc("current");
+    const feedStateSnapshot = await feedStateRef.get();
+    const lastCampaignId = feedStateSnapshot.exists
+      ? String(feedStateSnapshot.data()?.lastCampaignId || "")
+      : "";
+
+    // Query only approved campaigns whose schedules are currently active.
+    // The composite index bounds the database read; a per-member cursor lets
+    // successive feed requests move through the complete eligible campaign set.
+    const baseQuery = db.collection("advertisements")
+      .where("status", "==", "approved")
+      .where("startAt", "<=", now)
+      .where("endAt", ">", now)
+      .orderBy("startAt", "asc")
+      .orderBy("endAt", "asc");
+    let campaignQuery = baseQuery;
+    if (lastCampaignId) {
+      const cursorSnapshot = await db.collection("advertisements").doc(lastCampaignId).get();
+      if (cursorSnapshot.exists) campaignQuery = baseQuery.startAfter(cursorSnapshot);
+    }
+
+    let campaignsSnapshot = await campaignQuery.limit(FEED_PAGE_SIZE).get();
+    // Wrap around when the saved cursor has reached the end of the active set.
+    if (campaignsSnapshot.empty && lastCampaignId) {
+      campaignsSnapshot = await baseQuery.limit(FEED_PAGE_SIZE).get();
+    }
+
+    const candidateIds = campaignsSnapshot.docs.map((item) => item.id);
+    const hiddenSnapshot = candidateIds.length
+      ? await db.collection("adUserPreferences").doc(uid).collection("hiddenAds")
+        .where("adId", "in", candidateIds).get()
+      : { docs: [] };
+    const hidden = new Set(hiddenSnapshot.docs.map((item) => item.id));
     const campaigns = campaignsSnapshot.docs
       .map((item) => ({ id: item.id, ...item.data() }))
-      .filter((ad) => {
-        if (ad.advertiserId === uid || hidden.has(ad.id)) return false;
-        if (!ad.title || !ad.description || !["image", "video", "text"].includes(ad.type)) return false;
-        if (ad.type !== "text" && !String(ad.creativeUrl || "").startsWith("https://res.cloudinary.com/")) return false;
-        const start = asDate(ad.startAt);
-        const end = asDate(ad.endAt);
-        if (!start || !end || start > now || end <= now) return false;
-        if (Number(ad.budget || 0) <= 0 || Number(ad.spentUsd || 0) >= Number(ad.budget || 0)) return false;
-        const dailyCap = Number(ad.dailyBudgetUsd || 0);
-        if (dailyCap > 0 && Number(ad.dailySpendUsd?.[dayKey] || 0) >= dailyCap) return false;
-        if (Number(ad.maxImpressions || 0) > 0 && Number(ad.impressions || 0) >= Number(ad.maxImpressions)) return false;
-        return true;
-      })
+      .filter((ad) => isEligibleCampaign(ad, { uid, hidden, now, dayKey }))
       .sort((a, b) => {
         const deliveryDifference = Number(a.impressions || 0) - Number(b.impressions || 0);
         if (deliveryDifference !== 0) return deliveryDifference;
@@ -75,6 +75,14 @@ router.get("/feed", requireAdUser, async (req, res) => {
         const bTime = asDate(b.approvedAt || b.createdAt)?.getTime() || 0;
         return aTime - bTime;
       });
+
+    if (campaignsSnapshot.docs.length) {
+      await feedStateRef.set({
+        lastCampaignId: campaignsSnapshot.docs[campaignsSnapshot.docs.length - 1].id,
+        updatedAt: now,
+      }, { merge: true });
+    }
+
     const rotation = campaignRotationOffset(uid, dayKey, campaigns.length);
     const rotatedCampaigns = campaigns.length
       ? [...campaigns.slice(rotation), ...campaigns.slice(0, rotation)]
