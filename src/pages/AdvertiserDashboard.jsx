@@ -19,8 +19,9 @@ function ResumePackagePayment({ campaign, onComplete }) {
   const [busy, setBusy] = useState(false);
   const [txRef, setTxRef] = useState(() => makeAdTxRef(auth.currentUser?.uid));
   const selected = advertising.find((item) => item.id === campaign.packageId && Number(item.usd) > 0);
+  const publicKey = import.meta.env.VITE_FLUTTERWAVE_PUBLIC_KEY || "";
   const handler = useFlutterwave({
-    public_key: import.meta.env.VITE_FLUTTERWAVE_PUBLIC_KEY || "",
+    public_key: publicKey,
     tx_ref: txRef,
     amount: Number(selected?.usd || 0),
     currency: "USD",
@@ -70,7 +71,7 @@ function ResumePackagePayment({ campaign, onComplete }) {
   }
 
   if (!selected || campaign.status !== "awaiting_payment" || campaign.paymentStatus === "paid") return null;
-  return <button type="button" onClick={resume} disabled={busy} style={buttonStyle}>{busy ? "Preparing secure checkout..." : `Complete payment — USD ${Number(selected.usd).toLocaleString()}`}</button>;
+  return <button type="button" onClick={resume} disabled={busy || !publicKey} style={buttonStyle}>{busy ? "Preparing secure checkout..." : publicKey ? `Complete payment — USD ${Number(selected.usd).toLocaleString()}` : "Payment temporarily unavailable — contact Inclura"}</button>;
 }
 
 function AdvertiserDashboard() {
