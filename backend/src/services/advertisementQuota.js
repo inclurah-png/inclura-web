@@ -72,7 +72,6 @@ export function planQuotaLease({
       - nonNegativeInteger(dailyReservedSpendMicros, "dailyReservedSpendMicros");
   const spendAvailable = totalRemaining < dailyRemaining ? totalRemaining : dailyRemaining;
   const safeSpendAvailable = spendAvailable > 0n ? spendAvailable : 0n;
-  const spendMicros = [requested, safeSpendAvailable].reduce((min, value) => value < min ? value : min);
 
   const requestedSlots = nonNegativeInteger(requestedImpressionSlots, "requestedImpressionSlots");
   const maxSlots = nonNegativeInteger(maxImpressions, "maxImpressions");
@@ -82,12 +81,27 @@ export function planQuotaLease({
       - nonNegativeInteger(committedImpressions, "committedImpressions")
       - nonNegativeInteger(reservedImpressionSlots, "reservedImpressionSlots");
   const safeImpressionRemaining = impressionRemaining > 0n ? impressionRemaining : 0n;
-  const impressionSlots = [requestedSlots, safeImpressionRemaining]
+  let impressionSlots = [requestedSlots, safeImpressionRemaining]
     .reduce((min, value) => value < min ? value : min);
 
+  // For impression leases, money and slots represent the same CPM delivery.
+  // Keep them proportional when either budget or the impression cap is tight.
+  if (requestedSlots > 0n && requested > 0n) {
+    const affordableSlots = (safeSpendAvailable * requestedSlots) / requested;
+    impressionSlots = impressionSlots < affordableSlots ? impressionSlots : affordableSlots;
+    const spendForSlots = (requested * impressionSlots + requestedSlots - 1n) / requestedSlots;
+    return {
+      spendMicros: spendForSlots.toString(),
+      impressionSlots: impressionSlots.toString(),
+      canAllocate: spendForSlots > 0n && impressionSlots > 0n,
+    };
+  }
+
+  const spendMicros = [requested, safeSpendAvailable]
+    .reduce((min, value) => value < min ? value : min);
   return {
     spendMicros: spendMicros.toString(),
     impressionSlots: impressionSlots.toString(),
-    canAllocate: spendMicros > 0n && (requestedSlots === 0n || impressionSlots > 0n),
+    canAllocate: spendMicros > 0n && requestedSlots === 0n,
   };
 }
