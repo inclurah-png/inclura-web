@@ -1,5 +1,6 @@
 import express from "express";
 import { auth, firestore } from "../config/firebaseAdmin.js";
+import { limitPaymentVerification } from "../middleware/passkeyRateLimit.js";
 import advertising from "../../../src/config/pricing/advertising.js";
 
 const router = express.Router();
@@ -76,7 +77,7 @@ function validateCampaignPackage(campaign, selected, userId) {
   }
 }
 
-router.post("/initialize", async (req, res) => {
+router.post("/initialize", limitPaymentVerification, async (req, res) => {
   try {
     const { decoded, record } = await verifiedUser(req);
     const packageId = String(req.body?.packageId || "");
@@ -128,7 +129,7 @@ router.post("/initialize", async (req, res) => {
   }
 });
 
-router.post("/verify", async (req, res) => {
+router.post("/verify", limitPaymentVerification, async (req, res) => {
   try {
     const { decoded, record } = await verifiedUser(req);
     const campaignId = String(req.body?.campaignId || "");
