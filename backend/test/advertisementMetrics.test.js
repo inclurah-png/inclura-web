@@ -135,6 +135,21 @@ test("paid package delivery is not blocked by zero budgets or zero impression ce
   assert.equal(result.recorded, true);
 });
 
+test("member events distribute across multiple deterministic shards", async () => {
+  const db = dbFor();
+  const results = await Promise.all(Array.from({ length: 64 }, (_, index) =>
+    recordPaidPackageAdvertisementEvent({
+      db, adId: "ad-1", uid: `member-${index}`, eventType: "impression", now,
+    })
+  ));
+  assert.equal(results.filter((result) => result.recorded).length, 64);
+  const lifetimeShards = [...db.documents.entries()]
+    .filter(([path, value]) => path.startsWith("advertisementMetricShards/") && value.scope === "lifetime");
+  assert.ok(lifetimeShards.length > 1);
+  assert.ok(lifetimeShards.length <= ADVERTISEMENT_METRIC_SHARDS);
+  assert.equal(lifetimeShards.reduce((sum, [, value]) => sum + value.impressions, 0), 64);
+});
+
 test("unpaid packages and inactive schedules are rejected", async () => {
   const unpaid = dbFor({ ...paidCampaign, paymentStatus: "pending" });
   const expired = dbFor({ ...paidCampaign, endAt: new Date("2026-12-07T11:00:00.000Z") });
