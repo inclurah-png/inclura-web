@@ -85,7 +85,8 @@ function AdvertiserDashboard() {
   const [creativeFile, setCreativeFile] = useState(null);
   const [selectedPackageId, setSelectedPackageId] = useState("small");
   const [checkoutTxRef, setCheckoutTxRef] = useState(() => makeAdTxRef(auth.currentUser?.uid));
-  const selectedPackage = advertising.find((item) => item.id === selectedPackageId && Number(item.usd) > 0) || null;
+  const selectedPackage = advertising.find((item) => item.id === selectedPackageId) || null;
+  const fixedPricePackage = Boolean(selectedPackage && Number(selectedPackage.usd) > 0);
   const flutterwavePublicKey = import.meta.env.VITE_FLUTTERWAVE_PUBLIC_KEY || "";
   const handleFlutterPayment = useFlutterwave({
     public_key: flutterwavePublicKey,
@@ -164,7 +165,7 @@ function AdvertiserDashboard() {
       setMessage(t("advertising.signIn", { defaultValue: "Please sign in again." }));
       return;
     }
-    if (!selectedPackage || !form.title.trim() || !form.description.trim() || !form.ctaUrl.trim()) {
+    if (!fixedPricePackage || !form.title.trim() || !form.description.trim() || !form.ctaUrl.trim()) {
       setMessage(t("advertising.required", { defaultValue: "Select a priced advertising package and enter the campaign title, description and HTTPS destination." }));
       return;
     }
@@ -318,12 +319,12 @@ function AdvertiserDashboard() {
             <label>Advertising package
               <select value={selectedPackageId} onChange={(event) => setSelectedPackageId(event.target.value)} style={input}>
                 {advertising.map((item) => (
-                  <option key={item.id} value={item.id} disabled={!Number(item.usd)}>{item.name} — {Number(item.usd) > 0 ? `${Number(item.usd).toLocaleString()} USD / ${item.duration}` : "Negotiated quotation"}</option>
+                  <option key={item.id} value={item.id}>{item.name} — {Number(item.usd) > 0 ? `${Number(item.usd).toLocaleString()} USD / ${item.duration}` : `${item.pricing || "Negotiated quotation"} / ${item.duration}`}</option>
                 ))}
               </select>
               {selectedPackage && (
                 <div style={{ color: "#cbd5e1", marginTop: "8px", lineHeight: 1.6 }}>
-                  <strong style={{ color: "#99f6e4" }}>Fixed package price: USD {Number(selectedPackage.usd).toLocaleString()} · {selectedPackage.duration} · {selectedPackage.coverage}</strong>
+                  <strong style={{ color: "#99f6e4" }}>{Number(selectedPackage.usd) > 0 ? `Fixed package price: USD ${Number(selectedPackage.usd).toLocaleString()}` : `Commercial terms: ${selectedPackage.pricing || "Negotiated quotation"}`} · {selectedPackage.duration} · {selectedPackage.coverage}</strong>
                   <p><strong>What you gain</strong></p>
                   <ul>{(selectedPackage.benefits || []).map((item) => <li key={item}>{item}</li>)}</ul>
                   <p><strong>Included service deliverables</strong></p>
@@ -333,7 +334,7 @@ function AdvertiserDashboard() {
                 </div>
               )}
             </label>
-            <p style={{ gridColumn: "1 / -1", color: "#cbd5e1" }}>National, Continental and Global campaigns require a negotiated quotation. <a href="/enterprise-partnership" style={{ color: "#99f6e4" }}>Request a negotiated campaign</a>.</p>
+            {selectedPackage && !fixedPricePackage && <p style={{ gridColumn: "1 / -1", color: "#cbd5e1" }}>This package requires a negotiated scope and quotation before booking. <a href="/enterprise-partnership" style={{ color: "#99f6e4" }}>Request a negotiated campaign</a>.</p>}
             <label>{t("advertising.campaignTitle", { defaultValue: "Campaign title" })}
               <input required maxLength={200} value={form.title} onChange={(event) => updateField("title", event.target.value)} style={input} />
             </label>
@@ -388,7 +389,7 @@ function AdvertiserDashboard() {
           </div>
 
           <p style={{ color: "#99f6e4", fontSize: "13px", lineHeight: 1.6 }}>Your selected package determines the published price and duration. Local requires one selected state; Regional requires four. Payment is verified by IFSE before administrator review. National, Continental and Global packages require negotiated quotations.</p>
-          <button type="submit" disabled={saving || checkoutOpen || !flutterwavePublicKey || !selectedPackage} style={buttonStyle}>{saving ? "Preparing secure checkout..." : `Continue to payment — USD ${Number(selectedPackage?.usd || 0).toLocaleString()}`}</button>
+          <button type="submit" disabled={saving || checkoutOpen || !flutterwavePublicKey || !fixedPricePackage} style={buttonStyle}>{saving ? "Preparing secure checkout..." : fixedPricePackage ? `Continue to payment — USD ${Number(selectedPackage.usd).toLocaleString()}` : "Online checkout unavailable for negotiated packages"}</button>
           {message && <p role="status" style={{ color: "#ccfbf1" }}>{message}</p>}
         </form>
 
