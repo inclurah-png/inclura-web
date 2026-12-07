@@ -5,7 +5,7 @@ function AdManager() {
   const sections = [
     { title:"Create Advertisement", icon:"➕", description:"Create and submit an advertisement for moderation.", to:"/advertiser-dashboard" },
     { title:"Ad Analytics", icon:"📊", description:"Review recorded impressions and clicks for submitted campaigns.", to:"/advertiser-dashboard" },
-    { title:"Audience Targeting", icon:"🎯", description:"Define country, state, city, age and accessibility targeting when creating a campaign.", to:"/advertiser-dashboard" },
+    { title:"Audience Targeting", icon:"🎯", description:"Campaigns are eligible worldwide for all active, verified members; delivery is fairly rotated without age, location, disability or accessibility targeting.", to:"/advertiser-dashboard" },
     { title:"Active Campaigns", icon:"📈", description:"Review campaigns that have passed moderation.", to:"/advertiser-dashboard" },
     { title:"Ad Spend", icon:"💰", description:"Review the budgets recorded against your campaign submissions.", to:"/advertiser-dashboard" },
     { title:"Ad Approval Queue", icon:"📋", description:"Administrators can review and approve or reject submitted advertisements.", to:"/ad-approval" },

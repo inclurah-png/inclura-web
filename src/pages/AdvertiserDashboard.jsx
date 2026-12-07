@@ -84,10 +84,6 @@ function AdvertiserDashboard() {
     }
     const start = new Date(form.startAt);
     const end = new Date(form.endAt);
-    if ((form.minAge !== "" && Number(form.minAge) < 13) || (form.maxAge !== "" && Number(form.maxAge) > 100) || (form.minAge !== "" && form.maxAge !== "" && Number(form.minAge) > Number(form.maxAge))) {
-      setMessage("Check the optional age range. Minimum age must not exceed maximum age.");
-      return;
-    }
     if (form.dailyBudgetUsd && Number(form.dailyBudgetUsd) > Number(form.budget)) {
       setMessage("The daily budget cap cannot exceed the total campaign budget.");
       return;
@@ -128,13 +124,6 @@ function AdvertiserDashboard() {
         setUploading(false);
       }
 
-      const targeting = {
-        country: form.country.trim(),
-        state: form.state.trim(),
-        city: form.city.trim(),
-        ...(form.minAge !== "" ? { minAge: Number(form.minAge) } : {}),
-        ...(form.maxAge !== "" ? { maxAge: Number(form.maxAge) } : {}),
-      };
       await addDoc(collection(db, "advertisements"), {
         advertiserId: user.uid,
         advertiserEmail: user.email || "",
@@ -147,7 +136,6 @@ function AdvertiserDashboard() {
         ctaUrl,
         budget: Number(form.budget),
         dailyBudgetUsd: form.dailyBudgetUsd ? Number(form.dailyBudgetUsd) : 0,
-        targeting,
         startAt: Timestamp.fromDate(start),
         endAt: Timestamp.fromDate(end),
         status: "pending",
@@ -250,15 +238,7 @@ function AdvertiserDashboard() {
             </label>
           </div>
 
-          <h3>{t("advertising.audience", { defaultValue: "Audience targeting" })}</h3>
-          <div style={grid}>
-            <label>Country<input value={form.country} onChange={(event) => updateField("country", event.target.value)} style={input} /></label>
-            <label>State<input value={form.state} onChange={(event) => updateField("state", event.target.value)} style={input} /></label>
-            <label>City<input value={form.city} onChange={(event) => updateField("city", event.target.value)} style={input} /></label>
-            <label>Minimum age (optional)<input type="number" min="13" max="100" value={form.minAge} onChange={(event) => updateField("minAge", event.target.value)} style={input} /></label>
-            <label>Maximum age (optional)<input type="number" min="13" max="100" value={form.maxAge} onChange={(event) => updateField("maxAge", event.target.value)} style={input} /></label>
-          </div>
-          <p style={{ color: "#94a3b8", fontSize: "13px", lineHeight: 1.5 }}>Inclura does not target advertisements using disability, health or other sensitive accessibility information. Age-based delivery is used only when an age is available in the member's profile.</p>
+          <p style={{ color: "#99f6e4", fontSize: "13px", lineHeight: 1.6 }}>Inclura campaigns are eligible for all active, verified members worldwide. Delivery is fairly rotated; moderation, schedule, budgets and member hide/report choices still apply. Account type and accessibility settings never restrict eligibility.</p>
           <button type="submit" disabled={saving} style={buttonStyle}>{saving ? "Submitting..." : t("advertising.submit", { defaultValue: "Submit for approval" })}</button>
           {message && <p role="status" style={{ color: "#ccfbf1" }}>{message}</p>}
         </form>

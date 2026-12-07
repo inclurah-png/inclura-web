@@ -180,25 +180,40 @@ function Feed() {
 
   useEffect(() => {
     let active = true;
+    let refreshInProgress = false;
     async function loadSponsoredAds() {
       const user = auth.currentUser;
-      if (!user) return;
+      if (!user || refreshInProgress) return;
+      refreshInProgress = true;
       try {
         const token = await user.getIdToken();
         const response = await fetch(IFSE_API_BASE + "/api/advertisements/feed", {
           headers: { Authorization: "Bearer " + token },
+          cache: "no-store",
         });
         const result = await response.json().catch(() => ({}));
         if (active && response.ok && result.success && Array.isArray(result.advertisements)) {
           setSponsoredAds(result.advertisements);
         }
       } catch (error) {
-        // Sponsored delivery is optional and must never interrupt organic feed loading.
         console.warn("Inclura sponsored feed is temporarily unavailable:", error?.message || error);
+      } finally {
+        refreshInProgress = false;
       }
     }
+    const refreshWhenVisible = () => {
+      if (document.visibilityState === "visible") void loadSponsoredAds();
+    };
     void loadSponsoredAds();
-    return () => { active = false; };
+    const intervalId = window.setInterval(() => void loadSponsoredAds(), 60000);
+    window.addEventListener("focus", refreshWhenVisible);
+    document.addEventListener("visibilitychange", refreshWhenVisible);
+    return () => {
+      active = false;
+      window.clearInterval(intervalId);
+      window.removeEventListener("focus", refreshWhenVisible);
+      document.removeEventListener("visibilitychange", refreshWhenVisible);
+    };
   }, []);
 
   useEffect(() => {
@@ -1534,6 +1549,8 @@ function Feed() {
                   key={sponsoredAds[Math.floor(index / 6)].id}
                   ad={sponsoredAds[Math.floor(index / 6)]}
                   onHidden={(adId) => setSponsoredAds((previous) => previous.map((item) => item?.id === adId ? null : item))}
+                  fontScale={fontScale}
+                  highContrast={highContrast}
                 />
               )}
               </div>

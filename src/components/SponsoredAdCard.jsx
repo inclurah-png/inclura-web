@@ -6,7 +6,7 @@ const API_BASE_URL = (
   "https://inclura-ifse-backend.onrender.com"
 ).replace(/\/+$/, "");
 
-function SponsoredAdCard({ ad, onHidden }) {
+function SponsoredAdCard({ ad, onHidden, fontScale = 1, highContrast = false }) {
   const cardRef = useRef(null);
   const impressionSent = useRef(false);
   const [reportOpen, setReportOpen] = useState(false);
@@ -103,11 +103,11 @@ function SponsoredAdCard({ ad, onHidden }) {
   return (
     <article
       ref={cardRef}
-      aria-label="Sponsored post"
+      aria-label={`Sponsored post from ${ad.advertiserName || "Inclura advertiser"}: ${ad.title || "Advertisement"}`}
       style={{
-        background: "#102b2a",
-        color: "#f8fafc",
-        border: "1px solid #0f766e",
+        background: highContrast ? "#000000" : "#102b2a",
+        color: highContrast ? "#ffffff" : "#f8fafc",
+        border: highContrast ? "2px solid #ffffff" : "1px solid #0f766e",
         borderRadius: "22px",
         padding: "20px",
         marginBottom: "20px",
@@ -115,10 +115,10 @@ function SponsoredAdCard({ ad, onHidden }) {
       }}
     >
       <div style={{ display: "flex", justifyContent: "space-between", gap: "12px", alignItems: "center", flexWrap: "wrap" }}>
-        <span style={{ background: "#d4af37", color: "#10201e", borderRadius: "999px", padding: "4px 10px", fontWeight: 800, fontSize: "12px" }}>Sponsored</span>
+        <span style={{ background: highContrast ? "#ffffff" : "#d4af37", color: "#10201e", borderRadius: "999px", padding: "4px 10px", fontWeight: 800, fontSize: "12px" }}>Sponsored</span>
         <span style={{ color: "#99f6e4", fontSize: "13px" }}>{ad.advertiserName || "Inclura advertiser"}</span>
       </div>
-      <h3 style={{ margin: "14px 0 8px", fontSize: "19px" }}>{ad.title}</h3>
+      <h3 style={{ margin: "14px 0 8px", fontSize: `${Math.max(1, Number(fontScale) || 1) * 19}px` }}>{ad.title}</h3>
       {ad.type === "image" && ad.creativeUrl && (
         <img src={ad.creativeUrl} alt={ad.title || "Sponsored advertisement"} loading="lazy" style={{ width: "100%", maxHeight: "440px", objectFit: "contain", borderRadius: "14px", background: "#020617" }} />
       )}
@@ -127,7 +127,7 @@ function SponsoredAdCard({ ad, onHidden }) {
           <source src={ad.creativeUrl} />
         </video>
       )}
-      <p style={{ color: "#d1fae5", lineHeight: 1.65, whiteSpace: "pre-wrap" }}>{ad.description}</p>
+      <p style={{ color: highContrast ? "#ffffff" : "#d1fae5", lineHeight: 1.65, whiteSpace: "pre-wrap", fontSize: `${Math.max(1, Number(fontScale) || 1) * 16}px` }}>{ad.description}</p>
       {ad.ctaUrl && (
         <button type="button" onClick={openAdvertiserLink} style={{ background: "#d4af37", color: "#10201e", border: 0, borderRadius: "11px", padding: "11px 17px", fontWeight: 800, cursor: "pointer", minHeight: "44px" }}>
           {ad.ctaLabel || "Learn more"}
