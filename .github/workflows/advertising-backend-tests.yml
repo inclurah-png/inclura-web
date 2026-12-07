@@ -1,0 +1,36 @@
+name: Advertising backend tests
+
+on:
+  pull_request:
+    paths:
+      - "backend/**"
+      - "firebase.json"
+      - "firestore.indexes.json"
+      - ".github/workflows/advertising-backend-tests.yml"
+  push:
+    branches:
+      - main
+    paths:
+      - "backend/**"
+      - "firebase.json"
+      - "firestore.indexes.json"
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+      - name: Install locked dependencies
+        run: npm ci
+      - name: Run backend unit tests
+        run: npm test
