@@ -71,7 +71,7 @@ export function planQuotaLease({
       - nonNegativeInteger(dailyCommittedSpendMicros, "dailyCommittedSpendMicros")
       - nonNegativeInteger(dailyReservedSpendMicros, "dailyReservedSpendMicros");
   const spendAvailable = totalRemaining < dailyRemaining ? totalRemaining : dailyRemaining;
-  const spendMicros = [requested, spendAvailable, 0n].sort((a, b) => a < b ? -1 : a > b ? 1 : 0)[1];
+  const spendMicros = [requested, spendAvailable, 0n].reduce((min, value) => value < min ? value : min);
 
   const requestedSlots = nonNegativeInteger(requestedImpressionSlots, "requestedImpressionSlots");
   const maxSlots = nonNegativeInteger(maxImpressions, "maxImpressions");
