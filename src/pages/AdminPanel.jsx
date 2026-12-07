@@ -11,11 +11,17 @@ import { Link } from "react-router-dom";
 import { auth, db } from "../firebase";
 import DashboardLayout from "../components/DashboardLayout";
 
-function countOrUnavailable(countRequest) {
-  return countRequest
+function countOrUnavailable(requestCount) {
+  // Invoke inside the promise chain so both synchronous Firebase SDK throws
+  // and asynchronous permission errors are isolated to their own metric.
+  return Promise.resolve()
+    .then(() => requestCount())
     .then((snapshot) => snapshot.data().count)
     .catch((error) => {
-      console.warn("Admin dashboard metric unavailable:", error);
+      console.warn("Admin dashboard metric unavailable:", {
+        code: error?.code || "unknown",
+        message: error?.message || String(error),
+      });
       return null;
     });
 }
@@ -49,6 +55,7 @@ function AdminPanel() {
       setError("");
       setAdminAuthorized(false);
 
+      let dashboardStage = "checking-authenticated-session";
       try {
         const currentUser = auth.currentUser;
 
@@ -59,6 +66,7 @@ function AdminPanel() {
         }
 
         // Refresh the token and check the server-issued admin claim.
+        dashboardStage = "refreshing-admin-token";
         const tokenResult = await getIdTokenResult(currentUser, true);
 
         if (tokenResult.claims.admin !== true) {
@@ -71,6 +79,7 @@ function AdminPanel() {
 
         setAdminAuthorized(true);
 
+        dashboardStage = "loading-firestore-metrics";
         // Load exact counts. Do not subtract placeholder records.
         const [
           usersSnap,
@@ -87,7 +96,7 @@ function AdminPanel() {
           mentorSnap,
           employerSnap,
         ] = await Promise.all([
-          countOrUnavailable(getCountFromServer(collection(db, "users"))),
+          countOrUnavailable(() => getCountFromServer(collection(db, "users"))),
 
           countOrUnavailable(getCountFromServer(
             query(
@@ -98,7 +107,7 @@ function AdminPanel() {
 
           // The legacy reports collection has no published client read rule.
           // Keep this card visibly unavailable rather than failing the whole dashboard.
-          countOrUnavailable(Promise.reject(new Error("Reports count requires the secured moderation API."))),
+          countOrUnavailable(() => Promise.reject(new Error("Reports count requires the secured moderation API."))),
 
           // Use the collection name that exists in the published Firestore rules.
           countOrUnavailable(getCountFromServer(collection(db, "enterprisePartnerships"))),
@@ -112,7 +121,7 @@ function AdminPanel() {
 
           // SOS records remain private to their owners in client Firestore rules.
           // Do not weaken those rules to populate an overview card.
-          countOrUnavailable(Promise.reject(new Error("SOS count requires the secured IFSE admin API."))),
+          countOrUnavailable(() => Promise.reject(new Error("SOS count requires the secured IFSE admin API."))),
 
           countOrUnavailable(getCountFromServer(
             query(
@@ -187,7 +196,7 @@ function AdminPanel() {
         if (!cancelled) {
           setError(
             err?.code === "permission-denied"
-              ? "Firebase denied access. Check the published Firestore rules and administrator permissions."
+              ? `Firebase denied access during ${dashboardStage}. Code: ${err?.code || "permission-denied"}. ${err?.message || "Check the active-account status and published Firestore rules."}`
               : err?.message ||
                   "The dashboard could not load. Please try again."
           );
