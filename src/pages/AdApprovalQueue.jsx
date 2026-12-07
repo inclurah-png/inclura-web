@@ -89,10 +89,6 @@ function AdApprovalQueue() {
     const maxImpressions = Number(current.maxImpressions || 0);
     const packageCampaign = ["small", "local", "regional"].includes(ad.packageId);
     if (status === "approved") {
-      if (packageCampaign && ad.paymentStatus !== "paid") {
-        setError("This fixed-price package has not been paid. IFSE payment verification is required before approval.");
-        return;
-      }
       const start = ad.startAt?.toDate?.();
       const end = ad.endAt?.toDate?.();
       if (ad.type !== "text" && !String(ad.creativeUrl || "").startsWith("https://res.cloudinary.com/")) {
@@ -114,17 +110,13 @@ function AdApprovalQueue() {
     }
     try {
       const now = new Date();
-      const scheduledStart = ad.startAt?.toDate?.() || new Date(ad.startAt);
-      const packageStart = packageCampaign && scheduledStart < now ? now : scheduledStart;
-      const packageEnd = packageCampaign
-        ? new Date(packageStart.getTime() + Number(ad.packageDurationDays || 0) * 24 * 60 * 60 * 1000)
-        : null;
+      const nextStatus = packageCampaign && status === "approved" ? "awaiting_payment" : status;
       await updateDoc(doc(db, "advertisements", ad.id), {
-        status,
+        status: nextStatus,
+        ...(packageCampaign && status === "approved" ? { contentApproved: true } : {}),
         reviewedBy: auth.currentUser?.uid || "",
         reviewedAt: now,
-        ...(status === "approved" ? { approvedAt: now } : {}),
-        ...(status === "approved" && packageCampaign ? { startAt: packageStart, endAt: packageEnd } : {}),
+        ...(!packageCampaign && status === "approved" ? { approvedAt: now } : {}),
         cpmUsd: packageCampaign ? 0 : Math.max(0, cpmUsd),
         cpcUsd: packageCampaign ? 0 : Math.max(0, cpcUsd),
         dailyBudgetUsd: packageCampaign ? 0 : Math.max(0, dailyBudgetUsd),
@@ -154,6 +146,7 @@ function AdApprovalQueue() {
   }
 
   const pending = ads.filter((ad) => ad.status === "pending").length;
+  const awaitingPayment = ads.filter((ad) => ad.status === "awaiting_payment").length;
   const approved = ads.filter((ad) => ad.status === "approved").length;
   const rejected = ads.filter((ad) => ad.status === "rejected").length;
 
@@ -162,15 +155,16 @@ function AdApprovalQueue() {
       <main style={{ color: "white", maxWidth: "1100px", margin: "0 auto", padding: "8px" }}>
         <h1>📋 Ad Approval Queue</h1>
         <p style={{ color: "#cbd5e1", lineHeight: 1.6 }}>
-          Review creative, destination, payment and schedule. Paid fixed-price packages are delivered for their booked term; legacy budget-based campaigns retain CPM/CPC controls.
+          Review creative, destination, targeting and schedule first. Cleared fixed-price packages are sent to the advertiser for payment; delivery starts only after IFSE confirms payment. Legacy budget-based campaigns retain CPM/CPC controls.
         </p>
         {checkingAccess && <div style={card} role="status">Verifying administrator access...</div>}
         {!checkingAccess && error && <div style={{ ...card, background: "#451a1a", color: "#fecaca" }} role="alert">{error}</div>}
         {!checkingAccess && isAdmin && (
           <>
             <div style={toolbar}>
-              <span>Pending: {pending}</span>
-              <span>Approved: {approved}</span>
+              <span>Pending review: {pending}</span>
+              <span>Awaiting advertiser payment: {awaitingPayment}</span>
+              <span>Approved / active: {approved}</span>
               <span>Rejected: {rejected}</span>
               <button type="button" onClick={loadAds} disabled={loading} style={button}>{loading ? "Loading..." : "↻ Refresh"}</button>
             </div>
@@ -181,7 +175,7 @@ function AdApprovalQueue() {
                 <article key={ad.id} style={card}>
                   <div style={{ display: "flex", justifyContent: "space-between", gap: "12px", flexWrap: "wrap" }}>
                     <h2 style={{ marginTop: 0 }}>{ad.title || "Untitled advertisement"}</h2>
-                    <strong>{ad.status || "pending"}</strong>
+                    <strong>{ad.status === "awaiting_payment" ? "Cleared — awaiting payment" : ad.status || "pending"}</strong>
                   </div>
                   <p style={{ color: "#cbd5e1" }}>{ad.description || "No description provided."}</p>
                   {ad.type === "image" && ad.creativeUrl && <img src={ad.creativeUrl} alt={ad.title || "Advertisement creative"} style={{ width: "100%", maxWidth: "520px", borderRadius: "12px" }} />}
@@ -221,7 +215,7 @@ function AdApprovalQueue() {
                   </div>
                   )}
                   <div style={{ display: "flex", gap: "10px", flexWrap: "wrap", marginTop: "14px" }}>
-                    <button type="button" onClick={() => setStatus(ad, "approved")} style={approve}>Approve campaign</button>
+                    <button type="button" onClick={() => setStatus(ad, "approved")} style={approve}>{ad.packageId ? "Clear for advertiser payment" : "Approve campaign"}</button>
                     <button type="button" onClick={() => setStatus(ad, "rejected")} style={reject}>Reject</button>
                     <button type="button" onClick={() => setStatus(ad, "paused")} style={pause}>Pause</button>
                   </div>
