@@ -175,12 +175,13 @@ export async function recordAdvertisementQuotaLeaseEvent({
   spendMicros,
   now = new Date(),
 }) {
-  if (!db || !adId || !leaseId || !uid || !["impression", "click"].includes(eventType)) {
+  if (!db || !adId || !leaseId || !/^[A-Za-z0-9_-]{1,180}$/.test(leaseId) || !uid || !["impression", "click"].includes(eventType)) {
     throw new TypeError("Database, campaign, lease, member and valid event type are required");
   }
   if (!/^\d{4}-\d{2}-\d{2}$/.test(day) || day !== now.toISOString().slice(0, 10)) {
     throw new TypeError("Event day must match the current UTC day");
   }
+  if (spendMicros === undefined || spendMicros === null) throw new TypeError("Trusted event spend is required");
   const charge = asNonNegativeInteger(spendMicros, "spendMicros");
   const eventId = advertisementEventId({ uid, adId, eventType, day });
   const campaignRef = db.collection("advertisements").doc(adId);
@@ -200,11 +201,13 @@ export async function recordAdvertisementQuotaLeaseEvent({
 
     const campaign = campaignSnapshot.data() || {};
     const lease = leaseSnapshot.data() || {};
+    const leaseExpiry = asDate(lease.expiresAt);
     if (!activeCampaign(campaign, now)
       || lease.adId !== adId
       || lease.day !== day
       || lease.status !== "active"
-      || asDate(lease.expiresAt) <= now
+      || !Number.isFinite(leaseExpiry.getTime())
+      || leaseExpiry <= now
       || Number(lease.campaignVersion) !== Number(campaign.accountingVersion || 1)) {
       return { recorded: false, reason: "unavailable" };
     }
