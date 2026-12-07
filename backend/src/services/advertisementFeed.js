@@ -1,3 +1,5 @@
+import { normalizeAdvertisingLocation } from "./advertisingLocation.js";
+
 // The endpoint returns at most five ads; fetch only those candidates so the cursor
 // never advances past campaigns that were fetched but not returned to the member.
 export const FEED_PAGE_SIZE = 5;
@@ -20,7 +22,7 @@ export function campaignRotationOffset(uid, day, count) {
   return (hash >>> 0) % count;
 }
 
-export function isEligibleCampaign(ad, { uid, hidden, now, dayKey }) {
+export function isEligibleCampaign(ad, { uid, hidden, now, dayKey, memberCountry, memberState }) {
   if (ad.advertiserId === uid || hidden.has(ad.id)) return false;
   if (!ad.title || !ad.description || !["image", "video", "text"].includes(ad.type)) return false;
   if (ad.type !== "text" && !String(ad.creativeUrl || "").startsWith("https://res.cloudinary.com/")) return false;
@@ -28,6 +30,27 @@ export function isEligibleCampaign(ad, { uid, hidden, now, dayKey }) {
   const start = asDate(ad.startAt);
   const end = asDate(ad.endAt);
   if (!start || !end || start > now || end <= now) return false;
+
+  const packageCampaign = ["small", "local", "regional"].includes(ad.packageId);
+  if (packageCampaign) {
+    if (ad.paymentStatus !== "paid") return false;
+    if (["local", "regional"].includes(ad.packageId)) {
+      const normalizedMemberCountry = normalizeAdvertisingLocation(memberCountry);
+      const normalizedMemberState = normalizeAdvertisingLocation(memberState);
+      const targetCountry = normalizeAdvertisingLocation(ad.targeting?.country);
+      const targetStates = Array.isArray(ad.targeting?.states)
+        ? ad.targeting.states.map(normalizeAdvertisingLocation).filter(Boolean)
+        : [];
+      if (
+        !normalizedMemberCountry ||
+        !normalizedMemberState ||
+        !targetCountry ||
+        normalizedMemberCountry !== targetCountry ||
+        !targetStates.includes(normalizedMemberState)
+      ) return false;
+    }
+    return true;
+  }
 
   const budget = Number(ad.budget);
   const spent = Number(ad.spentUsd || 0);
