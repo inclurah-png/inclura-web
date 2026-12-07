@@ -22,9 +22,8 @@ const baseCampaign = {
 
 const context = { uid: "member-1", hidden: new Set(), now, dayKey };
 
-test("feed page size stays within Firestore in-query limit", () => {
-  assert.equal(FEED_PAGE_SIZE, 25);
-  assert.ok(FEED_PAGE_SIZE <= 30);
+test("feed page fetch matches response size so eligible campaigns are not skipped", () => {
+  assert.equal(FEED_PAGE_SIZE, 5);
 });
 
 test("asDate supports Firestore timestamps and date values", () => {
