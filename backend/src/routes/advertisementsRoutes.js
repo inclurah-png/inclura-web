@@ -73,7 +73,7 @@ router.get("/feed", requireAdUser, async (req, res) => {
         if (packageCampaign && ["local", "regional"].includes(ad.packageId)) {
           const targetCountry = normalizeAdvertisingLocation(ad.targeting?.country);
           const targetStates = Array.isArray(ad.targeting?.states)
-            ? ad.targeting.states.map(normalizeLocation).filter(Boolean)
+            ? ad.targeting.states.map(normalizeAdvertisingLocation).filter(Boolean)
             : [];
           if (!memberCountry || !memberState || !targetCountry || memberCountry !== targetCountry || !targetStates.includes(memberState)) return false;
         }
