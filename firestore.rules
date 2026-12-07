@@ -979,10 +979,10 @@ service cloud.firestore {
             && (!('packageId' in resource.data) || resource.data.paymentStatus == 'paid' || request.resource.data.status != 'approved')
             && request.resource.data.advertiserId == resource.data.advertiserId
             && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
-              'status','reviewedBy','reviewedAt','approvedAt','cpmUsd','cpcUsd',
+              'status','contentApproved','reviewedBy','reviewedAt','approvedAt','cpmUsd','cpcUsd',
               'dailyBudgetUsd','maxImpressions','startAt','endAt','updatedAt'
             ])
-            && request.resource.data.status in ['approved','rejected','paused']
+            && request.resource.data.status in ['approved','awaiting_payment','rejected','paused']
             && request.resource.data.cpmUsd is number
             && request.resource.data.cpcUsd is number
             && request.resource.data.dailyBudgetUsd is number
