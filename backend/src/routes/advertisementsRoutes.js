@@ -135,9 +135,6 @@ router.post("/:adId/events", requireAdUser, async (req, res) => {
         return { recorded: false, reason: "unavailable" };
       }
       if (eventSnapshot.exists) return { recorded: false, reason: "duplicate" };
-      if (Number(ad.maxImpressions || 0) > 0 && Number(ad.impressions || 0) >= Number(ad.maxImpressions)) {
-        return { recorded: false, reason: "limit" };
-      }
       const packageCampaign = ["small", "local", "regional"].includes(ad.packageId) && ad.paymentStatus === "paid";
       const rate = packageCampaign ? 0 : (eventType === "impression"
         ? Math.max(0, Number(ad.cpmUsd || 0)) / 1000
