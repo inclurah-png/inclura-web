@@ -104,10 +104,12 @@ function SponsoredAdCard({ ad, onHidden, fontScale = 1, highContrast = false }) 
     <article
       ref={cardRef}
       aria-label={`Sponsored post from ${ad.advertiserName || "Inclura advertiser"}: ${ad.title || "Advertisement"}`}
+      aria-labelledby={"inclura-ad-title-" + ad.id}
+      aria-describedby={"inclura-ad-description-" + ad.id}
       style={{
         background: highContrast ? "#000000" : "#102b2a",
         color: highContrast ? "#ffffff" : "#f8fafc",
-        border: highContrast ? "2px solid #ffffff" : "1px solid #0f766e",
+        border: highContrast ? "3px solid #ffffff" : "1px solid #0f766e",
         borderRadius: "22px",
         padding: "20px",
         marginBottom: "20px",
@@ -115,10 +117,10 @@ function SponsoredAdCard({ ad, onHidden, fontScale = 1, highContrast = false }) 
       }}
     >
       <div style={{ display: "flex", justifyContent: "space-between", gap: "12px", alignItems: "center", flexWrap: "wrap" }}>
-        <span style={{ background: highContrast ? "#ffffff" : "#d4af37", color: "#10201e", borderRadius: "999px", padding: "4px 10px", fontWeight: 800, fontSize: "12px" }}>Sponsored</span>
-        <span style={{ color: "#99f6e4", fontSize: "13px" }}>{ad.advertiserName || "Inclura advertiser"}</span>
+        <span style={{ background: highContrast ? "#ffffff" : "#d4af37", color: "#10201e", borderRadius: "999px", padding: "6px 12px", fontWeight: 800, fontSize: `${Math.max(1, Number(fontScale) || 1) * 12}px` }}>Sponsored</span>
+        <span style={{ color: highContrast ? "#ffffff" : "#99f6e4", fontSize: `${Math.max(1, Number(fontScale) || 1) * 13}px` }}>{ad.advertiserName || "Inclura advertiser"}</span>
       </div>
-      <h3 style={{ margin: "14px 0 8px", fontSize: `${Math.max(1, Number(fontScale) || 1) * 19}px` }}>{ad.title}</h3>
+      <h3 id={"inclura-ad-title-" + ad.id} style={{ margin: "14px 0 8px", fontSize: `${Math.max(1, Number(fontScale) || 1) * 19}px`, lineHeight: 1.4 }}>{ad.title}</h3>
       {ad.type === "image" && ad.creativeUrl && (
         <img src={ad.creativeUrl} alt={ad.title || "Sponsored advertisement"} loading="lazy" style={{ width: "100%", maxHeight: "440px", objectFit: "contain", borderRadius: "14px", background: "#020617" }} />
       )}
@@ -127,9 +129,9 @@ function SponsoredAdCard({ ad, onHidden, fontScale = 1, highContrast = false }) 
           <source src={ad.creativeUrl} />
         </video>
       )}
-      <p style={{ color: highContrast ? "#ffffff" : "#d1fae5", lineHeight: 1.65, whiteSpace: "pre-wrap", fontSize: `${Math.max(1, Number(fontScale) || 1) * 16}px` }}>{ad.description}</p>
+      <p id={"inclura-ad-description-" + ad.id} style={{ color: highContrast ? "#ffffff" : "#d1fae5", lineHeight: 1.75, whiteSpace: "pre-wrap", overflowWrap: "anywhere", fontSize: `${Math.max(1, Number(fontScale) || 1) * 16}px` }}>{ad.description}</p>
       {ad.ctaUrl && (
-        <button type="button" onClick={openAdvertiserLink} style={{ background: "#d4af37", color: "#10201e", border: 0, borderRadius: "11px", padding: "11px 17px", fontWeight: 800, cursor: "pointer", minHeight: "44px" }}>
+        <button type="button" onClick={openAdvertiserLink} style={{ background: "#d4af37", color: "#10201e", border: highContrast ? "2px solid #ffffff" : 0, borderRadius: "11px", padding: "12px 18px", fontWeight: 800, cursor: "pointer", minHeight: "48px", fontSize: `${Math.max(1, Number(fontScale) || 1) * 15}px` }}>
           {ad.ctaLabel || "Learn more"}
         </button>
       )}
