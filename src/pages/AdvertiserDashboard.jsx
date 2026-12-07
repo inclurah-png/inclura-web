@@ -265,6 +265,7 @@ function AdvertiserDashboard() {
           } finally {
             setSaving(false);
             setCheckoutOpen(false);
+            setCheckoutTxRef(makeAdTxRef(auth.currentUser?.uid));
             closePaymentModal();
           }
         },
@@ -295,6 +296,7 @@ function AdvertiserDashboard() {
       await loadCampaigns();
     } catch (error) {
       console.error("Campaign creation failed:", error);
+      setCheckoutTxRef(makeAdTxRef(auth.currentUser?.uid));
       setMessage(error?.message || t("advertising.createFailed", { defaultValue: "Campaign could not be submitted. Check your account permissions." }));
     } finally {
       setUploading(false);
