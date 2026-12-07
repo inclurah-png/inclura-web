@@ -4,6 +4,8 @@ on:
   pull_request:
     paths:
       - "backend/**"
+      - "firestore.rules"
+      - "src/pages/AdvertiserDashboard.jsx"
       - "src/config/pricing/**"
       - ".github/workflows/payment-route-import.yml"
   push:
