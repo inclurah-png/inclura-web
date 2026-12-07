@@ -5,6 +5,8 @@ import DashboardLayout from "../components/DashboardLayout";
 import { auth, db } from "../firebase";
 import { uploadAdvertisementMediaToCloudinary } from "../services/cloudinaryUpload";
 
+const IFSE_API_BASE = (import.meta.env.VITE_IFSE_API_BASE || "https://inclura-ifse-backend.onrender.com").replace(/\\/+$/, "");
+
 function toLocalInput(date) {
   const local = new Date(date.getTime() - date.getTimezoneOffset() * 60000);
   return local.toISOString().slice(0, 16);
@@ -50,7 +52,42 @@ function AdvertiserDashboard() {
         collection(db, "advertisements"),
         where("advertiserId", "==", user.uid)
       ));
-      setCampaigns(snapshot.docs.map((item) => ({ id: item.id, ...item.data() })));
+      const campaignRows = snapshot.docs.map((item) => ({ id: item.id, ...item.data() }));
+      const paidPackages = campaignRows.filter((campaign) =>
+        ["small", "local", "regional"].includes(campaign.packageId) && campaign.paymentStatus === "paid"
+      );
+      if (paidPackages.length) {
+        const token = await user.getIdToken();
+        const reporting = await Promise.all(paidPackages.map(async (campaign) => {
+          try {
+            const response = await fetch(`${IFSE_API_BASE}/api/advertisements/${encodeURIComponent(campaign.id)}/metrics`, {
+              headers: { Authorization: `Bearer ${token}` },
+            });
+            if (!response.ok) throw new Error(`Reporting request failed: ${response.status}`);
+            const payload = await response.json();
+            return [campaign.id, payload.metrics];
+          } catch (error) {
+            console.error("Paid package reporting load failed:", campaign.id, error);
+            return [campaign.id, null];
+          }
+        }));
+        const metricsByCampaign = new Map(reporting);
+        setCampaigns(campaignRows.map((campaign) => {
+          const metrics = metricsByCampaign.get(campaign.id);
+          return metrics ? {
+            ...campaign,
+            impressions: metrics.lifetime.impressions,
+            clicks: metrics.lifetime.clicks,
+            packageMetricsToday: metrics.today,
+            packageMetricsUnavailable: false,
+          } : {
+            ...campaign,
+            packageMetricsUnavailable: paidPackages.some((item) => item.id === campaign.id),
+          };
+        }));
+      } else {
+        setCampaigns(campaignRows);
+      }
     } catch (error) {
       console.error("Advertiser campaigns load failed:", error);
       setMessage(t("advertising.loadFailed", { defaultValue: "Campaign records could not be loaded." }));
@@ -262,6 +299,17 @@ function AdvertiserDashboard() {
                 <span>Impressions: {Number(campaign.impressions || 0).toLocaleString()}</span>
                 <span>Clicks: {Number(campaign.clicks || 0).toLocaleString()}</span>
               </div>
+              {["small", "local", "regional"].includes(campaign.packageId) && campaign.paymentStatus === "paid" && (
+                campaign.packageMetricsUnavailable ? (
+                  <p role="status" style={{ color: "#fcd34d", fontSize: "13px" }}>
+                    {t("advertising.metricsUnavailable", { defaultValue: "Campaign reporting is temporarily unavailable. Your paid delivery is not affected." })}
+                  </p>
+                ) : campaign.packageMetricsToday && (
+                  <p style={{ color: "#99f6e4", fontSize: "13px" }}>
+                    {t("advertising.todayMetrics", { defaultValue: "Today" })}: {Number(campaign.packageMetricsToday.impressions || 0).toLocaleString()} {t("advertising.impressions", { defaultValue: "impressions" })} · {Number(campaign.packageMetricsToday.clicks || 0).toLocaleString()} {t("advertising.clicks", { defaultValue: "clicks" })}
+                  </p>
+                )
+              )}
               <p style={{ color: "#94a3b8", fontSize: "13px" }}>Schedule: {campaign.startAt?.toDate?.().toLocaleString?.() || "—"} – {campaign.endAt?.toDate?.().toLocaleString?.() || "—"}</p>
             </article>
           ))}
