@@ -201,7 +201,7 @@ function AdvertiserDashboard() {
         setUploading(false);
       }
 
-      const campaignRef = await addDoc(collection(db, "advertisements"), {
+      await addDoc(collection(db, "advertisements"), {
         advertiserId: user.uid,
         advertiserEmail: user.email || "",
         advertiserName: form.advertiserName.trim() || user.displayName || user.email?.split("@")[0] || "Inclura advertiser",
