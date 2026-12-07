@@ -3,6 +3,7 @@ import { auth, firestore } from "../config/firebaseAdmin.js";
 import { limitPaymentVerification } from "../middleware/passkeyRateLimit.js";
 import advertising from "../../../src/config/pricing/advertising.js";
 import { assertAdvertisingCheckoutLock } from "../services/advertisingPackageCheckoutLock.js";
+import { normalizeAdvertisingLocation } from "../services/advertisingLocation.js";
 
 const router = express.Router();
 const packages = new Map(advertising.map((item) => [item.id, item]));
@@ -61,8 +62,9 @@ function validateCampaignPackage(campaign, selected, userId) {
   const end = campaign.endAt?.toDate ? campaign.endAt.toDate() : new Date(campaign.endAt);
   const actualDays = (end.getTime() - start.getTime()) / (24 * 60 * 60 * 1000);
   const states = Array.isArray(campaign.targeting?.states)
-    ? campaign.targeting.states.map((value) => String(value || "").trim().toLowerCase()).filter(Boolean)
+    ? campaign.targeting.states.map(normalizeAdvertisingLocation).filter(Boolean)
     : [];
+  const country = normalizeAdvertisingLocation(campaign.targeting?.country);
   const uniqueStates = new Set(states);
   const expectedStateCount = selected.id === "local" ? 1 : selected.id === "regional" ? 4 : 0;
   if (campaign.packageId !== selected.id || Number(campaign.budget) !== Number(selected.usd) ||
@@ -71,7 +73,7 @@ function validateCampaignPackage(campaign, selected, userId) {
       !Number.isFinite(start.getTime()) || !Number.isFinite(end.getTime()) ||
       Math.abs(actualDays - expectedDays) > 0.0001 ||
       (expectedStateCount > 0 && (states.length !== expectedStateCount || uniqueStates.size !== expectedStateCount)) ||
-      (expectedStateCount > 0 && !String(campaign.targeting?.country || "").trim())) {
+      (expectedStateCount > 0 && !country)) {
     const error = new Error("The campaign details do not match the selected package's price, duration or geographic coverage.");
     error.status = 409;
     throw error;
