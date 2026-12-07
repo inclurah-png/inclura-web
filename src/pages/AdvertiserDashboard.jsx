@@ -415,6 +415,23 @@ function AdvertiserDashboard() {
                 <span>CTR: {Number(campaign.impressions || 0) > 0 ? ((Number(campaign.clicks || 0) / Number(campaign.impressions || 0)) * 100).toFixed(2) : "0.00"}%</span>
                 <span>Campaign status: {campaign.status || "pending"}</span>
               </div>
+              {Object.keys(campaign.dailyMetrics || {}).length > 0 && (
+                <details style={{ marginTop: "12px", color: "#cbd5e1" }}>
+                  <summary style={{ cursor: "pointer", color: "#99f6e4" }}>Daily performance report</summary>
+                  <div style={{ overflowX: "auto", marginTop: "8px" }}>
+                    <table style={{ width: "100%", textAlign: "left", borderCollapse: "collapse" }}>
+                      <thead><tr><th style={{ padding: "6px" }}>Date (UTC)</th><th style={{ padding: "6px" }}>Impressions</th><th style={{ padding: "6px" }}>Clicks</th><th style={{ padding: "6px" }}>CTR</th></tr></thead>
+                      <tbody>
+                        {Object.entries(campaign.dailyMetrics || {}).sort(([a], [b]) => a.localeCompare(b)).map(([day, metrics]) => {
+                          const impressions = Number(metrics.impressions || 0);
+                          const clicks = Number(metrics.clicks || 0);
+                          return <tr key={day}><td style={{ padding: "6px" }}>{day}</td><td style={{ padding: "6px" }}>{impressions.toLocaleString()}</td><td style={{ padding: "6px" }}>{clicks.toLocaleString()}</td><td style={{ padding: "6px" }}>{impressions > 0 ? ((clicks / impressions) * 100).toFixed(2) : "0.00"}%</td></tr>;
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                </details>
+              )}
               <p style={{ color: "#94a3b8", fontSize: "13px" }}>Schedule: {campaign.startAt?.toDate?.().toLocaleString?.() || "—"} – {campaign.endAt?.toDate?.().toLocaleString?.() || "—"}</p>
             </article>
           ))}
