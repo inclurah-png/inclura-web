@@ -15,21 +15,29 @@ class MemoryFirestore {
     return {
       doc: (id) => ({ path: `${name}/${id}` }),
       where(field, operator, value) {
-        return {
+        const filters = [[field, operator, value]];
+        const query = {
           where(nextField, nextOperator, nextValue) {
-            return this._query([[field, operator, value], [nextField, nextOperator, nextValue]]);
+            return db.collection(name).whereMany([...filters, [nextField, nextOperator, nextValue]]);
           },
-          _query: (filters) => ({
-            get: async () => ({
-              docs: [...db.documents.entries()]
-                .filter(([path, data]) => path.startsWith(`${name}/`)
-                  && filters.every(([key, op, expected]) => op === "==" && data[key] === expected))
-                .map(([path, data]) => ({ id: path.slice(name.length + 1), data: () => structuredClone(data) })),
-            }),
-          }),
           get: async () => ({
             docs: [...db.documents.entries()]
-              .filter(([path, data]) => path.startsWith(`${name}/`) && data[field] === value)
+              .filter(([path, data]) => path.startsWith(`${name}/`)
+                && filters.every(([key, op, expected]) => op === "==" && data[key] === expected))
+              .map(([path, data]) => ({ id: path.slice(name.length + 1), data: () => structuredClone(data) })),
+          }),
+        };
+        return query;
+      },
+      whereMany(filters) {
+        return {
+          where(nextField, nextOperator, nextValue) {
+            return db.collection(name).whereMany([...filters, [nextField, nextOperator, nextValue]]);
+          },
+          get: async () => ({
+            docs: [...db.documents.entries()]
+              .filter(([path, data]) => path.startsWith(`${name}/`)
+                && filters.every(([key, op, expected]) => op === "==" && data[key] === expected))
               .map(([path, data]) => ({ id: path.slice(name.length + 1), data: () => structuredClone(data) })),
           }),
         };
