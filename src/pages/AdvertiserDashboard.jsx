@@ -78,6 +78,7 @@ function AdvertiserDashboard() {
   const [campaigns, setCampaigns] = useState([]);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [checkoutOpen, setCheckoutOpen] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [uploadProgress, setUploadProgress] = useState(0);
   const [message, setMessage] = useState("");
@@ -244,6 +245,7 @@ function AdvertiserDashboard() {
         throw new Error("The secure checkout details do not match the selected Inclura package.");
       }
       setSaving(false);
+      setCheckoutOpen(true);
       handleFlutterPayment({
         callback: async (response) => {
           try {
@@ -262,11 +264,13 @@ function AdvertiserDashboard() {
             setMessage(paymentError.message || "Payment verification is pending. Your campaign has not been approved.");
           } finally {
             setSaving(false);
+            setCheckoutOpen(false);
             closePaymentModal();
           }
         },
         onClose: () => {
           setSaving(false);
+          setCheckoutOpen(false);
           setCheckoutTxRef(makeAdTxRef(auth.currentUser?.uid));
         },
       });
@@ -382,7 +386,7 @@ function AdvertiserDashboard() {
           </div>
 
           <p style={{ color: "#99f6e4", fontSize: "13px", lineHeight: 1.6 }}>Your selected package determines the published price and duration. Local requires one selected state; Regional requires four. Payment is verified by IFSE before administrator review. National, Continental and Global packages require negotiated quotations.</p>
-          <button type="submit" disabled={saving || !flutterwavePublicKey || !selectedPackage} style={buttonStyle}>{saving ? "Preparing secure checkout..." : `Continue to payment — USD ${Number(selectedPackage?.usd || 0).toLocaleString()}`}</button>
+          <button type="submit" disabled={saving || checkoutOpen || !flutterwavePublicKey || !selectedPackage} style={buttonStyle}>{saving ? "Preparing secure checkout..." : `Continue to payment — USD ${Number(selectedPackage?.usd || 0).toLocaleString()}`}</button>
           {message && <p role="status" style={{ color: "#ccfbf1" }}>{message}</p>}
         </form>
 
