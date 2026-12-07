@@ -52,11 +52,12 @@ jobs:
           node --check backend/src/routes/advertisingPackageRoutes.js
           node --check backend/src/routes/advertisementsRoutes.js
           node --check backend/src/services/advertisingPackageCheckoutLock.js
+          node --check backend/src/services/advertisingLocation.js
           node --check backend/src/routes/passkeyRoutes.js
           node --check backend/src/routes/adminVerificationRoutes.js
           node --check backend/src/services/premiumExpirySweeper.js
       - name: Test advertising package checkout lock
-        run: node --test backend/test/advertisingPackageCheckoutLock.test.js
+        run: node --test backend/test/advertisingPackageCheckoutLock.test.js backend/test/advertisingLocation.test.js
 
       - name: Import payment route and trusted pricing modules
         run: |
