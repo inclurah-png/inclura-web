@@ -29,6 +29,12 @@ async function verifiedUser(req) {
     error.status = 403;
     throw error;
   }
+  const profile = await firestore().collection("users").doc(decoded.uid).get();
+  if (profile.exists && (profile.data()?.status || "active") !== "active") {
+    const error = new Error("This Inclura account is not active.");
+    error.status = 403;
+    throw error;
+  }
   return { decoded, record };
 }
 
@@ -180,7 +186,8 @@ router.post("/verify", async (req, res) => {
       if (current.userId !== decoded.uid || current.campaignId !== campaignId || current.packageId !== packageId ||
           Number(current.amount) !== Number(selected.usd) ||
           campaign.advertiserId !== decoded.uid || campaign.packageId !== packageId ||
-          campaign.status !== "pending" || !["pending", "paid"].includes(campaign.paymentStatus)) {
+          campaign.status !== "pending" || !["pending", "paid"].includes(campaign.paymentStatus) ||
+          (campaign.paymentStatus === "paid" && campaign.paymentId !== transactionId)) {
         throw new Error("The campaign or checkout changed before payment confirmation.");
       }
       if (existingPayment.exists) {
