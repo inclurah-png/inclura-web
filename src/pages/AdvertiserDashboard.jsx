@@ -316,8 +316,19 @@ function AdvertiserDashboard() {
                   <option key={item.id} value={item.id} disabled={!Number(item.usd)}>{item.name} — {Number(item.usd) > 0 ? `${Number(item.usd).toLocaleString()} USD / ${item.duration}` : "Negotiated quotation"}</option>
                 ))}
               </select>
-              {selectedPackage && <small style={{ display: "block", color: "#99f6e4", marginTop: "6px" }}>Fixed package price: USD {Number(selectedPackage.usd).toLocaleString()} · {selectedPackage.duration} · {selectedPackage.coverage}</small>}
+              {selectedPackage && (
+                <div style={{ color: "#cbd5e1", marginTop: "8px", lineHeight: 1.6 }}>
+                  <strong style={{ color: "#99f6e4" }}>Fixed package price: USD {Number(selectedPackage.usd).toLocaleString()} · {selectedPackage.duration} · {selectedPackage.coverage}</strong>
+                  <p><strong>What you gain</strong></p>
+                  <ul>{(selectedPackage.benefits || []).map((item) => <li key={item}>{item}</li>)}</ul>
+                  <p><strong>Included service deliverables</strong></p>
+                  <ul>{(selectedPackage.deliverables || []).map((item) => <li key={item}>{item}</li>)}</ul>
+                  <p><strong>Monitoring and measurement</strong>: {(selectedPackage.measurement?.metrics || []).join(", ")}.</p>
+                  <small>{selectedPackage.measurement?.reporting}</small>
+                </div>
+              )}
             </label>
+            <p style={{ gridColumn: "1 / -1", color: "#cbd5e1" }}>National, Continental and Global campaigns require a negotiated quotation. <a href="/enterprise-partnership" style={{ color: "#99f6e4" }}>Request a negotiated campaign</a>.</p>
             <label>{t("advertising.campaignTitle", { defaultValue: "Campaign title" })}
               <input required maxLength={200} value={form.title} onChange={(event) => updateField("title", event.target.value)} style={input} />
             </label>
