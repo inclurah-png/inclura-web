@@ -1,9 +1,14 @@
 import { useEffect, useState } from "react";
+import { useFlutterwave, closePaymentModal } from "flutterwave-react-v3";
 import { addDoc, collection, getDocs, query, serverTimestamp, Timestamp, where } from "firebase/firestore";
 import { useTranslation } from "react-i18next";
 import DashboardLayout from "../components/DashboardLayout";
 import { auth, db } from "../firebase";
 import { uploadAdvertisementMediaToCloudinary } from "../services/cloudinaryUpload";
+import advertising from "../config/pricing/advertising";
+import { initializeAdvertisingPackagePayment, verifyAdvertisingPackagePayment } from "../services/advertisingPackagePayment";
+
+const makeAdTxRef = (uid) => `INCLURA-AD-${uid || "USER"}-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
 
 function toLocalInput(date) {
   const local = new Date(date.getTime() - date.getTimezoneOffset() * 60000);
@@ -19,6 +24,19 @@ function AdvertiserDashboard() {
   const [uploadProgress, setUploadProgress] = useState(0);
   const [message, setMessage] = useState("");
   const [creativeFile, setCreativeFile] = useState(null);
+  const [selectedPackageId, setSelectedPackageId] = useState("small");
+  const [checkoutTxRef, setCheckoutTxRef] = useState(() => makeAdTxRef(auth.currentUser?.uid));
+  const selectedPackage = advertising.find((item) => item.id === selectedPackageId && Number(item.usd) > 0) || null;
+  const flutterwavePublicKey = import.meta.env.VITE_FLUTTERWAVE_PUBLIC_KEY || "";
+  const handleFlutterPayment = useFlutterwave({
+    public_key: flutterwavePublicKey,
+    tx_ref: checkoutTxRef,
+    amount: Number(selectedPackage?.usd || 0),
+    currency: "USD",
+    payment_options: "card,banktransfer,ussd",
+    customer: { email: auth.currentUser?.email || "", name: auth.currentUser?.displayName || "Inclura Advertiser" },
+    customizations: { title: "Inclura Advertising", description: selectedPackage?.name || "Advertising package booking" },
+  });
   const [form, setForm] = useState(() => ({
     title: "",
     advertiserName: "",
@@ -78,14 +96,16 @@ function AdvertiserDashboard() {
       setMessage(t("advertising.signIn", { defaultValue: "Please sign in again." }));
       return;
     }
-    if (!form.title.trim() || !form.description.trim() || Number(form.budget) <= 0 || !form.ctaUrl.trim()) {
-      setMessage(t("advertising.required", { defaultValue: "Enter a title, description, campaign budget and HTTPS call-to-action destination." }));
+    if (!selectedPackage || !form.title.trim() || !form.description.trim() || !form.ctaUrl.trim()) {
+      setMessage(t("advertising.required", { defaultValue: "Select a priced advertising package and enter the campaign title, description and HTTPS destination." }));
       return;
     }
     const start = new Date(form.startAt);
-    const end = new Date(form.endAt);
-    if (form.dailyBudgetUsd && Number(form.dailyBudgetUsd) > Number(form.budget)) {
-      setMessage("The daily budget cap cannot exceed the total campaign budget.");
+    const durationDays = Number(String(selectedPackage.duration || "").match(/\d+/)?.[0] || 0);
+    const end = new Date(start.getTime() + durationDays * 24 * 60 * 60 * 1000);
+    const selectedStates = String(form.state || "").split(",").map((value) => value.trim()).filter(Boolean);
+    if (!durationDays || (selectedPackage.id === "local" && selectedStates.length !== 1) || (selectedPackage.id === "regional" && selectedStates.length !== 4)) {
+      setMessage(selectedPackage.id === "local" ? "Enter exactly one state for a Local Campaign." : selectedPackage.id === "regional" ? "Enter exactly four comma-separated states for a Regional Campaign." : "The selected package duration is invalid.");
       return;
     }
     if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime()) || end <= start) {
@@ -124,7 +144,7 @@ function AdvertiserDashboard() {
         setUploading(false);
       }
 
-      await addDoc(collection(db, "advertisements"), {
+      const campaignRef = await addDoc(collection(db, "advertisements"), {
         advertiserId: user.uid,
         advertiserEmail: user.email || "",
         advertiserName: form.advertiserName.trim() || user.displayName || user.email?.split("@")[0] || "Inclura advertiser",
@@ -134,8 +154,14 @@ function AdvertiserDashboard() {
         creativeUrl,
         ctaLabel: form.ctaLabel.trim() || "Learn more",
         ctaUrl,
-        budget: Number(form.budget),
-        dailyBudgetUsd: form.dailyBudgetUsd ? Number(form.dailyBudgetUsd) : 0,
+        budget: Number(selectedPackage.usd),
+        packageId: selectedPackage.id,
+        packagePriceUsd: Number(selectedPackage.usd),
+        packageDurationDays: durationDays,
+        paymentStatus: "pending",
+        targeting: { country: form.country.trim() || "Nigeria", states: selectedStates },
+        dailyBudgetUsd: 0,
+        maxImpressions: 0,
         startAt: Timestamp.fromDate(start),
         endAt: Timestamp.fromDate(end),
         status: "pending",
@@ -145,6 +171,38 @@ function AdvertiserDashboard() {
         dailySpendUsd: {},
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
+      });
+      const initialized = await initializeAdvertisingPackagePayment({ packageId: selectedPackage.id, campaignId: campaignRef.id, txRef: checkoutTxRef });
+      if (Number(initialized.amount) !== Number(selectedPackage.usd) || initialized.currency !== "USD" || initialized.txRef !== checkoutTxRef) {
+        throw new Error("The secure checkout details do not match the selected Inclura package.");
+      }
+      setSaving(false);
+      handleFlutterPayment({
+        callback: async (response) => {
+          try {
+            if (response.status !== "successful" || !response.transaction_id) throw new Error("Flutterwave did not report a successful payment.");
+            await verifyAdvertisingPackagePayment({
+              campaignId: campaignRef.id,
+              packageId: selectedPackage.id,
+              transactionId: String(response.transaction_id),
+              txRef: response.tx_ref || checkoutTxRef,
+            });
+            setMessage("Payment confirmed. Your campaign is now awaiting administrator review.");
+            setCreativeFile(null);
+            setCheckoutTxRef(makeAdTxRef(auth.currentUser?.uid));
+            await loadCampaigns();
+          } catch (paymentError) {
+            setMessage(paymentError.message || "Payment verification is pending. Your campaign has not been approved.");
+          } finally {
+            setSaving(false);
+            closePaymentModal();
+          }
+        },
+        onClose: () => {
+          setSaving(false);
+          setMessage("Checkout closed. Your unpaid campaign booking is saved; payment must be completed before review.");
+          setCheckoutTxRef(makeAdTxRef(auth.currentUser?.uid));
+        },
       });
       setCreativeFile(null);
       setForm((previous) => ({
@@ -163,7 +221,7 @@ function AdvertiserDashboard() {
         startAt: toLocalInput(new Date()),
         endAt: toLocalInput(new Date(Date.now() + 7 * 24 * 60 * 60 * 1000)),
       }));
-      setMessage(t("advertising.submitted", { defaultValue: "Campaign submitted for administrator approval. It will not appear in the feed until approved and its schedule begins." }));
+      setMessage("Secure checkout opened. Campaign approval begins only after server-verified payment.");
       await loadCampaigns();
     } catch (error) {
       console.error("Campaign creation failed:", error);
@@ -185,6 +243,14 @@ function AdvertiserDashboard() {
         <form onSubmit={createCampaign} style={card}>
           <h2 style={{ marginTop: 0 }}>＋ {t("advertising.createCampaign", { defaultValue: "Create a campaign" })}</h2>
           <div style={grid}>
+            <label>Advertising package
+              <select value={selectedPackageId} onChange={(event) => setSelectedPackageId(event.target.value)} style={input}>
+                {advertising.map((item) => (
+                  <option key={item.id} value={item.id} disabled={!Number(item.usd)}>{item.name} — {Number(item.usd) > 0 ? `${Number(item.usd).toLocaleString()} USD / ${item.duration}` : "Negotiated quotation"}</option>
+                ))}
+              </select>
+              {selectedPackage && <small style={{ display: "block", color: "#99f6e4", marginTop: "6px" }}>Fixed package price: USD {Number(selectedPackage.usd).toLocaleString()} · {selectedPackage.duration} · {selectedPackage.coverage}</small>}
+            </label>
             <label>{t("advertising.campaignTitle", { defaultValue: "Campaign title" })}
               <input required maxLength={200} value={form.title} onChange={(event) => updateField("title", event.target.value)} style={input} />
             </label>
@@ -198,11 +264,11 @@ function AdvertiserDashboard() {
                 <option value="text">Text-only advertisement</option>
               </select>
             </label>
-            <label>{t("advertising.totalBudget", { defaultValue: "Total campaign budget (USD)" })}
-              <input required type="number" min="1" step="0.01" value={form.budget} onChange={(event) => updateField("budget", event.target.value)} style={input} />
+            <label>Country
+              <input required maxLength={100} value={form.country} onChange={(event) => updateField("country", event.target.value)} style={input} />
             </label>
-            <label>{t("advertising.dailyBudget", { defaultValue: "Daily budget cap (USD, optional)" })}
-              <input type="number" min="0" step="0.01" value={form.dailyBudgetUsd} onChange={(event) => updateField("dailyBudgetUsd", event.target.value)} style={input} />
+            <label>{selectedPackage?.id === "regional" ? "Four target states (comma-separated)" : "Target state"}
+              <input maxLength={300} value={form.state} onChange={(event) => updateField("state", event.target.value)} placeholder={selectedPackage?.id === "regional" ? "State 1, State 2, State 3, State 4" : "Enter one state for Local"} style={input} />
             </label>
           </div>
 
@@ -238,8 +304,8 @@ function AdvertiserDashboard() {
             </label>
           </div>
 
-          <p style={{ color: "#99f6e4", fontSize: "13px", lineHeight: 1.6 }}>Inclura campaigns are eligible for all active, verified members worldwide. Delivery is fairly rotated; moderation, schedule, budgets and member hide/report choices still apply. Account type and accessibility settings never restrict eligibility.</p>
-          <button type="submit" disabled={saving} style={buttonStyle}>{saving ? "Submitting..." : t("advertising.submit", { defaultValue: "Submit for approval" })}</button>
+          <p style={{ color: "#99f6e4", fontSize: "13px", lineHeight: 1.6 }}>Your selected package determines the published price and duration. Local requires one selected state; Regional requires four. Payment is verified by IFSE before administrator review. National, Continental and Global packages require negotiated quotations.</p>
+          <button type="submit" disabled={saving || !flutterwavePublicKey || !selectedPackage} style={buttonStyle}>{saving ? "Preparing secure checkout..." : `Continue to payment — USD ${Number(selectedPackage?.usd || 0).toLocaleString()}`}</button>
           {message && <p role="status" style={{ color: "#ccfbf1" }}>{message}</p>}
         </form>
 
