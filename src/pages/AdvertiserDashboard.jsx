@@ -13,7 +13,7 @@ const cloudflarePreviewHost = previewHostname.endsWith(".inclura-web.pages.dev")
 const defaultIfseApiBase = cloudflarePreviewHost
   ? "https://inclura-ifse-pr93-staging.onrender.com"
   : "https://inclura-ifse-backend.onrender.com";
-const IFSE_API_BASE = (import.meta.env.VITE_IFSE_API_BASE || defaultIfseApiBase).replace(/\/+$/, "");
+const IFSE_API_BASE = (cloudflarePreviewHost ? defaultIfseApiBase : (import.meta.env.VITE_IFSE_API_BASE || defaultIfseApiBase)).replace(/\/+$/, "");
 
 const makeAdTxRef = (uid, campaignId) => `INCLURA-AD-${uid || "USER"}-${campaignId || "CAMPAIGN"}`;
 
