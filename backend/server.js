@@ -82,7 +82,10 @@ app.use(
     origin: (origin, callback) => {
       // Requests without an Origin header (server-to-server,
       // curl, health checks) are allowed.
-      if (!origin || ALLOWED_ORIGINS.includes(origin)) {
+      const cloudflarePreviewOrigin =
+        /^https:\/\/(?:[a-f0-9]{8}|feat-advertising-feed-scale)\.inclura-web\.pages\.dev$/i.test(origin || "");
+
+      if (!origin || ALLOWED_ORIGINS.includes(origin) || cloudflarePreviewOrigin) {
         return callback(null, true);
       }
 
@@ -158,7 +161,7 @@ app.options(
 // =======================================================
 
 app.get(
-  "/",
+  ["/", "/health"],
   (req, res) => {
 
     res.status(200).json({
