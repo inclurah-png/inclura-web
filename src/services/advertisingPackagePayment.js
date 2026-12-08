@@ -1,9 +1,11 @@
 import { auth } from "../firebase";
 
+const previewHostname = window.location.hostname.toLowerCase();
+const isCloudflarePreview = previewHostname.endsWith(".inclura-web.pages.dev") && previewHostname !== "inclura-web.pages.dev";
 const IFSE_API_URL = (
-  import.meta.env.VITE_IFSE_API_URL ||
-  import.meta.env.VITE_IFSE_API_BASE ||
-  "https://inclura-ifse-backend.onrender.com"
+  isCloudflarePreview
+    ? "https://inclura-ifse-pr93-staging.onrender.com"
+    : (import.meta.env.VITE_IFSE_API_URL || import.meta.env.VITE_IFSE_API_BASE || "https://inclura-ifse-backend.onrender.com")
 ).replace(/\/+$/, "");
 
 async function request(path, payload) {
