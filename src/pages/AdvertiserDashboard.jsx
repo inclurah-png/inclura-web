@@ -297,7 +297,7 @@ function AdvertiserDashboard() {
         startAt: toLocalInput(new Date()),
         endAt: toLocalInput(new Date(Date.now() + 7 * 24 * 60 * 60 * 1000)),
       }));
-      setMessage("Campaign submitted for administrator content review. No payment is collected until the campaign is cleared; its full package duration begins after payment confirmation.");
+      setMessage("Campaign submitted for administrator content review. No payment is collected at submission. If cleared, secure payment becomes available; IFSE verifies payment before activation. Your full package duration begins after payment confirmation.");
       await loadCampaigns();
     } catch (error) {
       console.error("Campaign creation failed:", error);
@@ -354,8 +354,8 @@ function AdvertiserDashboard() {
             <label>Country
               <input required maxLength={100} value={form.country} onChange={(event) => updateField("country", event.target.value)} style={input} />
             </label>
-            <label>{selectedPackage?.id === "regional" ? "Four target states (comma-separated)" : "Target state"}
-              <input maxLength={300} value={form.state} onChange={(event) => updateField("state", event.target.value)} placeholder={selectedPackage?.id === "regional" ? "State 1, State 2, State 3, State 4" : "Enter one state for Local"} style={input} />
+            <label>{selectedPackage?.id === "regional" ? "Four target states (comma-separated)" : selectedPackage?.id === "local" ? "One target state" : "Target state (optional)"}
+              <input maxLength={300} required={selectedPackage?.id === "local" || selectedPackage?.id === "regional"} value={form.state} onChange={(event) => updateField("state", event.target.value)} placeholder={selectedPackage?.id === "regional" ? "State 1, State 2, State 3, State 4" : selectedPackage?.id === "local" ? "Enter one state" : "Optional for this package"} style={input} />
             </label>
           </div>
 
@@ -391,7 +391,7 @@ function AdvertiserDashboard() {
             </label>
           </div>
 
-          <p style={{ color: "#99f6e4", fontSize: "13px", lineHeight: 1.6 }}>Your selected package determines the published price and duration. Local requires one selected state; Regional requires four. Payment is verified by IFSE before administrator review. National, Continental and Global packages require negotiated quotations.</p>
+          <p style={{ color: "#99f6e4", fontSize: "13px", lineHeight: 1.6 }}>Your selected package determines the published price and duration. Local requires exactly one selected state; Regional requires exactly four distinct selected states. National, Continental and Global packages require negotiated quotations. Submit your campaign for content review first—no payment is collected at submission. If cleared, secure payment becomes available; IFSE verifies payment before campaign activation. Your full package duration begins only after payment confirmation.</p>
           <button type="submit" disabled={saving || !fixedPricePackage} style={buttonStyle}>{saving ? "Submitting campaign..." : fixedPricePackage ? "Submit campaign for content review" : "Negotiated quotation required"}</button>
           {message && <p role="status" style={{ color: "#ccfbf1" }}>{message}</p>}
         </form>
@@ -404,7 +404,7 @@ function AdvertiserDashboard() {
             <article key={campaign.id} style={card}>
               <div style={{ display: "flex", justifyContent: "space-between", gap: "12px", flexWrap: "wrap" }}>
                 <h3 style={{ marginTop: 0 }}>{campaign.title}</h3>
-                <strong style={{ color: campaign.status === "approved" ? "#86efac" : campaign.status === "rejected" ? "#fca5a5" : "#fde68a" }}>{campaign.status || "pending"}</strong>
+                <strong style={{ color: campaign.status === "approved" ? "#86efac" : campaign.status === "rejected" ? "#fca5a5" : "#fde68a" }}>{campaign.status === "pending" ? "Awaiting content review" : campaign.status === "awaiting_payment" ? "Cleared — awaiting payment" : campaign.status === "approved" ? "Active — payment confirmed" : campaign.status === "rejected" ? "Rejected" : campaign.status === "paused" ? "Paused" : campaign.status || "Pending"}</strong>
               </div>
               <p style={{ color: "#cbd5e1" }}>{campaign.description}</p>
               {campaign.creativeUrl && campaign.type === "image" && <img src={campaign.creativeUrl} alt={campaign.title} style={{ width: "100%", maxWidth: "420px", borderRadius: "12px" }} />}
@@ -425,7 +425,7 @@ function AdvertiserDashboard() {
                 <span>Impressions: {campaign.packageMetricsUnavailable ? "—" : Number(campaign.impressions || 0).toLocaleString()}</span>
                 <span>Clicks: {campaign.packageMetricsUnavailable ? "—" : Number(campaign.clicks || 0).toLocaleString()}</span>
                 <span>CTR: {!campaign.packageMetricsUnavailable && Number(campaign.impressions || 0) > 0 ? ((Number(campaign.clicks || 0) / Number(campaign.impressions || 0)) * 100).toFixed(2) + "%" : "—"}</span>
-                <span>Campaign status: {campaign.status || "pending"}</span>
+                <span>Campaign status: {campaign.status === "pending" ? "Awaiting content review" : campaign.status === "awaiting_payment" ? "Cleared — awaiting payment" : campaign.status === "approved" ? "Active — payment confirmed" : campaign.status === "rejected" ? "Rejected" : campaign.status === "paused" ? "Paused" : campaign.status || "Pending"}</span>
               </div>
               {["small", "local", "regional"].includes(campaign.packageId) && campaign.paymentStatus === "paid" && (
                 campaign.packageMetricsUnavailable ? (
