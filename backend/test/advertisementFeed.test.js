@@ -1,0 +1,100 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { asDate, campaignRotationOffset, FEED_PAGE_SIZE, isEligibleCampaign } from "../src/services/advertisementFeed.js";
+
+const now = new Date("2026-12-07T14:00:00.000Z");
+const dayKey = "2026-12-07";
+const baseCampaign = {
+  id: "campaign-1",
+  advertiserId: "advertiser-1",
+  title: "Campaign",
+  description: "Campaign description",
+  type: "text",
+  startAt: new Date("2026-12-07T13:00:00.000Z"),
+  endAt: new Date("2026-12-08T13:00:00.000Z"),
+  budget: 100,
+  spentUsd: 10,
+  dailyBudgetUsd: 20,
+  dailySpendUsd: { [dayKey]: 5 },
+  impressions: 10,
+  maxImpressions: 100,
+};
+
+const context = { uid: "member-1", hidden: new Set(), now, dayKey };
+
+test("feed page fetch matches response size so eligible campaigns are not skipped", () => {
+  assert.equal(FEED_PAGE_SIZE, 5);
+});
+
+test("asDate supports Firestore timestamps and date values", () => {
+  assert.equal(asDate({ toDate: () => now }).getTime(), now.getTime());
+  assert.equal(asDate("invalid"), null);
+  assert.equal(asDate(null), null);
+});
+
+test("eligible campaign passes current schedule, budget and creative checks", () => {
+  assert.equal(isEligibleCampaign(baseCampaign, context), true);
+});
+
+test("campaign eligibility excludes owner, hidden, expired and exhausted campaigns", () => {
+  assert.equal(isEligibleCampaign({ ...baseCampaign, advertiserId: context.uid }, context), false);
+  assert.equal(isEligibleCampaign(baseCampaign, { ...context, hidden: new Set([baseCampaign.id]) }), false);
+  assert.equal(isEligibleCampaign({ ...baseCampaign, endAt: new Date("2026-12-07T13:59:00.000Z") }, context), false);
+  assert.equal(isEligibleCampaign({ ...baseCampaign, spentUsd: 100 }, context), false);
+  assert.equal(isEligibleCampaign({ ...baseCampaign, dailySpendUsd: { [dayKey]: 20 } }, context), false);
+  assert.equal(isEligibleCampaign({ ...baseCampaign, impressions: 100 }, context), false);
+});
+
+test("campaign eligibility rejects malformed budget and non-Cloudinary media", () => {
+  assert.equal(isEligibleCampaign({ ...baseCampaign, budget: "not-a-number" }, context), false);
+  assert.equal(isEligibleCampaign({ ...baseCampaign, type: "image", creativeUrl: "https://example.com/ad.jpg" }, context), false);
+});
+
+test("rotation is deterministic and remains in range", () => {
+  const first = campaignRotationOffset("member-1", dayKey, 17);
+  assert.equal(campaignRotationOffset("member-1", dayKey, 17), first);
+  assert.ok(first >= 0 && first < 17);
+});
+
+
+test("paid fixed-price package campaigns are not rejected for lacking CPM budgets", () => {
+  const packageCampaign = {
+    ...baseCampaign,
+    packageId: "small",
+    paymentStatus: "paid",
+    budget: undefined,
+    spentUsd: undefined,
+    dailyBudgetUsd: undefined,
+    maxImpressions: undefined,
+  };
+  assert.equal(isEligibleCampaign(packageCampaign, context), true);
+  assert.equal(isEligibleCampaign({ ...packageCampaign, paymentStatus: "pending" }, context), false);
+});
+
+test("paid Local and Regional packages require matching member country and state", () => {
+  const localCampaign = {
+    ...baseCampaign,
+    packageId: "local",
+    paymentStatus: "paid",
+    targeting: { country: "Nigeria", states: ["Oyo State"] },
+    budget: undefined,
+  };
+  const memberContext = { ...context, memberCountry: "Nigeria", memberState: "Oyo" };
+  assert.equal(isEligibleCampaign(localCampaign, memberContext), true);
+  assert.equal(isEligibleCampaign(localCampaign, { ...memberContext, memberState: "Lagos" }), false);
+  assert.equal(isEligibleCampaign(localCampaign, { ...memberContext, memberCountry: "Ghana" }), false);
+  assert.equal(isEligibleCampaign(localCampaign, { ...memberContext, memberState: "" }), false);
+});
+
+test("Abuja and FCT targeting are treated as equivalent", () => {
+  const regionalCampaign = {
+    ...baseCampaign,
+    packageId: "regional",
+    paymentStatus: "paid",
+    targeting: { country: "Nigeria", states: ["FCT"] },
+    budget: undefined,
+  };
+  assert.equal(isEligibleCampaign(regionalCampaign, {
+    ...context, memberCountry: "Nigeria", memberState: "Federal Capital Territory",
+  }), true);
+});

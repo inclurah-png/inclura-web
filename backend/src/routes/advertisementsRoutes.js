@@ -1,5 +1,7 @@
 import express from "express";
 import { auth, firestore } from "../config/firebaseAdmin.js";
+import { FEED_PAGE_SIZE, isEligibleCampaign } from "../services/advertisementFeed.js";
+import { getPaidPackageAdvertisementMetrics, recordPaidPackageAdvertisementEvent } from "../services/advertisementMetrics.js";
 
 const router = express.Router();
 
@@ -50,41 +52,72 @@ router.get("/feed", requireAdUser, async (req, res) => {
   try {
     const db = firestore();
     const uid = req.adUser.uid;
-    const [campaignsSnapshot, hiddenSnapshot, memberSnapshot] = await Promise.all([
-      db.collection("advertisements").where("status", "==", "approved").get(),
-      db.collection("adUserPreferences").doc(uid).collection("hiddenAds").get(),
+    const now = new Date();
+    const dayKey = now.toISOString().slice(0, 10);
+    const feedStateRef = db.collection("adUserPreferences").doc(uid)
+      .collection("feedState").doc("current");
+    const feedStateSnapshot = await feedStateRef.get();
+    const lastCampaignId = feedStateSnapshot.exists
+      ? String(feedStateSnapshot.data()?.lastCampaignId || "")
+      : "";
+    const cursorSnapshot = lastCampaignId
+      ? await db.collection("advertisements").doc(lastCampaignId).get()
+      : null;
+
+    // Query only approved campaigns whose schedules are currently active.
+    // The composite index bounds database reads; a per-member cursor lets
+    // successive requests move through the full active campaign set.
+    const activeQuery = db.collection("advertisements")
+      .where("status", "==", "approved")
+      .where("startAt", "<=", now)
+      .where("endAt", ">", now)
+      .orderBy("startAt", "asc")
+      .orderBy("endAt", "asc");
+    const indexedQuery = cursorSnapshot?.exists
+      ? activeQuery.startAfter(cursorSnapshot)
+      : activeQuery;
+
+    let campaignsSnapshot;
+    try {
+      campaignsSnapshot = await indexedQuery.limit(FEED_PAGE_SIZE).get();
+      if (campaignsSnapshot.empty && lastCampaignId) {
+        campaignsSnapshot = await activeQuery.limit(FEED_PAGE_SIZE).get();
+      }
+    } catch (queryError) {
+      // Keep the endpoint available while a newly deployed composite index builds.
+      // This fallback is still bounded and cursor-paginated.
+      const errorCode = String(queryError?.code || "").toLowerCase();
+      const missingIndex = errorCode === "9" || errorCode.includes("failed-precondition");
+      if (!missingIndex) throw queryError;
+      console.warn("Sponsored feed index is not ready; using bounded compatibility query.");
+      const approvedQuery = db.collection("advertisements")
+        .where("status", "==", "approved");
+      const fallbackQuery = cursorSnapshot?.exists
+        ? approvedQuery.startAfter(cursorSnapshot)
+        : approvedQuery;
+      campaignsSnapshot = await fallbackQuery.limit(FEED_PAGE_SIZE).get();
+      if (campaignsSnapshot.empty && lastCampaignId) {
+        campaignsSnapshot = await approvedQuery.limit(FEED_PAGE_SIZE).get();
+      }
+    }
+
+    const candidateIds = campaignsSnapshot.docs.map((item) => item.id);
+    const [hiddenSnapshot, memberSnapshot] = await Promise.all([
+      candidateIds.length
+        ? db.collection("adUserPreferences").doc(uid).collection("hiddenAds")
+          .where("adId", "in", candidateIds).get()
+        : Promise.resolve({ docs: [] }),
       db.collection("users").doc(uid).get(),
     ]);
     const hidden = new Set(hiddenSnapshot.docs.map((item) => item.id));
     const member = memberSnapshot.exists ? memberSnapshot.data() || {} : {};
-    const memberCountry = normalizeLocation(member.country);
-    const memberState = normalizeLocation(member.state);
-    const now = new Date();
-    const dayKey = now.toISOString().slice(0, 10);
     const campaigns = campaignsSnapshot.docs
       .map((item) => ({ id: item.id, ...item.data() }))
-      .filter((ad) => {
-        if (ad.advertiserId === uid || hidden.has(ad.id)) return false;
-        if (!ad.title || !ad.description || !["image", "video", "text"].includes(ad.type)) return false;
-        if (ad.type !== "text" && !String(ad.creativeUrl || "").startsWith("https://res.cloudinary.com/")) return false;
-        const start = asDate(ad.startAt);
-        const end = asDate(ad.endAt);
-        if (!start || !end || start > now || end <= now) return false;
-        const packageCampaign = ["small", "local", "regional"].includes(ad.packageId);
-        if (packageCampaign && ad.paymentStatus !== "paid") return false;
-        if (!packageCampaign && (Number(ad.budget || 0) <= 0 || Number(ad.spentUsd || 0) >= Number(ad.budget || 0))) return false;
-        if (packageCampaign && ["local", "regional"].includes(ad.packageId)) {
-          const targetCountry = normalizeLocation(ad.targeting?.country);
-          const targetStates = Array.isArray(ad.targeting?.states)
-            ? ad.targeting.states.map(normalizeLocation).filter(Boolean)
-            : [];
-          if (!memberCountry || !memberState || !targetCountry || memberCountry !== targetCountry || !targetStates.includes(memberState)) return false;
-        }
-        const dailyCap = Number(ad.dailyBudgetUsd || 0);
-        if (!packageCampaign && dailyCap > 0 && Number(ad.dailySpendUsd?.[dayKey] || 0) >= dailyCap) return false;
-        if (!packageCampaign && Number(ad.maxImpressions || 0) > 0 && Number(ad.impressions || 0) >= Number(ad.maxImpressions)) return false;
-        return true;
-      })
+      .filter((ad) => isEligibleCampaign(ad, {
+        uid, hidden, now, dayKey,
+        memberCountry: member.country,
+        memberState: member.state,
+      }))
       .sort((a, b) => {
         const deliveryDifference = Number(a.impressions || 0) - Number(b.impressions || 0);
         if (deliveryDifference !== 0) return deliveryDifference;
@@ -92,6 +125,14 @@ router.get("/feed", requireAdUser, async (req, res) => {
         const bTime = asDate(b.approvedAt || b.createdAt)?.getTime() || 0;
         return aTime - bTime;
       });
+
+    if (campaignsSnapshot.docs.length) {
+      await feedStateRef.set({
+        lastCampaignId: campaignsSnapshot.docs[campaignsSnapshot.docs.length - 1].id,
+        updatedAt: now,
+      }, { merge: true });
+    }
+
     const rotation = campaignRotationOffset(uid, dayKey, campaigns.length);
     const rotatedCampaigns = campaigns.length
       ? [...campaigns.slice(rotation), ...campaigns.slice(0, rotation)]
@@ -125,6 +166,12 @@ router.post("/:adId/events", requireAdUser, async (req, res) => {
     const uid = req.adUser.uid;
     const now = new Date();
     const day = now.toISOString().slice(0, 10);
+    // Fixed-price packages use distributed counters. This path has no delivery quota.
+    const packageResult = await recordPaidPackageAdvertisementEvent({ db, adId, uid, eventType, now });
+    if (packageResult.reason !== "not_fixed_package") {
+      return res.status(200).json({ success: true, ...packageResult });
+    }
+    // Legacy CPM/CPC campaigns retain their existing transactional budget enforcement.
     // One unique impression and one unique click per member, campaign and UTC day.
     const eventId = [uid, adId, eventType, day].join("_");
     const adRef = db.collection("advertisements").doc(adId);
@@ -139,24 +186,20 @@ router.post("/:adId/events", requireAdUser, async (req, res) => {
         return { recorded: false, reason: "unavailable" };
       }
       if (eventSnapshot.exists) return { recorded: false, reason: "duplicate" };
-      const packageCampaign = ["small", "local", "regional"].includes(ad.packageId) && ad.paymentStatus === "paid";
-      const rate = packageCampaign ? 0 : (eventType === "impression"
+      if (Number(ad.maxImpressions || 0) > 0 && Number(ad.impressions || 0) >= Number(ad.maxImpressions)) {
+        return { recorded: false, reason: "limit" };
+      }
+      const rate = eventType === "impression"
         ? Math.max(0, Number(ad.cpmUsd || 0)) / 1000
-        : Math.max(0, Number(ad.cpcUsd || 0)));
+        : Math.max(0, Number(ad.cpcUsd || 0));
       const spent = Math.max(0, Number(ad.spentUsd || 0));
       const dailySpent = Math.max(0, Number(ad.dailySpendUsd?.[day] || 0));
       const dailyBudget = Number(ad.dailyBudgetUsd || 0);
-      if (!packageCampaign && Number(ad.maxImpressions || 0) > 0 && Number(ad.impressions || 0) >= Number(ad.maxImpressions)) {
-        return { recorded: false, reason: "limit" };
-      }
-      if (!packageCampaign && rate > 0 && (spent + rate > Number(ad.budget || 0) || (dailyBudget > 0 && dailySpent + rate > dailyBudget))) {
+      if (rate > 0 && (spent + rate > Number(ad.budget || 0) || (dailyBudget > 0 && dailySpent + rate > dailyBudget))) {
         return { recorded: false, reason: "budget" };
       }
-      const metricName = eventType === "impression" ? "impressions" : "clicks";
-      const dailyMetric = ad.dailyMetrics?.[day] || {};
       const update = {
-        [metricName]: (Number(ad[metricName]) || 0) + 1,
-        [`dailyMetrics.${day}.${metricName}`]: (Number(dailyMetric[metricName]) || 0) + 1,
+        [eventType === "impression" ? "impressions" : "clicks"]: (Number(ad[eventType === "impression" ? "impressions" : "clicks"]) || 0) + 1,
         updatedAt: now,
       };
       if (rate > 0) {
@@ -171,6 +214,31 @@ router.post("/:adId/events", requireAdUser, async (req, res) => {
   } catch (error) {
     console.error("Sponsored-post event failed:", error?.message || error);
     return res.status(500).json({ success: false, message: "The sponsored-post event could not be recorded." });
+  }
+});
+
+router.get("/:adId/metrics", requireAdUser, async (req, res) => {
+  try {
+    const adId = String(req.params.adId || "");
+    if (!/^[A-Za-z0-9_-]{1,150}$/.test(adId)) {
+      return res.status(400).json({ success: false, message: "Invalid campaign." });
+    }
+    const db = firestore();
+    const campaignSnapshot = await db.collection("advertisements").doc(adId).get();
+    if (!campaignSnapshot.exists) return res.status(404).json({ success: false, message: "Campaign not found." });
+    const campaign = campaignSnapshot.data() || {};
+    const isOwner = campaign.advertiserId === req.adUser.uid;
+    const isAdmin = req.adUser.admin === true;
+    if (!isOwner && !isAdmin) return res.status(403).json({ success: false, message: "You cannot view this campaign's reporting." });
+    if (!["small", "local", "regional"].includes(campaign.packageId) || campaign.paymentStatus !== "paid") {
+      return res.status(409).json({ success: false, message: "Sharded reporting is available for paid fixed-price packages." });
+    }
+    const day = new Date().toISOString().slice(0, 10);
+    const metrics = await getPaidPackageAdvertisementMetrics({ db, adId, day });
+    return res.status(200).json({ success: true, campaignId: adId, metrics });
+  } catch (error) {
+    console.error("Sponsored campaign metrics load failed:", error?.message || error);
+    return res.status(500).json({ success: false, message: "Campaign reporting is temporarily unavailable." });
   }
 });
 
