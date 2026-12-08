@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { useFlutterwave, closePaymentModal } from "flutterwave-react-v3";
 import { addDoc, collection, getDocs, query, serverTimestamp, Timestamp, where } from "firebase/firestore";
+import { onAuthStateChanged } from "firebase/auth";
 import { useTranslation } from "react-i18next";
 import DashboardLayout from "../components/DashboardLayout";
 import { auth, db } from "../firebase";
@@ -168,7 +169,14 @@ function AdvertiserDashboard() {
     }
   }
 
-  useEffect(() => { void loadCampaigns(); }, []);
+  useEffect(() => {
+    // Wait for Firebase to restore the session before querying advertiser-owned campaigns.
+    // A one-time mount read can run while currentUser is still null and falsely show an empty list.
+    const unsubscribe = onAuthStateChanged(auth, () => {
+      void loadCampaigns();
+    });
+    return unsubscribe;
+  }, []);
 
   useEffect(() => {
     const start = new Date(form.startAt);
