@@ -83,7 +83,8 @@ app.use(
       // Requests without an Origin header (server-to-server,
       // curl, health checks) are allowed.
       const cloudflarePreviewOrigin =
-        /^https:\/\/(?:[a-f0-9]{8}|feat-advertising-feed-scale)\.inclura-web\.pages\.dev$/i.test(origin || "");
+        /^https:\/\/[a-z0-9-]+\.inclura-web\.pages\.dev$/i.test(origin || "") &&
+        origin !== "https://inclura-web.pages.dev";
 
       if (!origin || ALLOWED_ORIGINS.includes(origin) || cloudflarePreviewOrigin) {
         return callback(null, true);
