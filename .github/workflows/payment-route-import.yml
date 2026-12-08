@@ -97,4 +97,4 @@ jobs:
           distribution: temurin
           java-version: 21
       - name: Test advertising package Firestore security rules
-        run: npx --yes firebase-tools@latest emulators:exec --only firestore --project demo-inclura-advertising-rules "node --test backend/test/firestoreAdvertisingRules.test.js"
+        run: npx --yes firebase-tools@latest emulators:exec --only firestore --project demo-inclura-advertising-rules "node --test backend/test/firestoreAdvertisingRules.rules.js"
