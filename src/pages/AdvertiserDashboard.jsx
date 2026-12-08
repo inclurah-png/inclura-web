@@ -8,7 +8,8 @@ import { uploadAdvertisementMediaToCloudinary } from "../services/cloudinaryUplo
 import advertising from "../config/pricing/advertising";
 import { initializeAdvertisingPackagePayment, verifyAdvertisingPackagePayment } from "../services/advertisingPackagePayment";
 
-const cloudflarePreviewHost = /^(?:[a-f0-9]{8}|feat-advertising-feed-scale)\.inclura-web\.pages\.dev$/i.test(window.location.hostname);
+const previewHostname = window.location.hostname.toLowerCase();
+const cloudflarePreviewHost = previewHostname.endsWith(".inclura-web.pages.dev") && previewHostname !== "inclura-web.pages.dev";
 const defaultIfseApiBase = cloudflarePreviewHost
   ? "https://inclura-ifse-pr93-staging.onrender.com"
   : "https://inclura-ifse-backend.onrender.com";
