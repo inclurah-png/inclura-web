@@ -8,7 +8,11 @@ import { uploadAdvertisementMediaToCloudinary } from "../services/cloudinaryUplo
 import advertising from "../config/pricing/advertising";
 import { initializeAdvertisingPackagePayment, verifyAdvertisingPackagePayment } from "../services/advertisingPackagePayment";
 
-const IFSE_API_BASE = (import.meta.env.VITE_IFSE_API_BASE || "https://inclura-ifse-backend.onrender.com").replace(/\/+$/, "");
+const cloudflarePreviewHost = /^(?:[a-f0-9]{8}|feat-advertising-feed-scale)\.inclura-web\.pages\.dev$/i.test(window.location.hostname);
+const defaultIfseApiBase = cloudflarePreviewHost
+  ? "https://inclura-ifse-pr93-staging.onrender.com"
+  : "https://inclura-ifse-backend.onrender.com";
+const IFSE_API_BASE = (import.meta.env.VITE_IFSE_API_BASE || defaultIfseApiBase).replace(/\/+$/, "");
 
 const makeAdTxRef = (uid) => `INCLURA-AD-${uid || "USER"}-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
 
