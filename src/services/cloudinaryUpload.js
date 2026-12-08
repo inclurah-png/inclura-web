@@ -6,7 +6,7 @@ const IFSE_API_BASE = (
   isCloudflarePreview
     ? "https://inclura-ifse-pr93-staging.onrender.com"
     : (import.meta.env.VITE_IFSE_API_BASE || "https://inclura-ifse-backend.onrender.com")
-).replace(/\\/+$/, "");
+).replace(/\/+$/, "");
 
 const ALLOWED_IMAGE_TYPES = new Set([
   "image/jpeg",
