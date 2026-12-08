@@ -1853,5 +1853,11 @@ service cloud.firestore {
       allow delete: if ownsToken();
     }
 
+
+    // Sharded advertisement metrics are trusted-backend only; browser clients cannot read or write counters.
+    match /advertisementMetricShards/{shardId} {
+      allow read, write: if false;
+    }
+
   }
 }
