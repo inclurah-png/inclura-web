@@ -26,8 +26,26 @@ function toLocalInput(date) {
 function ResumePackagePayment({ campaign, onComplete }) {
   const [busy, setBusy] = useState(false);
   const [txRef, setTxRef] = useState(() => makeAdTxRef(auth.currentUser?.uid, campaign.id));
+  const [publicKey, setPublicKey] = useState("");
   const selected = advertising.find((item) => item.id === campaign.packageId && Number(item.usd) > 0);
-  const publicKey = import.meta.env.VITE_FLUTTERWAVE_PUBLIC_KEY || "";
+
+  useEffect(() => {
+    let active = true;
+    fetch("/api/checkout-config", { cache: "no-store" })
+      .then((response) => {
+        if (!response.ok) throw new Error("Checkout configuration is unavailable.");
+        return response.json();
+      })
+      .then((config) => {
+        if (active) setPublicKey(String(config.publicKey || "").trim());
+      })
+      .catch((error) => {
+        console.error("Flutterwave public checkout configuration could not be loaded:", error);
+        if (active) setPublicKey("");
+      });
+    return () => { active = false; };
+  }, []);
+
   const handler = useFlutterwave({
     public_key: publicKey,
     tx_ref: txRef,
