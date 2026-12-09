@@ -294,8 +294,10 @@ router.get("/receipt/:campaignId", limitPaymentVerification, async (req, res) =>
         checkout.paymentStatus !== "paid" || checkout.transactionId !== transactionId ||
         checkout.userId !== decoded.uid || checkout.campaignId !== campaignId ||
         checkout.packageId !== campaign.packageId || checkout.txRef !== txRef ||
+        Number(checkout.amount) !== Number(selected.usd) || checkout.currency !== "USD" ||
         lock.paymentStatus !== "paid" || lock.transactionId !== transactionId ||
-        lock.userId !== decoded.uid || lock.txRef !== txRef ||
+        lock.userId !== decoded.uid || lock.campaignId !== campaignId ||
+        lock.packageId !== campaign.packageId || lock.txRef !== txRef ||
         String(payment.currency || "").toUpperCase() !== "USD" ||
         Math.abs(Number(payment.amount) - Number(selected.usd)) > 0.01 ||
         Number(campaign.packagePriceUsd) !== Number(selected.usd) ||
