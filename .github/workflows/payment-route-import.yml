@@ -4,6 +4,8 @@ on:
   pull_request:
     paths:
       - "backend/**"
+      - "firestore.rules"
+      - "src/pages/AdvertiserDashboard.jsx"
       - "src/config/pricing/**"
       - ".github/workflows/payment-route-import.yml"
   push:
@@ -51,9 +53,13 @@ jobs:
           node --check backend/src/routes/paymentRoutes.js
           node --check backend/src/routes/advertisingPackageRoutes.js
           node --check backend/src/routes/advertisementsRoutes.js
+          node --check backend/src/services/advertisingPackageCheckoutLock.js
+          node --check backend/src/services/advertisingLocation.js
           node --check backend/src/routes/passkeyRoutes.js
           node --check backend/src/routes/adminVerificationRoutes.js
           node --check backend/src/services/premiumExpirySweeper.js
+      - name: Test advertising package checkout lock
+        run: node --test backend/test/advertisingPackageCheckoutLock.test.js backend/test/advertisingLocation.test.js
 
       - name: Import payment route and trusted pricing modules
         run: |
@@ -70,3 +76,25 @@ jobs:
             git commit -m "Remediate IFSE backend dependency vulnerabilities"
             git push origin "HEAD:${TARGET_BRANCH}"
           fi
+
+  firestore-advertising-rules:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - name: Install frontend dependencies and Firestore rules test helper
+        run: |
+          npm ci
+          npm install --no-save --package-lock=false @firebase/rules-unit-testing
+      - name: Set up Java for Firestore emulator
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 21
+      - name: Test advertising package Firestore security rules
+        run: npx --yes firebase-tools@latest emulators:exec --only firestore --project demo-inclura-advertising-rules "node --test backend/test/firestoreAdvertisingRules.rules.js"

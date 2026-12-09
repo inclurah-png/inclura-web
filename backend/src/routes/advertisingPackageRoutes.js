@@ -2,6 +2,8 @@ import express from "express";
 import { auth, firestore } from "../config/firebaseAdmin.js";
 import { limitPaymentVerification } from "../middleware/passkeyRateLimit.js";
 import advertising from "../../../src/config/pricing/advertising.js";
+import { assertAdvertisingCheckoutLock } from "../services/advertisingPackageCheckoutLock.js";
+import { normalizeAdvertisingLocation } from "../services/advertisingLocation.js";
 
 const router = express.Router();
 const packages = new Map(advertising.map((item) => [item.id, item]));
@@ -60,8 +62,9 @@ function validateCampaignPackage(campaign, selected, userId) {
   const end = campaign.endAt?.toDate ? campaign.endAt.toDate() : new Date(campaign.endAt);
   const actualDays = (end.getTime() - start.getTime()) / (24 * 60 * 60 * 1000);
   const states = Array.isArray(campaign.targeting?.states)
-    ? campaign.targeting.states.map((value) => String(value || "").trim().toLowerCase()).filter(Boolean)
+    ? campaign.targeting.states.map(normalizeAdvertisingLocation).filter(Boolean)
     : [];
+  const country = normalizeAdvertisingLocation(campaign.targeting?.country);
   const uniqueStates = new Set(states);
   const expectedStateCount = selected.id === "local" ? 1 : selected.id === "regional" ? 4 : 0;
   if (campaign.packageId !== selected.id || Number(campaign.budget) !== Number(selected.usd) ||
@@ -70,7 +73,7 @@ function validateCampaignPackage(campaign, selected, userId) {
       !Number.isFinite(start.getTime()) || !Number.isFinite(end.getTime()) ||
       Math.abs(actualDays - expectedDays) > 0.0001 ||
       (expectedStateCount > 0 && (states.length !== expectedStateCount || uniqueStates.size !== expectedStateCount)) ||
-      (expectedStateCount > 0 && !String(campaign.targeting?.country || "").trim())) {
+      (expectedStateCount > 0 && !country)) {
     const error = new Error("The campaign details do not match the selected package's price, duration or geographic coverage.");
     error.status = 409;
     throw error;
@@ -102,6 +105,7 @@ router.post("/initialize", limitPaymentVerification, async (req, res) => {
       return fail(res, 409, "This campaign must pass administrator content review before package payment.");
     }
     const checkoutRef = db.collection("advertisingPackageCheckouts").doc(txRef);
+    const checkoutLockRef = db.collection("advertisingPackageCheckoutLocks").doc(campaignId);
     const checkout = {
       txRef, campaignId, packageId, userId: decoded.uid,
       customerEmail: String(record.email || "").trim().toLowerCase(),
@@ -110,16 +114,22 @@ router.post("/initialize", limitPaymentVerification, async (req, res) => {
       createdAt: new Date(),
     };
     await db.runTransaction(async (transaction) => {
-      const existing = await transaction.get(checkoutRef);
+      const [existing, lockSnapshot] = await Promise.all([
+        transaction.get(checkoutRef), transaction.get(checkoutLockRef),
+      ]);
       if (existing.exists) {
         const prior = existing.data();
         if (prior.userId !== decoded.uid || prior.campaignId !== campaignId || prior.packageId !== packageId ||
             Number(prior.amount) !== checkout.amount || prior.paymentStatus !== "pending") {
           throw new Error("This checkout reference has already been used.");
         }
-        return;
       }
-      transaction.create(checkoutRef, checkout);
+      assertAdvertisingCheckoutLock(lockSnapshot.exists ? lockSnapshot.data() : null, checkout);
+      if (!existing.exists) transaction.create(checkoutRef, checkout);
+      if (!lockSnapshot.exists) transaction.create(checkoutLockRef, {
+        txRef, campaignId, packageId, userId: decoded.uid,
+        paymentStatus: "pending", createdAt: checkout.createdAt, updatedAt: checkout.createdAt,
+      });
     });
     return res.status(200).json({ success: true, txRef, amount: checkout.amount, currency: checkout.currency, email: checkout.customerEmail });
   } catch (error) {
@@ -144,6 +154,7 @@ router.post("/verify", limitPaymentVerification, async (req, res) => {
     if (!process.env.FLW_SECRET_KEY) return fail(res, 503, "Flutterwave verification is not configured on the server.");
     const db = firestore();
     const checkoutRef = db.collection("advertisingPackageCheckouts").doc(txRef);
+    const checkoutLockRef = db.collection("advertisingPackageCheckoutLocks").doc(campaignId);
     const campaignRef = db.collection("advertisements").doc(campaignId);
     const checkoutSnapshot = await checkoutRef.get();
     if (!checkoutSnapshot.exists) return fail(res, 404, "No server-created checkout matches this reference.");
@@ -183,13 +194,16 @@ router.post("/verify", limitPaymentVerification, async (req, res) => {
     const paymentRef = db.collection("advertisingPackagePayments").doc(transactionId);
     const now = new Date();
     await db.runTransaction(async (transaction) => {
-      const [currentCheckout, currentCampaign, existingPayment] = await Promise.all([
-        transaction.get(checkoutRef), transaction.get(campaignRef), transaction.get(paymentRef),
+      const [currentCheckout, currentCampaign, existingPayment, lockSnapshot] = await Promise.all([
+        transaction.get(checkoutRef), transaction.get(campaignRef), transaction.get(paymentRef), transaction.get(checkoutLockRef),
       ]);
       if (!currentCheckout.exists || !currentCampaign.exists) throw new Error("The checkout or campaign no longer exists.");
       const current = currentCheckout.data();
       const campaign = currentCampaign.data();
       const samePaymentReplay = campaign.paymentStatus === "paid" && campaign.paymentId === transactionId;
+      assertAdvertisingCheckoutLock(lockSnapshot.exists ? lockSnapshot.data() : null, current, {
+        allowPaidReplay: samePaymentReplay, transactionId,
+      });
       if (current.userId !== decoded.uid || current.campaignId !== campaignId || current.packageId !== packageId ||
           Number(current.amount) !== Number(selected.usd) ||
           campaign.advertiserId !== decoded.uid || campaign.packageId !== packageId ||
@@ -222,6 +236,10 @@ router.post("/verify", limitPaymentVerification, async (req, res) => {
       }, { merge: true });
       transaction.set(checkoutRef, {
         paymentStatus: "paid", transactionId, verifiedByServer: true, paidAt: now,
+      }, { merge: true });
+      transaction.set(checkoutLockRef, {
+        txRef, campaignId, packageId, userId: decoded.uid,
+        paymentStatus: "paid", transactionId, paidAt: now, updatedAt: now,
       }, { merge: true });
     });
     return res.status(200).json({ success: true, verified: true, transactionId, campaignId, message: "Advertising package payment confirmed. Your cleared campaign is now scheduled for delivery." });

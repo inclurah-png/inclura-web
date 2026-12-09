@@ -1,10 +1,7 @@
 import { auth } from "../firebase";
 
-const IFSE_API_URL = (
-  import.meta.env.VITE_IFSE_API_URL ||
-  import.meta.env.VITE_IFSE_API_BASE ||
-  "https://inclura-ifse-backend.onrender.com"
-).replace(/\/+$/, "");
+// All Inclura Flutterwave transactions use the canonical IFSE backend.
+const IFSE_API_URL = "https://inclura-ifse-backend.onrender.com";
 
 async function request(path, payload) {
   const user = auth.currentUser;

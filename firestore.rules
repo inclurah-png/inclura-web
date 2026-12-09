@@ -912,6 +912,20 @@ service cloud.firestore {
       }
     }
 
+    // Package checkout locks, gateway intents and confirmed package payments are backend-only.
+    // Browser clients cannot reserve, inspect, or alter payment state.
+    match /advertisingPackageCheckoutLocks/{campaignId} {
+      allow read, write: if false;
+    }
+
+    match /advertisingPackageCheckouts/{checkoutId} {
+      allow read, write: if false;
+    }
+
+    match /advertisingPackagePayments/{paymentId} {
+      allow read, write: if false;
+    }
+
     // Advertising records are owned by the submitting advertiser and moderated by administrators.
     match /advertisements/{advertisementId} {
       allow get: if isActiveAccount()
