@@ -3,6 +3,7 @@ import { timingSafeEqual } from "node:crypto";
 import { limitPaymentVerification } from "../middleware/passkeyRateLimit.js";
 import { auth, firestore } from "../config/firebaseAdmin.js";
 import { assertAdvertisingCheckoutLock } from "../services/advertisingPackageCheckoutLock.js";
+import { assertPreviewUsesSandbox } from "../services/flutterwaveEnvironment.js";
 import creator from "../../../src/config/pricing/creator.js";
 import group from "../../../src/config/pricing/group.js";
 import organization from "../../../src/config/pricing/organization.js";
@@ -155,6 +156,7 @@ router.post("/flutterwave/webhook", async (req, res) => {
     const advertisingCheckoutRef = database.collection("advertisingPackageCheckouts").doc(reference);
     const advertisingCheckoutSnapshot = await advertisingCheckoutRef.get();
     if (advertisingCheckoutSnapshot.exists) {
+      try { assertPreviewUsesSandbox(); } catch (error) { return res.status(error.status || 503).json({ received: false, message: error.message }); }
       const checkout = advertisingCheckoutSnapshot.data() || {};
       const campaignRef = database.collection("advertisements").doc(String(checkout.campaignId || ""));
       const checkoutLockRef = database.collection("advertisingPackageCheckoutLocks").doc(String(checkout.campaignId || ""));
