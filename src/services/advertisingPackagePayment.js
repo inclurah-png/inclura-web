@@ -3,7 +3,8 @@ import { auth } from "../firebase";
 async function getIFSEApiUrl() {
   const response = await fetch("/api/checkout-config", { cache: "no-store" });
   const config = await response.json().catch(() => ({}));
-  const apiUrl = String(config.apiBaseUrl || "").trim().replace(/\\/+$/, "");
+  let apiUrl = String(config.apiBaseUrl || "").trim();
+  while (apiUrl.endsWith("/")) apiUrl = apiUrl.slice(0, -1);
   if (!response.ok || !apiUrl) {
     throw new Error("Secure payment backend is not configured for this environment. No payment has been taken.");
   }
