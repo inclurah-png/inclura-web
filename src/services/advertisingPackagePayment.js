@@ -26,3 +26,19 @@ export function initializeAdvertisingPackagePayment(payload) {
 export function verifyAdvertisingPackagePayment(payload) {
   return request("verify", payload);
 }
+
+export async function getAdvertisingPackageReceipt(campaignId) {
+  const user = auth.currentUser;
+  if (!user) throw new Error("Please sign in again to retrieve your advertising receipt.");
+  const token = await user.getIdToken();
+  const response = await fetch(`${IFSE_API_URL}/api/advertising-packages/receipt/${encodeURIComponent(campaignId)}`, {
+    method: "GET",
+    headers: { Authorization: `Bearer ${token}` },
+    cache: "no-store",
+  });
+  const result = await response.json().catch(() => ({}));
+  if (!response.ok || result.success !== true || !result.receipt) {
+    throw new Error(result.message || "The verified advertising receipt could not be retrieved.");
+  }
+  return result.receipt;
+}
