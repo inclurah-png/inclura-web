@@ -9,12 +9,8 @@ import { uploadAdvertisementMediaToCloudinary } from "../services/cloudinaryUplo
 import advertising from "../config/pricing/advertising";
 import { initializeAdvertisingPackagePayment, verifyAdvertisingPackagePayment } from "../services/advertisingPackagePayment";
 
-const previewHostname = window.location.hostname.toLowerCase();
-const cloudflarePreviewHost = previewHostname.endsWith(".inclura-web.pages.dev") && previewHostname !== "inclura-web.pages.dev";
-const defaultIfseApiBase = cloudflarePreviewHost
-  ? "https://inclura-ifse-pr93-staging.onrender.com"
-  : "https://inclura-ifse-backend.onrender.com";
-const IFSE_API_BASE = (cloudflarePreviewHost ? defaultIfseApiBase : (import.meta.env.VITE_IFSE_API_BASE || defaultIfseApiBase)).replace(/\/+$/, "");
+// Advertiser reporting and payment tracing use the same canonical IFSE backend.
+const IFSE_API_BASE = "https://inclura-ifse-backend.onrender.com";
 
 const makeAdTxRef = (uid, campaignId) => `INCLURA-AD-${uid || "USER"}-${campaignId || "CAMPAIGN"}`;
 
@@ -29,9 +25,7 @@ function ResumePackagePayment({ campaign, onComplete }) {
   // VITE_ variables are injected by Vite at build time. Use that configured public key first;
   // the Pages Function endpoint is only a runtime fallback for environments that expose it.
   const configuredBuildPublicKey = String(import.meta.env.VITE_FLUTTERWAVE_PUBLIC_KEY || "").trim();
-  const buildPublicKey = cloudflarePreviewHost && !/^FLWPUBK_TEST-/i.test(configuredBuildPublicKey)
-    ? ""
-    : configuredBuildPublicKey;
+  const buildPublicKey = configuredBuildPublicKey;
   const [publicKey, setPublicKey] = useState(buildPublicKey);
   const selected = advertising.find((item) => item.id === campaign.packageId && Number(item.usd) > 0);
 
@@ -44,7 +38,7 @@ function ResumePackagePayment({ campaign, onComplete }) {
       })
       .then((config) => {
         const runtimePublicKey = String(config.publicKey || "").trim();
-        if (active && runtimePublicKey && (!cloudflarePreviewHost || /^FLWPUBK_TEST-/i.test(runtimePublicKey))) setPublicKey(runtimePublicKey);
+        if (active && runtimePublicKey) setPublicKey(runtimePublicKey);
       })
       .catch((error) => {
         console.error("Flutterwave public checkout configuration could not be loaded:", error);
