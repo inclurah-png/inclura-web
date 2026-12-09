@@ -89,11 +89,8 @@ function toLocalInput(date) {
 function ResumePackagePayment({ campaign, onComplete }) {
   const [busy, setBusy] = useState(false);
   const [txRef, setTxRef] = useState(() => makeAdTxRef(auth.currentUser?.uid, campaign.id));
-  // VITE_ variables are injected by Vite at build time. Use that configured public key first;
-  // the Pages Function endpoint is only a runtime fallback for environments that expose it.
-  const configuredBuildPublicKey = String(import.meta.env.VITE_FLUTTERWAVE_PUBLIC_KEY || "").trim();
-  const buildPublicKey = configuredBuildPublicKey;
-  const [publicKey, setPublicKey] = useState(buildPublicKey);
+  // Runtime Pages config enforces sandbox credentials on preview deployments.
+  const [publicKey, setPublicKey] = useState("");
   const selected = advertising.find((item) => item.id === campaign.packageId && Number(item.usd) > 0);
 
   useEffect(() => {
@@ -105,7 +102,11 @@ function ResumePackagePayment({ campaign, onComplete }) {
       })
       .then((config) => {
         const runtimePublicKey = String(config.publicKey || "").trim();
-        if (active && runtimePublicKey) setPublicKey(runtimePublicKey);
+        const runtimeApiBaseUrl = String(config.apiBaseUrl || "").trim();
+        if (!runtimePublicKey || !runtimeApiBaseUrl) {
+          throw new Error("Secure checkout is not configured for this environment.");
+        }
+        if (active) setPublicKey(runtimePublicKey);
       })
       .catch((error) => {
         console.error("Flutterwave public checkout configuration could not be loaded:", error);
