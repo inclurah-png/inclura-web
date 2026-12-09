@@ -12,7 +12,8 @@ export async function onRequestGet({ request, env }) {
     ? (configuredPublicKey.startsWith("FLWPUBK_TEST-") ? configuredPublicKey : "")
     : configuredPublicKey;
 
-  const configuredApiBaseUrl = String(env.IFSE_API_BASE_URL || "").trim().replace(/\\/+$/, "");
+  let configuredApiBaseUrl = String(env.IFSE_API_BASE_URL || "").trim();
+  while (configuredApiBaseUrl.endsWith("/")) configuredApiBaseUrl = configuredApiBaseUrl.slice(0, -1);
   const apiBaseUrl = isPreview
     ? configuredApiBaseUrl
     : (configuredApiBaseUrl || "https://inclura-ifse-backend.onrender.com");
