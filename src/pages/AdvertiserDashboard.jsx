@@ -28,7 +28,10 @@ function ResumePackagePayment({ campaign, onComplete }) {
   const [txRef, setTxRef] = useState(() => makeAdTxRef(auth.currentUser?.uid, campaign.id));
   // VITE_ variables are injected by Vite at build time. Use that configured public key first;
   // the Pages Function endpoint is only a runtime fallback for environments that expose it.
-  const buildPublicKey = String(import.meta.env.VITE_FLUTTERWAVE_PUBLIC_KEY || "").trim();
+  const configuredBuildPublicKey = String(import.meta.env.VITE_FLUTTERWAVE_PUBLIC_KEY || "").trim();
+  const buildPublicKey = cloudflarePreviewHost && !/^FLWPUBK_TEST-/i.test(configuredBuildPublicKey)
+    ? ""
+    : configuredBuildPublicKey;
   const [publicKey, setPublicKey] = useState(buildPublicKey);
   const selected = advertising.find((item) => item.id === campaign.packageId && Number(item.usd) > 0);
 
@@ -41,7 +44,7 @@ function ResumePackagePayment({ campaign, onComplete }) {
       })
       .then((config) => {
         const runtimePublicKey = String(config.publicKey || "").trim();
-        if (active && runtimePublicKey) setPublicKey(runtimePublicKey);
+        if (active && runtimePublicKey && (!cloudflarePreviewHost || /^FLWPUBK_TEST-/i.test(runtimePublicKey))) setPublicKey(runtimePublicKey);
       })
       .catch((error) => {
         console.error("Flutterwave public checkout configuration could not be loaded:", error);
