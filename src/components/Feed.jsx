@@ -140,6 +140,27 @@ function isPlaceholderUserName(name) {
   );
 }
 
+function getDynamicSponsoredAdSlot(postIndex, adCount, userId = "") {
+  if (!Number.isInteger(postIndex) || adCount <= 0) return -1;
+
+  // Stable per member for the session: vary both the first placement and
+  // spacing so sponsored posts are not locked to the sixth organic post.
+  let hash = 2166136261;
+  const seed = String(userId || "inclura-community");
+  for (let index = 0; index < seed.length; index += 1) {
+    hash ^= seed.charCodeAt(index);
+    hash = Math.imul(hash, 16777619);
+  }
+  const normalized = hash >>> 0;
+  const firstPlacement = 4 + (normalized % 3); // after 4–6 organic posts
+  const spacing = 5 + ((normalized >>> 3) % 4); // then every 5–8 posts
+  const position = postIndex + 1;
+  if (position < firstPlacement || (position - firstPlacement) % spacing !== 0) {
+    return -1;
+  }
+  return Math.floor((position - firstPlacement) / spacing) % adCount;
+}
+
 function Feed() {
   const [posts, setPosts] = useState([]);
   const [lastVisible, setLastVisible] = useState(null);
@@ -942,6 +963,10 @@ function Feed() {
     accessibilityProfile?.speechImpairment
   );
 
+  // Accessibility preferences are deliberately presentation-only. They are
+  // never sent to the ad service or used to determine campaign eligibility.
+  const availableSponsoredAds = sponsoredAds.filter(Boolean);
+
   return (
     <div
       className="inclura-feed-full-width"
@@ -1014,6 +1039,15 @@ function Feed() {
               ? post.userReactions?.[
                   auth.currentUser.uid
                 ]
+              : null;
+
+            const sponsoredAdSlot = getDynamicSponsoredAdSlot(
+              index,
+              availableSponsoredAds.length,
+              auth.currentUser?.uid || ""
+            );
+            const sponsoredAd = sponsoredAdSlot >= 0
+              ? availableSponsoredAds[sponsoredAdSlot]
               : null;
 
             return (
@@ -1544,10 +1578,10 @@ function Feed() {
 
                 <CommentBox postId={post.id} />
               </article>
-              {(index + 1) % 6 === 0 && sponsoredAds[Math.floor(index / 6)] && (
+              {sponsoredAd && (
                 <SponsoredAdCard
-                  key={sponsoredAds[Math.floor(index / 6)].id}
-                  ad={sponsoredAds[Math.floor(index / 6)]}
+                  key={sponsoredAd.id}
+                  ad={sponsoredAd}
                   onHidden={(adId) => setSponsoredAds((previous) => previous.map((item) => item?.id === adId ? null : item))}
                   fontScale={fontScale}
                   highContrast={highContrast}
