@@ -250,4 +250,90 @@ router.post("/verify", limitPaymentVerification, async (req, res) => {
   }
 });
 
+
+router.get("/receipt/:campaignId", limitPaymentVerification, async (req, res) => {
+  try {
+    const { decoded, record } = await verifiedUser(req);
+    const campaignId = String(req.params?.campaignId || "");
+    if (!/^[A-Za-z0-9_-]{10,150}$/.test(campaignId)) {
+      return fail(res, 400, "A valid campaign reference is required.");
+    }
+
+    const db = firestore();
+    const campaignSnapshot = await db.collection("advertisements").doc(campaignId).get();
+    if (!campaignSnapshot.exists) return fail(res, 404, "Advertising campaign not found.");
+    const campaign = campaignSnapshot.data() || {};
+    if (campaign.advertiserId !== decoded.uid) {
+      return fail(res, 403, "This receipt belongs to another advertiser.");
+    }
+    const transactionId = String(campaign.paymentId || "");
+    const txRef = String(campaign.paymentReference || "");
+    if (campaign.paymentStatus !== "paid" || campaign.status !== "approved" ||
+        !/^\\d{1,30}$/.test(transactionId) || !/^[A-Za-z0-9_-]{12,150}$/.test(txRef)) {
+      return fail(res, 409, "A verified successful payment is required before a receipt can be issued.");
+    }
+
+    const [paymentSnapshot, checkoutSnapshot, lockSnapshot] = await Promise.all([
+      db.collection("advertisingPackagePayments").doc(transactionId).get(),
+      db.collection("advertisingPackageCheckouts").doc(txRef).get(),
+      db.collection("advertisingPackageCheckoutLocks").doc(campaignId).get(),
+    ]);
+    if (!paymentSnapshot.exists || !checkoutSnapshot.exists || !lockSnapshot.exists) {
+      return fail(res, 409, "The verified payment record is incomplete. Contact Inclura support.");
+    }
+
+    const payment = paymentSnapshot.data() || {};
+    const checkout = checkoutSnapshot.data() || {};
+    const lock = lockSnapshot.data() || {};
+    const selected = fixedPackage(campaign.packageId);
+    const accountEmail = String(record.email || "").trim().toLowerCase();
+    if (payment.verifiedByServer !== true || payment.paymentStatus !== "paid" ||
+        payment.gateway !== "flutterwave" || String(payment.transactionId) !== transactionId ||
+        payment.userId !== decoded.uid || payment.campaignId !== campaignId ||
+        payment.packageId !== campaign.packageId || payment.txRef !== txRef ||
+        checkout.paymentStatus !== "paid" || checkout.transactionId !== transactionId ||
+        checkout.userId !== decoded.uid || checkout.campaignId !== campaignId ||
+        checkout.packageId !== campaign.packageId || checkout.txRef !== txRef ||
+        lock.paymentStatus !== "paid" || lock.transactionId !== transactionId ||
+        lock.userId !== decoded.uid || lock.txRef !== txRef ||
+        String(payment.currency || "").toUpperCase() !== "USD" ||
+        Math.abs(Number(payment.amount) - Number(selected.usd)) > 0.01 ||
+        Number(campaign.packagePriceUsd) !== Number(selected.usd) ||
+        !accountEmail || String(checkout.customerEmail || "").trim().toLowerCase() !== accountEmail) {
+      return fail(res, 409, "The payment records do not match this advertiser, campaign and package.");
+    }
+
+    const paidAtValue = payment.paidAt || campaign.paidAt || payment.createdAt;
+    const paidAt = paidAtValue?.toDate ? paidAtValue.toDate() : new Date(paidAtValue);
+    if (!Number.isFinite(paidAt.getTime())) {
+      return fail(res, 409, "The verified payment date is unavailable. Contact Inclura support.");
+    }
+
+    return res.status(200).json({
+      success: true,
+      receipt: {
+        receiptNumber: `INCLURA-AD-${transactionId}`,
+        status: "PAID — VERIFIED",
+        issuedAt: new Date().toISOString(),
+        paidAt: paidAt.toISOString(),
+        advertiserName: String(campaign.advertiserName || record.displayName || accountEmail).slice(0, 120),
+        advertiserEmail: accountEmail,
+        campaignId,
+        campaignTitle: String(campaign.title || "Advertising campaign").slice(0, 200),
+        packageName: String(selected.name || selected.id),
+        packageDuration: String(selected.duration || ""),
+        amount: Number(payment.amount),
+        currency: "USD",
+        paymentProvider: "Flutterwave",
+        transactionId,
+        paymentReference: txRef,
+      },
+    });
+  } catch (error) {
+    const status = Number.isInteger(error.status) ? error.status : 500;
+    if (status === 500) console.error("Advertising package receipt retrieval failed:", error);
+    return fail(res, status, status === 500 ? "The advertising payment receipt could not be retrieved." : error.message);
+  }
+});
+
 export default router;
