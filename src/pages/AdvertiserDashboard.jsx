@@ -441,6 +441,8 @@ function AdvertiserDashboard() {
                 <span>Package: {campaign.packageId || "Legacy campaign"}</span>
                 <span>Package price: USD {Number(campaign.packagePriceUsd || campaign.budget || 0).toLocaleString()}</span>
                 <span>Payment: {campaign.paymentStatus || "Not recorded"}</span>
+                {campaign.paymentStatus === "paid" && campaign.paymentReference && <span>Flutterwave reference: {campaign.paymentReference}</span>}
+                {campaign.paymentStatus === "paid" && campaign.paymentId && <span>Flutterwave transaction ID: {campaign.paymentId}</span>}
                 <span>Impressions: {campaign.packageMetricsUnavailable ? "—" : Number(campaign.impressions || 0).toLocaleString()}</span>
                 <span>Clicks: {campaign.packageMetricsUnavailable ? "—" : Number(campaign.clicks || 0).toLocaleString()}</span>
                 <span>CTR: {!campaign.packageMetricsUnavailable && Number(campaign.impressions || 0) > 0 ? ((Number(campaign.clicks || 0) / Number(campaign.impressions || 0)) * 100).toFixed(2) + "%" : "—"}</span>
