@@ -152,7 +152,6 @@ router.post("/verify", limitPaymentVerification, async (req, res) => {
       return fail(res, 400, "Valid campaign, checkout and Flutterwave transaction references are required.");
     }
     if (!process.env.FLW_SECRET_KEY) return fail(res, 503, "Flutterwave verification is not configured on the server.");
-    try { assertPreviewUsesSandbox(); } catch (error) { return fail(res, error.status || 503, error.message); }
     const db = firestore();
     const checkoutRef = db.collection("advertisingPackageCheckouts").doc(txRef);
     const checkoutLockRef = db.collection("advertisingPackageCheckoutLocks").doc(campaignId);
