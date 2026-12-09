@@ -26,7 +26,10 @@ function toLocalInput(date) {
 function ResumePackagePayment({ campaign, onComplete }) {
   const [busy, setBusy] = useState(false);
   const [txRef, setTxRef] = useState(() => makeAdTxRef(auth.currentUser?.uid, campaign.id));
-  const [publicKey, setPublicKey] = useState("");
+  // VITE_ variables are injected by Vite at build time. Use that configured public key first;
+  // the Pages Function endpoint is only a runtime fallback for environments that expose it.
+  const buildPublicKey = String(import.meta.env.VITE_FLUTTERWAVE_PUBLIC_KEY || "").trim();
+  const [publicKey, setPublicKey] = useState(buildPublicKey);
   const selected = advertising.find((item) => item.id === campaign.packageId && Number(item.usd) > 0);
 
   useEffect(() => {
@@ -37,11 +40,12 @@ function ResumePackagePayment({ campaign, onComplete }) {
         return response.json();
       })
       .then((config) => {
-        if (active) setPublicKey(String(config.publicKey || "").trim());
+        const runtimePublicKey = String(config.publicKey || "").trim();
+        if (active && runtimePublicKey) setPublicKey(runtimePublicKey);
       })
       .catch((error) => {
         console.error("Flutterwave public checkout configuration could not be loaded:", error);
-        if (active) setPublicKey("");
+        // Keep the build-time public key if the optional runtime endpoint is unavailable.
       });
     return () => { active = false; };
   }, []);
