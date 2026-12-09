@@ -268,8 +268,8 @@ router.get("/receipt/:campaignId", limitPaymentVerification, async (req, res) =>
     }
     const transactionId = String(campaign.paymentId || "");
     const txRef = String(campaign.paymentReference || "");
-    if (campaign.paymentStatus !== "paid" || campaign.status !== "approved" ||
-        !/^\\d{1,30}$/.test(transactionId) || !/^[A-Za-z0-9_-]{12,150}$/.test(txRef)) {
+    if (campaign.paymentStatus !== "paid" ||
+        !/^\d{1,30}$/.test(transactionId) || !/^[A-Za-z0-9_-]{12,150}$/.test(txRef)) {
       return fail(res, 409, "A verified successful payment is required before a receipt can be issued.");
     }
 
