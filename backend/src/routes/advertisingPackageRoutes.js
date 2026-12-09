@@ -4,6 +4,7 @@ import { limitPaymentVerification } from "../middleware/passkeyRateLimit.js";
 import advertising from "../../../src/config/pricing/advertising.js";
 import { assertAdvertisingCheckoutLock } from "../services/advertisingPackageCheckoutLock.js";
 import { normalizeAdvertisingLocation } from "../services/advertisingLocation.js";
+import { assertPreviewUsesSandbox } from "../services/flutterwaveEnvironment.js";
 
 const router = express.Router();
 const packages = new Map(advertising.map((item) => [item.id, item]));
@@ -91,6 +92,7 @@ router.post("/initialize", limitPaymentVerification, async (req, res) => {
       return fail(res, 400, "A valid campaign and checkout reference are required.");
     }
     if (!process.env.FLW_SECRET_KEY) return fail(res, 503, "Flutterwave is not configured on the server.");
+    try { assertPreviewUsesSandbox(); } catch (error) { return fail(res, error.status || 503, error.message); }
     const db = firestore();
     const campaignRef = db.collection("advertisements").doc(campaignId);
     const campaignSnapshot = await campaignRef.get();
@@ -152,6 +154,7 @@ router.post("/verify", limitPaymentVerification, async (req, res) => {
       return fail(res, 400, "Valid campaign, checkout and Flutterwave transaction references are required.");
     }
     if (!process.env.FLW_SECRET_KEY) return fail(res, 503, "Flutterwave verification is not configured on the server.");
+    try { assertPreviewUsesSandbox(); } catch (error) { return fail(res, error.status || 503, error.message); }
     const db = firestore();
     const checkoutRef = db.collection("advertisingPackageCheckouts").doc(txRef);
     const checkoutLockRef = db.collection("advertisingPackageCheckoutLocks").doc(campaignId);
