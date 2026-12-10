@@ -1,6 +1,6 @@
 import express from "express";
 import { auth, firestore } from "../config/firebaseAdmin.js";
-import { FEED_PAGE_SIZE, isEligibleCampaign } from "../services/advertisementFeed.js";
+import { FEED_PAGE_SIZE, FEED_SCAN_BATCH_SIZE, MAX_FEED_SCAN_BATCHES, campaignFairnessScore, isEligibleCampaign } from "../services/advertisementFeed.js";
 import { getPaidPackageAdvertisementMetrics, recordPaidPackageAdvertisementEvent } from "../services/advertisementMetrics.js";
 
 const router = express.Router();
@@ -73,62 +73,102 @@ router.get("/feed", requireAdUser, async (req, res) => {
       .where("endAt", ">", now)
       .orderBy("startAt", "asc")
       .orderBy("endAt", "asc");
-    const indexedQuery = cursorSnapshot?.exists
-      ? activeQuery.startAfter(cursorSnapshot)
-      : activeQuery;
 
-    let campaignsSnapshot;
-    try {
-      campaignsSnapshot = await indexedQuery.limit(FEED_PAGE_SIZE).get();
-      if (campaignsSnapshot.empty && lastCampaignId) {
-        campaignsSnapshot = await activeQuery.limit(FEED_PAGE_SIZE).get();
+    const approvedQuery = db.collection("advertisements")
+      .where("status", "==", "approved");
+    let scanCursor = cursorSnapshot?.exists ? cursorSnapshot : null;
+    let wrappedToStart = false;
+    let compatibilityQuery = false;
+    let lastScannedCampaignId = "";
+    let member = {};
+    const eligibleById = new Map();
+
+    const memberSnapshot = await db.collection("users").doc(uid).get();
+    member = memberSnapshot.exists ? memberSnapshot.data() || {} : {};
+
+    // Scan bounded pages until five eligible ads are found or the safety cap is reached.
+    // Persist the last evaluated campaign, not merely the last returned campaign, so
+    // ineligible candidates cannot permanently hide eligible campaigns later in the queue.
+    for (let page = 0; page < MAX_FEED_SCAN_BATCHES && eligibleById.size < FEED_PAGE_SIZE; page += 1) {
+      let pageQuery = compatibilityQuery ? approvedQuery : activeQuery;
+      if (scanCursor) pageQuery = pageQuery.startAfter(scanCursor);
+
+      let pageSnapshot;
+      try {
+        pageSnapshot = await pageQuery.limit(FEED_SCAN_BATCH_SIZE).get();
+      } catch (queryError) {
+        const errorCode = String(queryError?.code || "").toLowerCase();
+        const missingIndex = errorCode === "9" || errorCode.includes("failed-precondition");
+        if (!missingIndex || compatibilityQuery) throw queryError;
+        console.warn("Sponsored feed index is not ready; using bounded compatibility query.");
+        compatibilityQuery = true;
+        pageQuery = approvedQuery;
+        if (scanCursor) pageQuery = pageQuery.startAfter(scanCursor);
+        pageSnapshot = await pageQuery.limit(FEED_SCAN_BATCH_SIZE).get();
       }
-    } catch (queryError) {
-      // Keep the endpoint available while a newly deployed composite index builds.
-      // This fallback is still bounded and cursor-paginated.
-      const errorCode = String(queryError?.code || "").toLowerCase();
-      const missingIndex = errorCode === "9" || errorCode.includes("failed-precondition");
-      if (!missingIndex) throw queryError;
-      console.warn("Sponsored feed index is not ready; using bounded compatibility query.");
-      const approvedQuery = db.collection("advertisements")
-        .where("status", "==", "approved");
-      const fallbackQuery = cursorSnapshot?.exists
-        ? approvedQuery.startAfter(cursorSnapshot)
-        : approvedQuery;
-      campaignsSnapshot = await fallbackQuery.limit(FEED_PAGE_SIZE).get();
-      if (campaignsSnapshot.empty && lastCampaignId) {
-        campaignsSnapshot = await approvedQuery.limit(FEED_PAGE_SIZE).get();
+
+      if (pageSnapshot.empty) {
+        if (scanCursor && !wrappedToStart) {
+          scanCursor = null;
+          wrappedToStart = true;
+          continue;
+        }
+        break;
+      }
+
+      const candidateIds = pageSnapshot.docs.map((item) => item.id);
+      const hiddenSnapshot = await db.collection("adUserPreferences").doc(uid)
+        .collection("hiddenAds").where("adId", "in", candidateIds).get();
+      const hidden = new Set(hiddenSnapshot.docs.map((item) => item.id));
+      const eligibleInQueryOrder = [];
+      for (const item of pageSnapshot.docs) {
+        const ad = { id: item.id, ...item.data() };
+        if (isEligibleCampaign(ad, {
+          uid, hidden, now, dayKey,
+          memberCountry: member.country,
+          memberState: member.state,
+        })) {
+          eligibleInQueryOrder.push({ ad, document: item });
+          // Stop at the fifth eligible campaign. Advancing farther would skip
+          // eligible ads that were fetched but not included in this response.
+          if (eligibleById.size + eligibleInQueryOrder.length >= FEED_PAGE_SIZE) break;
+        }
+      }
+
+      for (const entry of eligibleInQueryOrder) eligibleById.set(entry.ad.id, entry.ad);
+      const reachedResponseLimit = eligibleById.size >= FEED_PAGE_SIZE;
+      const lastDocument = reachedResponseLimit
+        ? eligibleInQueryOrder[eligibleInQueryOrder.length - 1].document
+        : pageSnapshot.docs[pageSnapshot.docs.length - 1];
+      scanCursor = lastDocument;
+      lastScannedCampaignId = lastDocument.id;
+      if (reachedResponseLimit) break;
+
+      if (pageSnapshot.docs.length < FEED_SCAN_BATCH_SIZE) {
+        if (cursorSnapshot?.exists && !wrappedToStart) {
+          scanCursor = null;
+          wrappedToStart = true;
+        } else {
+          break;
+        }
       }
     }
 
-    const candidateIds = campaignsSnapshot.docs.map((item) => item.id);
-    const [hiddenSnapshot, memberSnapshot] = await Promise.all([
-      candidateIds.length
-        ? db.collection("adUserPreferences").doc(uid).collection("hiddenAds")
-          .where("adId", "in", candidateIds).get()
-        : Promise.resolve({ docs: [] }),
-      db.collection("users").doc(uid).get(),
-    ]);
-    const hidden = new Set(hiddenSnapshot.docs.map((item) => item.id));
-    const member = memberSnapshot.exists ? memberSnapshot.data() || {} : {};
-    const campaigns = campaignsSnapshot.docs
-      .map((item) => ({ id: item.id, ...item.data() }))
-      .filter((ad) => isEligibleCampaign(ad, {
-        uid, hidden, now, dayKey,
-        memberCountry: member.country,
-        memberState: member.state,
-      }))
-      .sort((a, b) => {
-        const deliveryDifference = Number(a.impressions || 0) - Number(b.impressions || 0);
-        if (deliveryDifference !== 0) return deliveryDifference;
-        const aTime = asDate(a.approvedAt || a.createdAt)?.getTime() || 0;
-        const bTime = asDate(b.approvedAt || b.createdAt)?.getTime() || 0;
-        return aTime - bTime;
-      });
+    const campaigns = [...eligibleById.values()].sort((a, b) => {
+      // Fixed-price package counters live in sharded metric documents; the
+      // campaign.impressions field is not authoritative for those campaigns.
+      // Stable per-member/day hashing gives campaigns varied, repeatable order.
+      const scoreDifference = campaignFairnessScore(uid, dayKey, a.id)
+        - campaignFairnessScore(uid, dayKey, b.id);
+      if (scoreDifference !== 0) return scoreDifference;
+      const aTime = asDate(a.approvedAt || a.createdAt)?.getTime() || 0;
+      const bTime = asDate(b.approvedAt || b.createdAt)?.getTime() || 0;
+      return aTime - bTime;
+    });
 
-    if (campaignsSnapshot.docs.length) {
+    if (lastScannedCampaignId) {
       await feedStateRef.set({
-        lastCampaignId: campaignsSnapshot.docs[campaignsSnapshot.docs.length - 1].id,
+        lastCampaignId: lastScannedCampaignId,
         updatedAt: now,
       }, { merge: true });
     }

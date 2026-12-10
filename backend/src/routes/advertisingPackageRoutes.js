@@ -4,8 +4,15 @@ import { limitPaymentVerification } from "../middleware/passkeyRateLimit.js";
 import advertising from "../../../src/config/pricing/advertising.js";
 import { assertAdvertisingCheckoutLock } from "../services/advertisingPackageCheckoutLock.js";
 import { normalizeAdvertisingLocation } from "../services/advertisingLocation.js";
+import { buildVerifiedAdvertisingReceipt } from "../services/advertisingPackageReceipt.js";
+import { getRecoverableFlutterwaveTransaction } from "../services/advertisingPackageRecovery.js";
 
-const router = express.Router();
+export function createAdvertisingPackageRouter({
+  authProvider = auth,
+  firestoreProvider = firestore,
+  fetchImpl = (...args) => globalThis.fetch(...args),
+} = {}) {
+  const router = express.Router();
 const packages = new Map(advertising.map((item) => [item.id, item]));
 
 function fail(res, status, message) {
@@ -20,19 +27,19 @@ async function verifiedUser(req) {
     error.status = 401;
     throw error;
   }
-  const decoded = await auth().verifyIdToken(token, true);
+  const decoded = await authProvider().verifyIdToken(token, true);
   if (decoded.email_verified !== true) {
     const error = new Error("Verify your email address before paying for advertising.");
     error.status = 403;
     throw error;
   }
-  const record = await auth().getUser(decoded.uid);
+  const record = await authProvider().getUser(decoded.uid);
   if (record.disabled) {
     const error = new Error("This account is disabled.");
     error.status = 403;
     throw error;
   }
-  const profile = await firestore().collection("users").doc(decoded.uid).get();
+  const profile = await firestoreProvider().collection("users").doc(decoded.uid).get();
   if (profile.exists && (profile.data()?.status || "active") !== "active") {
     const error = new Error("This Inclura account is not active.");
     error.status = 403;
@@ -91,7 +98,7 @@ router.post("/initialize", limitPaymentVerification, async (req, res) => {
       return fail(res, 400, "A valid campaign and checkout reference are required.");
     }
     if (!process.env.FLW_SECRET_KEY) return fail(res, 503, "Flutterwave is not configured on the server.");
-    const db = firestore();
+    const db = firestoreProvider();
     const campaignRef = db.collection("advertisements").doc(campaignId);
     const campaignSnapshot = await campaignRef.get();
     if (!campaignSnapshot.exists) return fail(res, 404, "Advertising campaign not found.");
@@ -139,6 +146,81 @@ router.post("/initialize", limitPaymentVerification, async (req, res) => {
   }
 });
 
+router.post("/recover", limitPaymentVerification, async (req, res) => {
+  try {
+    const { decoded, record } = await verifiedUser(req);
+    const campaignId = String(req.body?.campaignId || "");
+    const packageId = String(req.body?.packageId || "");
+    const txRef = String(req.body?.txRef || "");
+    const selected = fixedPackage(packageId);
+    if (!/^[A-Za-z0-9_-]{10,150}$/.test(campaignId) ||
+        !/^[A-Za-z0-9_-]{12,150}$/.test(txRef)) {
+      return fail(res, 400, "Valid campaign and checkout references are required.");
+    }
+    if (!process.env.FLW_SECRET_KEY) return fail(res, 503, "Flutterwave verification is not configured on the server.");
+
+    const db = firestoreProvider();
+    const [campaignSnapshot, checkoutSnapshot] = await Promise.all([
+      db.collection("advertisements").doc(campaignId).get(),
+      db.collection("advertisingPackageCheckouts").doc(txRef).get(),
+    ]);
+    if (!campaignSnapshot.exists || !checkoutSnapshot.exists) {
+      return fail(res, 404, "No matching advertiser checkout was found.");
+    }
+    const campaign = campaignSnapshot.data() || {};
+    const checkout = checkoutSnapshot.data() || {};
+    try {
+      validateCampaignPackage(campaign, selected, decoded.uid);
+    } catch (validationError) {
+      return fail(res, validationError.status || 409, validationError.message);
+    }
+    if (campaign.status !== "awaiting_payment" || campaign.paymentStatus !== "pending" ||
+        checkout.userId !== decoded.uid || checkout.campaignId !== campaignId ||
+        checkout.packageId !== packageId || checkout.txRef !== txRef ||
+        checkout.paymentStatus !== "pending" || Number(checkout.amount) !== Number(selected.usd) ||
+        checkout.currency !== "USD" ||
+        String(checkout.customerEmail || "").trim().toLowerCase() !== String(record.email || "").trim().toLowerCase()) {
+      return fail(res, 409, "This checkout is not eligible for payment recovery.");
+    }
+
+    // Recover the transaction ID from the server-created reference when the browser
+    // callback was lost. The normal /verify route still performs final ID verification
+    // and writes the paid campaign/payment/checkout records atomically.
+    const lookupUrl = new URL("https://api.flutterwave.com/v3/transactions/verify_by_reference");
+    lookupUrl.searchParams.set("tx_ref", txRef);
+    const response = await fetchImpl(lookupUrl, {
+      headers: { Authorization: `Bearer ${process.env.FLW_SECRET_KEY}`, Accept: "application/json" },
+    });
+    const lookup = await response.json().catch(() => ({}));
+    const accountEmail = String(record.email || "").trim().toLowerCase();
+    const transactionId = getRecoverableFlutterwaveTransaction({
+      responseOk: response.ok,
+      lookup,
+      txRef,
+      amount: selected.usd,
+      currency: "USD",
+      email: accountEmail,
+    });
+    if (!transactionId) {
+      return fail(res, 409, "No matching successful payment was found for this checkout. The campaign remains unpaid.");
+    }
+
+    return res.status(200).json({
+      success: true,
+      recovered: true,
+      campaignId,
+      packageId,
+      txRef,
+      transactionId: String(transactionId),
+      message: "A matching successful Flutterwave transaction was found. Complete server verification to activate the campaign.",
+    });
+  } catch (error) {
+    const status = Number.isInteger(error.status) ? error.status : 500;
+    if (status === 500) console.error("Advertising package payment recovery failed:", error);
+    return fail(res, status, status === 500 ? "The advertising payment could not be recovered." : error.message);
+  }
+});
+
 router.post("/verify", limitPaymentVerification, async (req, res) => {
   try {
     const { decoded, record } = await verifiedUser(req);
@@ -152,7 +234,7 @@ router.post("/verify", limitPaymentVerification, async (req, res) => {
       return fail(res, 400, "Valid campaign, checkout and Flutterwave transaction references are required.");
     }
     if (!process.env.FLW_SECRET_KEY) return fail(res, 503, "Flutterwave verification is not configured on the server.");
-    const db = firestore();
+    const db = firestoreProvider();
     const checkoutRef = db.collection("advertisingPackageCheckouts").doc(txRef);
     const checkoutLockRef = db.collection("advertisingPackageCheckoutLocks").doc(campaignId);
     const campaignRef = db.collection("advertisements").doc(campaignId);
@@ -160,7 +242,8 @@ router.post("/verify", limitPaymentVerification, async (req, res) => {
     if (!checkoutSnapshot.exists) return fail(res, 404, "No server-created checkout matches this reference.");
     const checkout = checkoutSnapshot.data();
     if (checkout.userId !== decoded.uid || checkout.campaignId !== campaignId || checkout.packageId !== packageId ||
-        Number(checkout.amount) !== Number(selected.usd) || checkout.currency !== "USD") {
+        Number(checkout.amount) !== Number(selected.usd) || checkout.currency !== "USD" ||
+        String(checkout.customerEmail || "").trim().toLowerCase() !== String(record.email || "").trim().toLowerCase()) {
       return fail(res, 403, "The checkout does not match this account and package.");
     }
     const initialCampaignSnapshot = await db.collection("advertisements").doc(campaignId).get();
@@ -176,7 +259,7 @@ router.post("/verify", limitPaymentVerification, async (req, res) => {
       return fail(res, 409, "The campaign must be cleared by an administrator before payment can be confirmed.");
     }
 
-    const response = await fetch(`https://api.flutterwave.com/v3/transactions/${transactionId}/verify`, {
+    const response = await fetchImpl(`https://api.flutterwave.com/v3/transactions/${transactionId}/verify`, {
       headers: { Authorization: `Bearer ${process.env.FLW_SECRET_KEY}`, Accept: "application/json" },
     });
     const verification = await response.json().catch(() => ({}));
@@ -250,4 +333,61 @@ router.post("/verify", limitPaymentVerification, async (req, res) => {
   }
 });
 
+
+router.get("/receipt/:campaignId", limitPaymentVerification, async (req, res) => {
+  try {
+    const { decoded, record } = await verifiedUser(req);
+    const campaignId = String(req.params?.campaignId || "");
+    if (!/^[A-Za-z0-9_-]{10,150}$/.test(campaignId)) {
+      return fail(res, 400, "A valid campaign reference is required.");
+    }
+
+    const db = firestoreProvider();
+    const campaignSnapshot = await db.collection("advertisements").doc(campaignId).get();
+    if (!campaignSnapshot.exists) return fail(res, 404, "Advertising campaign not found.");
+    const campaign = campaignSnapshot.data() || {};
+    if (campaign.advertiserId !== decoded.uid) {
+      return fail(res, 403, "This receipt belongs to another advertiser.");
+    }
+    const transactionId = String(campaign.paymentId || "");
+    const txRef = String(campaign.paymentReference || "");
+    if (campaign.paymentStatus !== "paid" ||
+        !/^\d{1,30}$/.test(transactionId) || !/^[A-Za-z0-9_-]{12,150}$/.test(txRef)) {
+      return fail(res, 409, "A verified successful payment is required before a receipt can be issued.");
+    }
+
+    const [paymentSnapshot, checkoutSnapshot, lockSnapshot] = await Promise.all([
+      db.collection("advertisingPackagePayments").doc(transactionId).get(),
+      db.collection("advertisingPackageCheckouts").doc(txRef).get(),
+      db.collection("advertisingPackageCheckoutLocks").doc(campaignId).get(),
+    ]);
+    if (!paymentSnapshot.exists || !checkoutSnapshot.exists || !lockSnapshot.exists) {
+      return fail(res, 409, "The verified payment record is incomplete. Contact Inclura support.");
+    }
+
+    const receipt = buildVerifiedAdvertisingReceipt({
+      campaign,
+      payment: paymentSnapshot.data() || {},
+      checkout: checkoutSnapshot.data() || {},
+      lock: lockSnapshot.data() || {},
+      decoded,
+      record,
+      selected: fixedPackage(campaign.packageId),
+      campaignId,
+      transactionId,
+      txRef,
+    });
+
+    return res.status(200).json({ success: true, receipt });
+  } catch (error) {
+    const status = Number.isInteger(error.status) ? error.status : 500;
+    if (status === 500) console.error("Advertising package receipt retrieval failed:", error);
+    return fail(res, status, status === 500 ? "The advertising payment receipt could not be retrieved." : error.message);
+  }
+});
+
+  return router;
+}
+
+const router = createAdvertisingPackageRouter();
 export default router;

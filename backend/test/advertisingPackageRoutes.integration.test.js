@@ -1,0 +1,233 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import express from "express";
+import { once } from "node:events";
+import { createAdvertisingPackageRouter } from "../src/routes/advertisingPackageRoutes.js";
+
+const campaignId = "CAMPAIGN_12345";
+const txRef = "INCLURA_CHECKOUT_12345";
+const transactionId = "987654321";
+const uid = "advertiser-1";
+const email = "buyer@example.com";
+
+function createFixture() {
+  const startAt = new Date(Date.now() + 60_000);
+  const endAt = new Date(startAt.getTime() + 7 * 24 * 60 * 60 * 1000);
+  const records = new Map([
+    [`advertisements/${campaignId}`, {
+      advertiserId: uid,
+      advertiserName: "Example Advertiser",
+      title: "Launch campaign",
+      packageId: "small",
+      budget: 49,
+      packagePriceUsd: 49,
+      packageDurationDays: 7,
+      startAt,
+      endAt,
+      status: "awaiting_payment",
+      contentApproved: true,
+      paymentStatus: "pending",
+    }],
+    [`advertisingPackageCheckouts/${txRef}`, {
+      txRef,
+      campaignId,
+      packageId: "small",
+      userId: uid,
+      customerEmail: email,
+      amount: 49,
+      currency: "USD",
+      paymentStatus: "pending",
+      gateway: "flutterwave",
+    }],
+    [`advertisingPackageCheckoutLocks/${campaignId}`, {
+      txRef,
+      campaignId,
+      packageId: "small",
+      userId: uid,
+      paymentStatus: "pending",
+    }],
+  ]);
+
+  const snapshot = (key) => {
+    const value = records.get(key);
+    return {
+      exists: value !== undefined,
+      data: () => value ? structuredClone(value) : undefined,
+    };
+  };
+  const reference = (collectionName, id) => {
+    const key = `${collectionName}/${id}`;
+    return {
+      id,
+      _collection: collectionName,
+      collectionName,
+      get: async () => snapshot(key),
+      set: async (value, options = {}) => {
+        const previous = records.get(key) || {};
+        records.set(key, options.merge ? { ...previous, ...value } : structuredClone(value));
+      },
+      create: async (value) => {
+        if (records.has(key)) throw new Error("Document already exists");
+        records.set(key, structuredClone(value));
+      },
+    };
+  };
+  const database = {
+    collection: (name) => ({ doc: (id) => reference(name, id) }),
+    runTransaction: async (callback) => callback({
+      get: async (ref) => snapshot(`${ref._collection}/${ref.id}`),
+      create: (ref, value) => {
+        const key = `${ref._collection}/${ref.id}`;
+        if (records.has(key)) throw new Error("Document already exists");
+        records.set(key, structuredClone(value));
+      },
+      set: (ref, value, options = {}) => {
+        const key = `${ref._collection}/${ref.id}`;
+        const previous = records.get(key) || {};
+        records.set(key, options.merge ? { ...previous, ...value } : structuredClone(value));
+      },
+    }),
+  };
+
+  const authService = {
+    verifyIdToken: async () => ({ uid, email, email_verified: true }),
+    getUser: async () => ({ uid, email, displayName: "Buyer", disabled: false }),
+  };
+  const fetchImpl = async (url) => {
+    const address = String(url);
+    if (address.includes("verify_by_reference")) {
+      assert.match(address, /tx_ref=INCLURA_CHECKOUT_12345/);
+      return {
+        ok: true,
+        json: async () => ({
+          status: "success",
+          data: {
+            id: Number(transactionId),
+            tx_ref: txRef,
+            status: "successful",
+            amount: 49,
+            currency: "USD",
+            customer: { email },
+          },
+        }),
+      };
+    }
+    assert.equal(address, `https://api.flutterwave.com/v3/transactions/${transactionId}/verify`);
+    return {
+      ok: true,
+      json: async () => ({
+        status: "success",
+        data: {
+          id: Number(transactionId),
+          tx_ref: txRef,
+          status: "successful",
+          amount: 49,
+          currency: "USD",
+          customer: { email },
+        },
+      }),
+    };
+  };
+
+  return {
+    records,
+    router: createAdvertisingPackageRouter({
+      authProvider: () => authService,
+      firestoreProvider: () => database,
+      fetchImpl,
+    }),
+  };
+}
+
+let server;
+let baseUrl;
+let fixture;
+const originalSecret = process.env.FLW_SECRET_KEY;
+
+test.before(async () => {
+  process.env.FLW_SECRET_KEY = "integration-test-secret";
+  fixture = createFixture();
+  const app = express();
+  app.use(express.json());
+  app.use("/api/advertising/packages", fixture.router);
+  server = app.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  baseUrl = `http://127.0.0.1:${server.address().port}/api/advertising/packages`;
+});
+
+test.after(async () => {
+  if (server?.listening) {
+    server.close();
+    await once(server, "close");
+  }
+  if (originalSecret === undefined) delete process.env.FLW_SECRET_KEY;
+  else process.env.FLW_SECRET_KEY = originalSecret;
+});
+
+test("receipt and recovery HTTP routes reject unauthenticated requests", async () => {
+  const receiptResponse = await fetch(`${baseUrl}/receipt/${campaignId}`);
+  assert.equal(receiptResponse.status, 401);
+  assert.match((await receiptResponse.json()).message, /valid Inclura session/i);
+
+  const recoveryResponse = await fetch(`${baseUrl}/recover`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ campaignId, packageId: "small", txRef }),
+  });
+  assert.equal(recoveryResponse.status, 401);
+  assert.match((await recoveryResponse.json()).message, /valid Inclura session/i);
+});
+
+test("authenticated advertiser recovers, verifies and retrieves the same paid receipt over HTTP", async () => {
+  const headers = {
+    "content-type": "application/json",
+    authorization: "Bearer integration-user-token",
+  };
+  const recoveryResponse = await fetch(`${baseUrl}/recover`, {
+    method: "POST",
+    headers,
+    body: JSON.stringify({ campaignId, packageId: "small", txRef }),
+  });
+  assert.equal(recoveryResponse.status, 200);
+  const recovery = await recoveryResponse.json();
+  assert.equal(recovery.success, true);
+  assert.equal(recovery.recovered, true);
+  assert.equal(recovery.transactionId, transactionId);
+
+  const verificationResponse = await fetch(`${baseUrl}/verify`, {
+    method: "POST",
+    headers,
+    body: JSON.stringify({
+      campaignId,
+      packageId: "small",
+      txRef,
+      transactionId: recovery.transactionId,
+    }),
+  });
+  assert.equal(verificationResponse.status, 200);
+  const verification = await verificationResponse.json();
+  assert.equal(verification.success, true);
+  assert.equal(verification.verified, true);
+  assert.equal(verification.transactionId, transactionId);
+
+  const receiptResponse = await fetch(`${baseUrl}/receipt/${campaignId}`, {
+    headers: { authorization: "Bearer integration-user-token" },
+  });
+  assert.equal(receiptResponse.status, 200);
+  const receiptBody = await receiptResponse.json();
+  assert.equal(receiptBody.success, true);
+  assert.equal(receiptBody.receipt.status, "PAID — VERIFIED");
+  assert.equal(receiptBody.receipt.receiptNumber, `INCLURA-AD-${transactionId}`);
+  assert.equal(receiptBody.receipt.amount, 49);
+  assert.equal(receiptBody.receipt.currency, "USD");
+  assert.equal(receiptBody.receipt.transactionId, transactionId);
+  assert.equal(receiptBody.receipt.paymentReference, txRef);
+
+  const paidCampaign = fixture.records.get(`advertisements/${campaignId}`);
+  assert.equal(paidCampaign.paymentStatus, "paid");
+  assert.equal(paidCampaign.paymentId, transactionId);
+  assert.equal(paidCampaign.status, "approved");
+  assert.equal(fixture.records.get(`advertisingPackageCheckouts/${txRef}`).paymentStatus, "paid");
+  assert.equal(fixture.records.get(`advertisingPackageCheckoutLocks/${campaignId}`).paymentStatus, "paid");
+  assert.equal(fixture.records.get(`advertisingPackagePayments/${transactionId}`).verifiedByServer, true);
+});

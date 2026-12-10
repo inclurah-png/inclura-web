@@ -1,10 +1,25 @@
 import { useEffect, useRef, useState } from "react";
 import { auth } from "../firebase";
 
-const API_BASE_URL = (
-  import.meta.env.VITE_IFSE_API_BASE ||
-  "https://inclura-ifse-backend.onrender.com"
-).replace(/\/+$/, "");
+let ifseApiBasePromise;
+
+async function getIFSEApiBaseUrl() {
+  if (!ifseApiBasePromise) {
+    ifseApiBasePromise = (async () => {
+      const response = await fetch("/api/checkout-config", { cache: "no-store" });
+      const config = await response.json().catch(() => ({}));
+      const apiBaseUrl = String(config?.apiBaseUrl || "").trim().replace(/\/+$/, "");
+      if (!response.ok || !apiBaseUrl) {
+        throw new Error("The IFSE advertising backend is not configured for this deployment.");
+      }
+      return apiBaseUrl;
+    })().catch((error) => {
+      ifseApiBasePromise = null;
+      throw error;
+    });
+  }
+  return ifseApiBasePromise;
+}
 
 function SponsoredAdCard({ ad, onHidden, fontScale = 1, highContrast = false }) {
   const cardRef = useRef(null);
@@ -19,7 +34,7 @@ function SponsoredAdCard({ ad, onHidden, fontScale = 1, highContrast = false }) 
     if (!user || !ad?.id) return;
     try {
       const token = await user.getIdToken();
-      await fetch(API_BASE_URL + "/api/advertisements/" + encodeURIComponent(ad.id) + "/events", {
+      await fetch((await getIFSEApiBaseUrl()) + "/api/advertisements/" + encodeURIComponent(ad.id) + "/events", {
         method: "POST",
         headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" },
         body: JSON.stringify({ eventType }),
@@ -58,7 +73,7 @@ function SponsoredAdCard({ ad, onHidden, fontScale = 1, highContrast = false }) 
     setBusy(true);
     try {
       const token = await user.getIdToken();
-      const response = await fetch(API_BASE_URL + "/api/advertisements/" + encodeURIComponent(ad.id) + "/hide", {
+      const response = await fetch((await getIFSEApiBaseUrl()) + "/api/advertisements/" + encodeURIComponent(ad.id) + "/hide", {
         method: "POST",
         headers: { Authorization: "Bearer " + token },
       });
@@ -78,7 +93,7 @@ function SponsoredAdCard({ ad, onHidden, fontScale = 1, highContrast = false }) 
     setMessage("");
     try {
       const token = await user.getIdToken();
-      const response = await fetch(API_BASE_URL + "/api/advertisements/" + encodeURIComponent(ad.id) + "/report", {
+      const response = await fetch((await getIFSEApiBaseUrl()) + "/api/advertisements/" + encodeURIComponent(ad.id) + "/report", {
         method: "POST",
         headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" },
         body: JSON.stringify({ reason: reportReason }),

@@ -7,12 +7,90 @@ import DashboardLayout from "../components/DashboardLayout";
 import { auth, db } from "../firebase";
 import { uploadAdvertisementMediaToCloudinary } from "../services/cloudinaryUpload";
 import advertising from "../config/pricing/advertising";
-import { initializeAdvertisingPackagePayment, verifyAdvertisingPackagePayment } from "../services/advertisingPackagePayment";
+import { initializeAdvertisingPackagePayment, verifyAdvertisingPackagePayment, recoverAdvertisingPackagePayment, getAdvertisingPackageReceipt } from "../services/advertisingPackagePayment";
 
-// Advertiser reporting and payment tracing use the same canonical IFSE backend.
-const IFSE_API_BASE = "https://inclura-ifse-backend.onrender.com";
+// Resolve reporting through the same Cloudflare runtime configuration as checkout
+// and receipts. Production remains pinned to the canonical live IFSE service by
+// functions/api/checkout-config.js; isolated preview environments use their own backend.
+async function getIFSEApiBaseUrl() {
+  const response = await fetch("/api/checkout-config", { cache: "no-store" });
+  const config = await response.json().catch(() => ({}));
+  let apiBaseUrl = String(config?.apiBaseUrl || "").trim();
+  while (apiBaseUrl.endsWith("/")) apiBaseUrl = apiBaseUrl.slice(0, -1);
+  if (!response.ok || !apiBaseUrl) {
+    throw new Error("Campaign reporting backend is not configured for this environment.");
+  }
+  return apiBaseUrl;
+}
 
 const makeAdTxRef = (uid, campaignId) => `INCLURA-AD-${uid || "USER"}-${campaignId || "CAMPAIGN"}`;
+
+
+function escapeReceiptText(value) {
+  return String(value ?? "").replace(/[&<>"']/g, (character) => ({
+    "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;",
+  })[character]);
+}
+
+async function downloadAdvertisingReceipt(campaign) {
+  const printWindow = window.open("", "_blank");
+  if (!printWindow) {
+    window.alert("Allow pop-ups for Inclura to open your payment receipt.");
+    return;
+  }
+  printWindow.document.write("<!doctype html><title>Inclura receipt</title><p style='font-family:Arial;padding:24px'>Retrieving your verified receipt…</p>");
+  printWindow.document.close();
+  try {
+    const receipt = await getAdvertisingPackageReceipt(campaign.id);
+    const amount = new Intl.NumberFormat("en-US", {
+      minimumFractionDigits: 2, maximumFractionDigits: 2,
+    }).format(Number(receipt.amount));
+    const details = [
+      ["Receipt number", receipt.receiptNumber],
+      ["Payment status", receipt.status],
+      ["Date paid", new Date(receipt.paidAt).toLocaleString()],
+      ["Advertiser", receipt.advertiserName],
+      ["Account email", receipt.advertiserEmail],
+      ["Campaign", receipt.campaignTitle],
+      ["Package", receipt.packageName],
+      ["Package duration", receipt.packageDuration],
+      ["Amount paid", `${receipt.currency} ${amount}`],
+      ["Payment provider", receipt.paymentProvider],
+      ["Flutterwave transaction ID", receipt.transactionId],
+      ["Flutterwave payment reference", receipt.paymentReference],
+    ];
+    const rows = details.map(([label, value]) =>
+      `<tr><th>${escapeReceiptText(label)}</th><td>${escapeReceiptText(value)}</td></tr>`
+    ).join("");
+    printWindow.document.open();
+    printWindow.document.write(`<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>${escapeReceiptText(receipt.receiptNumber)} — Inclura receipt</title>
+<style>
+*{box-sizing:border-box}body{font-family:Arial,sans-serif;color:#172a27;margin:0;padding:32px;background:#f4f7f6}
+.receipt{max-width:760px;margin:0 auto;background:#fff;padding:36px;border:1px solid #d5e2de}
+.brand{color:#087f70;font-size:24px;font-weight:800;letter-spacing:.3px}
+h1{font-size:25px;margin:24px 0 6px}.status{display:inline-block;background:#e3f7ef;color:#126443;padding:8px 12px;font-weight:700;border-radius:6px}
+p{color:#52645f;line-height:1.5}table{width:100%;border-collapse:collapse;margin-top:24px}
+th,td{text-align:left;padding:13px 10px;border-bottom:1px solid #e5ece9;vertical-align:top;overflow-wrap:anywhere}
+th{width:38%;color:#52645f;font-weight:600}td{font-weight:600}
+.note{font-size:12px;margin-top:28px;border-top:1px solid #e5ece9;padding-top:16px}
+@media print{body{background:#fff;padding:0}.receipt{border:0;padding:12px;max-width:none}}
+</style></head><body><main class="receipt">
+<div class="brand">INCLURA</div><h1>Advertising Payment Receipt</h1>
+<div class="status">${escapeReceiptText(receipt.status)}</div>
+<p>This receipt confirms that Inclura's server verified the advertising package payment with Flutterwave.</p>
+<table><tbody>${rows}</tbody></table>
+<p class="note">Keep this receipt with your campaign records. This is an Inclura-issued receipt for the verified transaction shown above.</p>
+</main></body></html>`);
+    printWindow.document.close();
+    printWindow.focus();
+    window.setTimeout(() => printWindow.print(), 350);
+  } catch (error) {
+    printWindow.close();
+    window.alert(error.message || "Your verified receipt could not be opened.");
+  }
+}
 
 function toLocalInput(date) {
   const local = new Date(date.getTime() - date.getTimezoneOffset() * 60000);
@@ -22,11 +100,8 @@ function toLocalInput(date) {
 function ResumePackagePayment({ campaign, onComplete }) {
   const [busy, setBusy] = useState(false);
   const [txRef, setTxRef] = useState(() => makeAdTxRef(auth.currentUser?.uid, campaign.id));
-  // VITE_ variables are injected by Vite at build time. Use that configured public key first;
-  // the Pages Function endpoint is only a runtime fallback for environments that expose it.
-  const configuredBuildPublicKey = String(import.meta.env.VITE_FLUTTERWAVE_PUBLIC_KEY || "").trim();
-  const buildPublicKey = configuredBuildPublicKey;
-  const [publicKey, setPublicKey] = useState(buildPublicKey);
+  // Runtime Pages config enforces sandbox credentials on preview deployments.
+  const [publicKey, setPublicKey] = useState("");
   const selected = advertising.find((item) => item.id === campaign.packageId && Number(item.usd) > 0);
 
   useEffect(() => {
@@ -38,7 +113,11 @@ function ResumePackagePayment({ campaign, onComplete }) {
       })
       .then((config) => {
         const runtimePublicKey = String(config.publicKey || "").trim();
-        if (active && runtimePublicKey) setPublicKey(runtimePublicKey);
+        const runtimeApiBaseUrl = String(config.apiBaseUrl || "").trim();
+        if (!runtimePublicKey || !runtimeApiBaseUrl) {
+          throw new Error("Secure checkout is not configured for this environment.");
+        }
+        if (active) setPublicKey(runtimePublicKey);
       })
       .catch((error) => {
         console.error("Flutterwave public checkout configuration could not be loaded:", error);
@@ -97,8 +176,40 @@ function ResumePackagePayment({ campaign, onComplete }) {
     }
   }
 
+  async function recoverPreviousPayment() {
+    if (!selected || !auth.currentUser) return;
+    setBusy(true);
+    try {
+      const recovered = await recoverAdvertisingPackagePayment({
+        campaignId: campaign.id, packageId: campaign.packageId, txRef,
+      });
+      await verifyAdvertisingPackagePayment({
+        campaignId: campaign.id, packageId: campaign.packageId,
+        transactionId: recovered.transactionId, txRef: recovered.txRef,
+      });
+      await onComplete?.();
+      window.alert("Payment recovered and verified. Your campaign is activated; the verified receipt is now available below.");
+    } catch (error) {
+      window.alert(error.message || "No matching successful payment could be recovered.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
   if (!selected || campaign.status !== "awaiting_payment" || campaign.paymentStatus === "paid") return null;
-  return <button type="button" onClick={resume} disabled={busy || !publicKey} style={buttonStyle}>{busy ? "Preparing secure checkout..." : publicKey ? `Complete payment — USD ${Number(selected.usd).toLocaleString()}` : "Payment temporarily unavailable — contact Inclura"}</button>;
+  return (
+    <div style={{ display: "flex", flexWrap: "wrap", gap: "10px", alignItems: "center" }}>
+      <button type="button" onClick={resume} disabled={busy || !publicKey} style={buttonStyle}>
+        {busy ? "Preparing secure checkout..." : publicKey ? `Complete payment — USD ${Number(selected.usd).toLocaleString()}` : "Payment temporarily unavailable — contact Inclura"}
+      </button>
+      <button type="button" onClick={recoverPreviousPayment} disabled={busy} style={{ ...buttonStyle, background: "#0f766e", color: "#ffffff" }}>
+        {busy ? "Checking payment..." : "Recover a previous payment"}
+      </button>
+      <small style={{ flexBasis: "100%", color: "#cbd5e1" }}>
+        Use recovery if you completed Flutterwave checkout but Inclura did not return to the dashboard. This checks the existing reference and does not initiate another charge.
+      </small>
+    </div>
+  );
 }
 
 function AdvertiserDashboard() {
@@ -149,10 +260,13 @@ function AdvertiserDashboard() {
         ["small", "local", "regional"].includes(campaign.packageId) && campaign.paymentStatus === "paid"
       );
       if (paidPackages.length) {
-        const token = await user.getIdToken();
+        const [token, ifseApiBaseUrl] = await Promise.all([
+          user.getIdToken(),
+          getIFSEApiBaseUrl(),
+        ]);
         const reporting = await Promise.all(paidPackages.map(async (campaign) => {
           try {
-            const response = await fetch(`${IFSE_API_BASE}/api/advertisements/${encodeURIComponent(campaign.id)}/metrics`, {
+            const response = await fetch(`${ifseApiBaseUrl}/api/advertisements/${encodeURIComponent(campaign.id)}/metrics`, {
               headers: { Authorization: `Bearer ${token}` },
             });
             if (!response.ok) throw new Error(`Reporting request failed: ${response.status}`);
@@ -443,6 +557,7 @@ function AdvertiserDashboard() {
                 <span>Payment: {campaign.paymentStatus || "Not recorded"}</span>
                 {campaign.paymentStatus === "paid" && campaign.paymentReference && <span>Flutterwave reference: {campaign.paymentReference}</span>}
                 {campaign.paymentStatus === "paid" && campaign.paymentId && <span>Flutterwave transaction ID: {campaign.paymentId}</span>}
+                {campaign.paymentStatus === "paid" && campaign.paymentId && <button type="button" onClick={() => downloadAdvertisingReceipt(campaign)} style={{ ...buttonStyle, marginTop: 0 }}>Download / Print Receipt</button>}
                 <span>Impressions: {campaign.packageMetricsUnavailable ? "—" : Number(campaign.impressions || 0).toLocaleString()}</span>
                 <span>Clicks: {campaign.packageMetricsUnavailable ? "—" : Number(campaign.clicks || 0).toLocaleString()}</span>
                 <span>CTR: {!campaign.packageMetricsUnavailable && Number(campaign.impressions || 0) > 0 ? ((Number(campaign.clicks || 0) / Number(campaign.impressions || 0)) * 100).toFixed(2) + "%" : "—"}</span>

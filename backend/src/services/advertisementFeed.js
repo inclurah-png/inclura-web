@@ -1,14 +1,29 @@
 import { normalizeAdvertisingLocation } from "./advertisingLocation.js";
 
-// The endpoint returns at most five ads; fetch only those candidates so the cursor
-// never advances past campaigns that were fetched but not returned to the member.
+// Return at most five ads while scanning bounded batches of campaign candidates.
+// The cursor tracks the last evaluated candidate, including ineligible campaigns.
 export const FEED_PAGE_SIZE = 5;
+export const FEED_SCAN_BATCH_SIZE = 20;
+export const MAX_FEED_SCAN_BATCHES = 10;
 
 export function asDate(value) {
   if (!value) return null;
   if (typeof value.toDate === "function") return value.toDate();
   const date = new Date(value);
   return Number.isNaN(date.getTime()) ? null : date;
+}
+
+
+// Stable per-member, per-day ordering avoids ranking fixed-price campaigns
+// against the legacy impressions field (their authoritative counters are sharded).
+export function campaignFairnessScore(uid, day, campaignId) {
+  const input = `${uid}:${day}:${campaignId}`;
+  let hash = 2166136261;
+  for (let index = 0; index < input.length; index += 1) {
+    hash ^= input.charCodeAt(index);
+    hash = Math.imul(hash, 16777619);
+  }
+  return hash >>> 0;
 }
 
 export function campaignRotationOffset(uid, day, count) {
