@@ -74,3 +74,15 @@ test("rejects incomplete payment records", () => {
   args.lock = null;
   assert.throws(() => buildVerifiedAdvertisingReceipt(args), /record is incomplete/);
 });
+
+test("rejects a campaign whose stored payment ID differs from the receipt transaction", () => {
+  const { args } = input();
+  args.campaign.paymentId = "111111111";
+  assert.throws(() => buildVerifiedAdvertisingReceipt(args), /verified successful payment is required/);
+});
+
+test("rejects a campaign whose stored payment reference differs from the receipt reference", () => {
+  const { args } = input();
+  args.campaign.paymentReference = "INCLURA_AD_different_checkout";
+  assert.throws(() => buildVerifiedAdvertisingReceipt(args), /verified successful payment is required/);
+});
