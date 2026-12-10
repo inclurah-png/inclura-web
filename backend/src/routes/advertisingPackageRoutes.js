@@ -5,6 +5,7 @@ import advertising from "../../../src/config/pricing/advertising.js";
 import { assertAdvertisingCheckoutLock } from "../services/advertisingPackageCheckoutLock.js";
 import { normalizeAdvertisingLocation } from "../services/advertisingLocation.js";
 import { buildVerifiedAdvertisingReceipt } from "../services/advertisingPackageReceipt.js";
+import { getRecoverableFlutterwaveTransaction } from "../services/advertisingPackageRecovery.js";
 
 const router = express.Router();
 const packages = new Map(advertising.map((item) => [item.id, item]));
@@ -185,15 +186,16 @@ router.post("/recover", limitPaymentVerification, async (req, res) => {
       headers: { Authorization: `Bearer ${process.env.FLW_SECRET_KEY}`, Accept: "application/json" },
     });
     const lookup = await response.json().catch(() => ({}));
-    const payment = lookup.data || {};
     const accountEmail = String(record.email || "").trim().toLowerCase();
-    const paidEmail = String(payment.customer?.email || "").trim().toLowerCase();
-    if (!response.ok || lookup.status !== "success" || payment.status !== "successful" ||
-        String(payment.tx_ref || "") !== txRef || !/^\d{1,30}$/.test(String(payment.id || "")) ||
-        String(payment.currency || "").toUpperCase() !== "USD" ||
-        !Number.isFinite(Number(payment.amount)) ||
-        Math.abs(Number(payment.amount) - Number(selected.usd)) > 0.01 ||
-        !accountEmail || paidEmail !== accountEmail) {
+    const transactionId = getRecoverableFlutterwaveTransaction({
+      responseOk: response.ok,
+      lookup,
+      txRef,
+      amount: selected.usd,
+      currency: "USD",
+      email: accountEmail,
+    });
+    if (!transactionId) {
       return fail(res, 409, "No matching successful payment was found for this checkout. The campaign remains unpaid.");
     }
 
