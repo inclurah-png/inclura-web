@@ -60,6 +60,8 @@ jobs:
           node --check backend/src/services/premiumExpirySweeper.js
       - name: Test advertising package checkout lock
         run: node --test backend/test/advertisingPackageCheckoutLock.test.js backend/test/advertisingLocation.test.js
+      - name: Run complete backend test suite
+        run: npm test --prefix backend
 
       - name: Import payment route and trusted pricing modules
         run: |
