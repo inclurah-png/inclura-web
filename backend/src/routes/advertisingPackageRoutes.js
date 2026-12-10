@@ -189,7 +189,7 @@ router.post("/recover", limitPaymentVerification, async (req, res) => {
     const accountEmail = String(record.email || "").trim().toLowerCase();
     const paidEmail = String(payment.customer?.email || "").trim().toLowerCase();
     if (!response.ok || lookup.status !== "success" || payment.status !== "successful" ||
-        String(payment.tx_ref || "") !== txRef || !/^\\d{1,30}$/.test(String(payment.id || "")) ||
+        String(payment.tx_ref || "") !== txRef || !/^\d{1,30}$/.test(String(payment.id || "")) ||
         String(payment.currency || "").toUpperCase() !== "USD" ||
         !Number.isFinite(Number(payment.amount)) ||
         Math.abs(Number(payment.amount) - Number(selected.usd)) > 0.01 ||
