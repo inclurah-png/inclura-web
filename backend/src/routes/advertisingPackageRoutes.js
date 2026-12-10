@@ -140,6 +140,79 @@ router.post("/initialize", limitPaymentVerification, async (req, res) => {
   }
 });
 
+router.post("/recover", limitPaymentVerification, async (req, res) => {
+  try {
+    const { decoded, record } = await verifiedUser(req);
+    const campaignId = String(req.body?.campaignId || "");
+    const packageId = String(req.body?.packageId || "");
+    const txRef = String(req.body?.txRef || "");
+    const selected = fixedPackage(packageId);
+    if (!/^[A-Za-z0-9_-]{10,150}$/.test(campaignId) ||
+        !/^[A-Za-z0-9_-]{12,150}$/.test(txRef)) {
+      return fail(res, 400, "Valid campaign and checkout references are required.");
+    }
+    if (!process.env.FLW_SECRET_KEY) return fail(res, 503, "Flutterwave verification is not configured on the server.");
+
+    const db = firestore();
+    const [campaignSnapshot, checkoutSnapshot] = await Promise.all([
+      db.collection("advertisements").doc(campaignId).get(),
+      db.collection("advertisingPackageCheckouts").doc(txRef).get(),
+    ]);
+    if (!campaignSnapshot.exists || !checkoutSnapshot.exists) {
+      return fail(res, 404, "No matching advertiser checkout was found.");
+    }
+    const campaign = campaignSnapshot.data() || {};
+    const checkout = checkoutSnapshot.data() || {};
+    try {
+      validateCampaignPackage(campaign, selected, decoded.uid);
+    } catch (validationError) {
+      return fail(res, validationError.status || 409, validationError.message);
+    }
+    if (campaign.status !== "awaiting_payment" || campaign.paymentStatus !== "pending" ||
+        checkout.userId !== decoded.uid || checkout.campaignId !== campaignId ||
+        checkout.packageId !== packageId || checkout.txRef !== txRef ||
+        checkout.paymentStatus !== "pending" || Number(checkout.amount) !== Number(selected.usd) ||
+        checkout.currency !== "USD") {
+      return fail(res, 409, "This checkout is not eligible for payment recovery.");
+    }
+
+    // Recover the transaction ID from the server-created reference when the browser
+    // callback was lost. The normal /verify route still performs final ID verification
+    // and writes the paid campaign/payment/checkout records atomically.
+    const lookupUrl = new URL("https://api.flutterwave.com/v3/transactions/verify_by_reference");
+    lookupUrl.searchParams.set("tx_ref", txRef);
+    const response = await fetch(lookupUrl, {
+      headers: { Authorization: `Bearer ${process.env.FLW_SECRET_KEY}`, Accept: "application/json" },
+    });
+    const lookup = await response.json().catch(() => ({}));
+    const payment = lookup.data || {};
+    const accountEmail = String(record.email || "").trim().toLowerCase();
+    const paidEmail = String(payment.customer?.email || "").trim().toLowerCase();
+    if (!response.ok || lookup.status !== "success" || payment.status !== "successful" ||
+        String(payment.tx_ref || "") !== txRef || !/^\\d{1,30}$/.test(String(payment.id || "")) ||
+        String(payment.currency || "").toUpperCase() !== "USD" ||
+        !Number.isFinite(Number(payment.amount)) ||
+        Math.abs(Number(payment.amount) - Number(selected.usd)) > 0.01 ||
+        !accountEmail || paidEmail !== accountEmail) {
+      return fail(res, 409, "No matching successful payment was found for this checkout. The campaign remains unpaid.");
+    }
+
+    return res.status(200).json({
+      success: true,
+      recovered: true,
+      campaignId,
+      packageId,
+      txRef,
+      transactionId: String(payment.id),
+      message: "A matching successful Flutterwave transaction was found. Complete server verification to activate the campaign.",
+    });
+  } catch (error) {
+    const status = Number.isInteger(error.status) ? error.status : 500;
+    if (status === 500) console.error("Advertising package payment recovery failed:", error);
+    return fail(res, status, status === 500 ? "The advertising payment could not be recovered." : error.message);
+  }
+});
+
 router.post("/verify", limitPaymentVerification, async (req, res) => {
   try {
     const { decoded, record } = await verifiedUser(req);
