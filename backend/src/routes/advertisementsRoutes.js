@@ -137,7 +137,7 @@ router.get("/feed", requireAdUser, async (req, res) => {
       lastScannedCampaignId = lastDocument.id;
 
       if (pageSnapshot.docs.length < FEED_SCAN_BATCH_SIZE) {
-        if (!wrappedToStart) {
+        if (cursorSnapshot?.exists && !wrappedToStart) {
           scanCursor = null;
           wrappedToStart = true;
         } else {
