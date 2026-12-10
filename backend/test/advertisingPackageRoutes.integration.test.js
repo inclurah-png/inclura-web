@@ -212,6 +212,23 @@ test("authenticated advertiser recovers, verifies and retrieves the same paid re
   assert.equal(verification.transactionId, transactionId);
   assert.equal(verification.deliveryProjectionSynced, true);
 
+  // Simulate a duplicate browser callback/retry. The same verified transaction
+  // must remain idempotent and leave the projection intact.
+  const replayResponse = await fetch(`${baseUrl}/verify`, {
+    method: "POST",
+    headers,
+    body: JSON.stringify({
+      campaignId,
+      packageId: "small",
+      txRef,
+      transactionId: recovery.transactionId,
+    }),
+  });
+  assert.equal(replayResponse.status, 200);
+  const replay = await replayResponse.json();
+  assert.equal(replay.verified, true);
+  assert.equal(replay.deliveryProjectionSynced, true);
+
   const projection = fixture.records.get(`advertisementDeliveryProjections/${campaignId}`);
   assert.ok(projection, "verified payment creates the delivery projection");
   assert.equal(projection.status, "scheduled");
