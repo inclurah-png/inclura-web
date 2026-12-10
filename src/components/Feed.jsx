@@ -35,6 +35,21 @@ const API_BASE_URL = (
   "https://inclura-ai-backend.onrender.com"
 ).replace(/\/+$/, "");
 
+// Vary sponsored placements instead of hard-coding every sixth post.
+// The intervals cycle and the campaign order is independently rotated by IFSE.
+const SPONSORED_POST_INTERVALS = [4, 7, 5, 8, 6];
+
+function getSponsoredAdIndexAfterPost(postIndex, adCount) {
+  let placementAfterPost = 0;
+  for (let adIndex = 0; adIndex < adCount; adIndex += 1) {
+    placementAfterPost += SPONSORED_POST_INTERVALS[
+      adIndex % SPONSORED_POST_INTERVALS.length
+    ];
+    if (postIndex + 1 === placementAfterPost) return adIndex;
+  }
+  return -1;
+}
+
 const REACTION_EMOJIS = [
   "👍",
   "❤️",
@@ -983,6 +998,10 @@ function Feed() {
           </div>
         ) : (
           filteredPosts.map((post, index) => {
+            const sponsoredAdIndex = getSponsoredAdIndexAfterPost(
+              index,
+              sponsoredAds.length
+            );
             const isTranslating = Boolean(
               translatingPosts[post.id]
             );
@@ -1547,10 +1566,10 @@ function Feed() {
 
                 <CommentBox postId={post.id} />
               </article>
-              {(index + 1) % 6 === 0 && sponsoredAds[Math.floor(index / 6)] && (
+              {sponsoredAdIndex >= 0 && sponsoredAds[sponsoredAdIndex] && (
                 <SponsoredAdCard
-                  key={sponsoredAds[Math.floor(index / 6)].id}
-                  ad={sponsoredAds[Math.floor(index / 6)]}
+                  key={sponsoredAds[sponsoredAdIndex].id}
+                  ad={sponsoredAds[sponsoredAdIndex]}
                   onHidden={(adId) => setSponsoredAds((previous) => previous.map((item) => item?.id === adId ? null : item))}
                   fontScale={fontScale}
                   highContrast={highContrast}
