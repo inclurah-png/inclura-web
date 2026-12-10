@@ -14,9 +14,12 @@ export async function onRequestGet({ request, env }) {
 
   let configuredApiBaseUrl = String(env.IFSE_API_BASE_URL || "").trim();
   while (configuredApiBaseUrl.endsWith("/")) configuredApiBaseUrl = configuredApiBaseUrl.slice(0, -1);
+
+  // Production must always use the canonical live IFSE service. Never let a
+  // leftover staging value in a shared Pages variable redirect live traffic.
   const apiBaseUrl = isPreview
     ? configuredApiBaseUrl
-    : (configuredApiBaseUrl || "https://inclura-ifse-backend.onrender.com");
+    : "https://inclura-ifse-backend.onrender.com";
 
   return new Response(JSON.stringify({
     publicKey,
