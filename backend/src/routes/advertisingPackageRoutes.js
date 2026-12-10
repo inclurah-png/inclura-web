@@ -205,7 +205,7 @@ router.post("/recover", limitPaymentVerification, async (req, res) => {
       campaignId,
       packageId,
       txRef,
-      transactionId: String(payment.id),
+      transactionId: String(transactionId),
       message: "A matching successful Flutterwave transaction was found. Complete server verification to activate the campaign.",
     });
   } catch (error) {
