@@ -86,6 +86,7 @@ function createFixture() {
         const previous = records.get(key) || {};
         records.set(key, options.merge ? { ...previous, ...value } : structuredClone(value));
       },
+      delete: (ref) => records.delete(`${ref._collection}/${ref.id}`),
     }),
   };
 
@@ -209,6 +210,13 @@ test("authenticated advertiser recovers, verifies and retrieves the same paid re
   assert.equal(verification.success, true);
   assert.equal(verification.verified, true);
   assert.equal(verification.transactionId, transactionId);
+  assert.equal(verification.deliveryProjectionSynced, true);
+
+  const projection = fixture.records.get(`advertisementDeliveryProjections/${campaignId}`);
+  assert.ok(projection, "verified payment creates the delivery projection");
+  assert.equal(projection.status, "scheduled");
+  assert.equal(projection.paymentStatus, "paid");
+  assert.equal(projection.advertiserId, uid);
 
   const receiptResponse = await fetch(`${baseUrl}/receipt/${campaignId}`, {
     headers: { authorization: "Bearer integration-user-token" },
