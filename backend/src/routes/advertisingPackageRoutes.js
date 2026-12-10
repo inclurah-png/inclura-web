@@ -173,7 +173,8 @@ router.post("/recover", limitPaymentVerification, async (req, res) => {
         checkout.userId !== decoded.uid || checkout.campaignId !== campaignId ||
         checkout.packageId !== packageId || checkout.txRef !== txRef ||
         checkout.paymentStatus !== "pending" || Number(checkout.amount) !== Number(selected.usd) ||
-        checkout.currency !== "USD") {
+        checkout.currency !== "USD" ||
+        String(checkout.customerEmail || "").trim().toLowerCase() !== String(record.email || "").trim().toLowerCase()) {
       return fail(res, 409, "This checkout is not eligible for payment recovery.");
     }
 
@@ -236,7 +237,8 @@ router.post("/verify", limitPaymentVerification, async (req, res) => {
     if (!checkoutSnapshot.exists) return fail(res, 404, "No server-created checkout matches this reference.");
     const checkout = checkoutSnapshot.data();
     if (checkout.userId !== decoded.uid || checkout.campaignId !== campaignId || checkout.packageId !== packageId ||
-        Number(checkout.amount) !== Number(selected.usd) || checkout.currency !== "USD") {
+        Number(checkout.amount) !== Number(selected.usd) || checkout.currency !== "USD" ||
+        String(checkout.customerEmail || "").trim().toLowerCase() !== String(record.email || "").trim().toLowerCase()) {
       return fail(res, 403, "The checkout does not match this account and package.");
     }
     const initialCampaignSnapshot = await db.collection("advertisements").doc(campaignId).get();
