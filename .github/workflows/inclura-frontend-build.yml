@@ -17,6 +17,7 @@ on:
     branches:
       - main
       - fix/auth-payment-security
+      - fix/pr98-review-followups
     paths:
       - "src/**"
       - "public/**"
