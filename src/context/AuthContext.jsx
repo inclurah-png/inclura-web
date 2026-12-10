@@ -326,6 +326,18 @@ export function AuthProvider({
           setUserProfile(buildUserProfile(currentUser));
           setProfileLoading(false);
         });
+    }, (error) => {
+      console.warn("Firebase authentication state error:", error);
+      if (!active) return;
+      authGeneration += 1;
+      if (unsubscribeProfile) {
+        unsubscribeProfile();
+        unsubscribeProfile = null;
+      }
+      setUser(null);
+      setUserProfile(null);
+      setProfileLoading(false);
+      setLoading(false);
     });
 
     return () => {
