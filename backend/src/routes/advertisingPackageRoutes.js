@@ -4,6 +4,7 @@ import { limitPaymentVerification } from "../middleware/passkeyRateLimit.js";
 import advertising from "../../../src/config/pricing/advertising.js";
 import { assertAdvertisingCheckoutLock } from "../services/advertisingPackageCheckoutLock.js";
 import { normalizeAdvertisingLocation } from "../services/advertisingLocation.js";
+import { buildVerifiedAdvertisingReceipt } from "../services/advertisingPackageReceipt.js";
 
 const router = express.Router();
 const packages = new Map(advertising.map((item) => [item.id, item]));
@@ -282,55 +283,20 @@ router.get("/receipt/:campaignId", limitPaymentVerification, async (req, res) =>
       return fail(res, 409, "The verified payment record is incomplete. Contact Inclura support.");
     }
 
-    const payment = paymentSnapshot.data() || {};
-    const checkout = checkoutSnapshot.data() || {};
-    const lock = lockSnapshot.data() || {};
-    const selected = fixedPackage(campaign.packageId);
-    const accountEmail = String(record.email || "").trim().toLowerCase();
-    if (payment.verifiedByServer !== true || payment.paymentStatus !== "paid" ||
-        payment.gateway !== "flutterwave" || String(payment.transactionId) !== transactionId ||
-        payment.userId !== decoded.uid || payment.campaignId !== campaignId ||
-        payment.packageId !== campaign.packageId || payment.txRef !== txRef ||
-        checkout.paymentStatus !== "paid" || checkout.transactionId !== transactionId ||
-        checkout.userId !== decoded.uid || checkout.campaignId !== campaignId ||
-        checkout.packageId !== campaign.packageId || checkout.txRef !== txRef ||
-        Number(checkout.amount) !== Number(selected.usd) || checkout.currency !== "USD" ||
-        lock.paymentStatus !== "paid" || lock.transactionId !== transactionId ||
-        lock.userId !== decoded.uid || lock.campaignId !== campaignId ||
-        lock.packageId !== campaign.packageId || lock.txRef !== txRef ||
-        String(payment.currency || "").toUpperCase() !== "USD" ||
-        Math.abs(Number(payment.amount) - Number(selected.usd)) > 0.01 ||
-        Number(campaign.packagePriceUsd) !== Number(selected.usd) ||
-        !accountEmail || String(checkout.customerEmail || "").trim().toLowerCase() !== accountEmail) {
-      return fail(res, 409, "The payment records do not match this advertiser, campaign and package.");
-    }
-
-    const paidAtValue = payment.paidAt || campaign.paidAt || payment.createdAt;
-    const paidAt = paidAtValue?.toDate ? paidAtValue.toDate() : new Date(paidAtValue);
-    if (!Number.isFinite(paidAt.getTime())) {
-      return fail(res, 409, "The verified payment date is unavailable. Contact Inclura support.");
-    }
-
-    return res.status(200).json({
-      success: true,
-      receipt: {
-        receiptNumber: `INCLURA-AD-${transactionId}`,
-        status: "PAID — VERIFIED",
-        issuedAt: new Date().toISOString(),
-        paidAt: paidAt.toISOString(),
-        advertiserName: String(campaign.advertiserName || record.displayName || accountEmail).slice(0, 120),
-        advertiserEmail: accountEmail,
-        campaignId,
-        campaignTitle: String(campaign.title || "Advertising campaign").slice(0, 200),
-        packageName: String(selected.name || selected.id),
-        packageDuration: String(selected.duration || ""),
-        amount: Number(payment.amount),
-        currency: "USD",
-        paymentProvider: "Flutterwave",
-        transactionId,
-        paymentReference: txRef,
-      },
+    const receipt = buildVerifiedAdvertisingReceipt({
+      campaign,
+      payment: paymentSnapshot.data() || {},
+      checkout: checkoutSnapshot.data() || {},
+      lock: lockSnapshot.data() || {},
+      decoded,
+      record,
+      selected: fixedPackage(campaign.packageId),
+      campaignId,
+      transactionId,
+      txRef,
     });
+
+    return res.status(200).json({ success: true, receipt });
   } catch (error) {
     const status = Number.isInteger(error.status) ? error.status : 500;
     if (status === 500) console.error("Advertising package receipt retrieval failed:", error);
