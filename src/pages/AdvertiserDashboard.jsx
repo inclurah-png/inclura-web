@@ -9,8 +9,18 @@ import { uploadAdvertisementMediaToCloudinary } from "../services/cloudinaryUplo
 import advertising from "../config/pricing/advertising";
 import { initializeAdvertisingPackagePayment, verifyAdvertisingPackagePayment, getAdvertisingPackageReceipt } from "../services/advertisingPackagePayment";
 
-// Advertiser reporting and payment tracing use the same canonical IFSE backend.
-const IFSE_API_BASE = "https://inclura-ifse-backend.onrender.com";
+// Resolve reporting through the same Cloudflare runtime configuration as checkout
+// and receipts. Production remains pinned to the canonical live IFSE service by
+// functions/api/checkout-config.js; isolated preview environments use their own backend.
+async function getIFSEApiBaseUrl() {
+  const response = await fetch("/api/checkout-config", { cache: "no-store" });
+  const config = await response.json().catch(() => ({}));
+  const apiBaseUrl = String(config?.apiBaseUrl || "").trim().replace(/\\/+$/, "");
+  if (!response.ok || !apiBaseUrl) {
+    throw new Error("Campaign reporting backend is not configured for this environment.");
+  }
+  return apiBaseUrl;
+}
 
 const makeAdTxRef = (uid, campaignId) => `INCLURA-AD-${uid || "USER"}-${campaignId || "CAMPAIGN"}`;
 
@@ -217,10 +227,13 @@ function AdvertiserDashboard() {
         ["small", "local", "regional"].includes(campaign.packageId) && campaign.paymentStatus === "paid"
       );
       if (paidPackages.length) {
-        const token = await user.getIdToken();
+        const [token, ifseApiBaseUrl] = await Promise.all([
+          user.getIdToken(),
+          getIFSEApiBaseUrl(),
+        ]);
         const reporting = await Promise.all(paidPackages.map(async (campaign) => {
           try {
-            const response = await fetch(`${IFSE_API_BASE}/api/advertisements/${encodeURIComponent(campaign.id)}/metrics`, {
+            const response = await fetch(`${ifseApiBaseUrl}/api/advertisements/${encodeURIComponent(campaign.id)}/metrics`, {
               headers: { Authorization: `Bearer ${token}` },
             });
             if (!response.ok) throw new Error(`Reporting request failed: ${response.status}`);
