@@ -7,7 +7,7 @@ import DashboardLayout from "../components/DashboardLayout";
 import { auth, db } from "../firebase";
 import { uploadAdvertisementMediaToCloudinary } from "../services/cloudinaryUpload";
 import advertising from "../config/pricing/advertising";
-import { initializeAdvertisingPackagePayment, verifyAdvertisingPackagePayment, getAdvertisingPackageReceipt } from "../services/advertisingPackagePayment";
+import { initializeAdvertisingPackagePayment, verifyAdvertisingPackagePayment, recoverAdvertisingPackagePayment, getAdvertisingPackageReceipt } from "../services/advertisingPackagePayment";
 
 // Resolve reporting through the same Cloudflare runtime configuration as checkout
 // and receipts. Production remains pinned to the canonical live IFSE service by
@@ -176,8 +176,40 @@ function ResumePackagePayment({ campaign, onComplete }) {
     }
   }
 
+  async function recoverPreviousPayment() {
+    if (!selected || !auth.currentUser) return;
+    setBusy(true);
+    try {
+      const recovered = await recoverAdvertisingPackagePayment({
+        campaignId: campaign.id, packageId: campaign.packageId, txRef,
+      });
+      await verifyAdvertisingPackagePayment({
+        campaignId: campaign.id, packageId: campaign.packageId,
+        transactionId: recovered.transactionId, txRef: recovered.txRef,
+      });
+      await onComplete?.();
+      window.alert("Payment recovered and verified. Your campaign is activated; the verified receipt is now available below.");
+    } catch (error) {
+      window.alert(error.message || "No matching successful payment could be recovered.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
   if (!selected || campaign.status !== "awaiting_payment" || campaign.paymentStatus === "paid") return null;
-  return <button type="button" onClick={resume} disabled={busy || !publicKey} style={buttonStyle}>{busy ? "Preparing secure checkout..." : publicKey ? `Complete payment — USD ${Number(selected.usd).toLocaleString()}` : "Payment temporarily unavailable — contact Inclura"}</button>;
+  return (
+    <div style={{ display: "flex", flexWrap: "wrap", gap: "10px", alignItems: "center" }}>
+      <button type="button" onClick={resume} disabled={busy || !publicKey} style={buttonStyle}>
+        {busy ? "Preparing secure checkout..." : publicKey ? `Complete payment — USD ${Number(selected.usd).toLocaleString()}` : "Payment temporarily unavailable — contact Inclura"}
+      </button>
+      <button type="button" onClick={recoverPreviousPayment} disabled={busy} style={{ ...buttonStyle, background: "#0f766e", color: "#ffffff" }}>
+        {busy ? "Checking payment..." : "Recover a previous payment"}
+      </button>
+      <small style={{ flexBasis: "100%", color: "#cbd5e1" }}>
+        Use recovery if you completed Flutterwave checkout but Inclura did not return to the dashboard. This checks the existing reference and does not initiate another charge.
+      </small>
+    </div>
+  );
 }
 
 function AdvertiserDashboard() {
