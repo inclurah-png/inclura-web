@@ -1,6 +1,6 @@
 import express from "express";
 import { auth, firestore } from "../config/firebaseAdmin.js";
-import { FEED_PAGE_SIZE, isEligibleCampaign } from "../services/advertisementFeed.js";
+import { FEED_PAGE_SIZE, campaignFairnessScore, isEligibleCampaign } from "../services/advertisementFeed.js";
 import { getPaidPackageAdvertisementMetrics, recordPaidPackageAdvertisementEvent } from "../services/advertisementMetrics.js";
 
 const router = express.Router();
@@ -119,8 +119,12 @@ router.get("/feed", requireAdUser, async (req, res) => {
         memberState: member.state,
       }))
       .sort((a, b) => {
-        const deliveryDifference = Number(a.impressions || 0) - Number(b.impressions || 0);
-        if (deliveryDifference !== 0) return deliveryDifference;
+        // Fixed-price package counters live in sharded metric documents; the
+        // campaign.impressions field is not authoritative for those campaigns.
+        // Stable per-member/day hashing gives campaigns varied, repeatable order.
+        const scoreDifference = campaignFairnessScore(uid, dayKey, a.id)
+          - campaignFairnessScore(uid, dayKey, b.id);
+        if (scoreDifference !== 0) return scoreDifference;
         const aTime = asDate(a.approvedAt || a.createdAt)?.getTime() || 0;
         const bTime = asDate(b.approvedAt || b.createdAt)?.getTime() || 0;
         return aTime - bTime;

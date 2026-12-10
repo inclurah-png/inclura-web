@@ -4,6 +4,7 @@ import { limitPaymentVerification } from "../middleware/passkeyRateLimit.js";
 import advertising from "../../../src/config/pricing/advertising.js";
 import { assertAdvertisingCheckoutLock } from "../services/advertisingPackageCheckoutLock.js";
 import { normalizeAdvertisingLocation } from "../services/advertisingLocation.js";
+import { buildVerifiedAdvertisingReceipt } from "../services/advertisingPackageReceipt.js";
 
 const router = express.Router();
 const packages = new Map(advertising.map((item) => [item.id, item]));
@@ -247,6 +248,59 @@ router.post("/verify", limitPaymentVerification, async (req, res) => {
     const status = Number.isInteger(error.status) ? error.status : 500;
     if (status === 500) console.error("Advertising package payment verification failed:", error);
     return fail(res, status, status === 500 ? "Advertising package payment could not be verified." : error.message);
+  }
+});
+
+
+router.get("/receipt/:campaignId", limitPaymentVerification, async (req, res) => {
+  try {
+    const { decoded, record } = await verifiedUser(req);
+    const campaignId = String(req.params?.campaignId || "");
+    if (!/^[A-Za-z0-9_-]{10,150}$/.test(campaignId)) {
+      return fail(res, 400, "A valid campaign reference is required.");
+    }
+
+    const db = firestore();
+    const campaignSnapshot = await db.collection("advertisements").doc(campaignId).get();
+    if (!campaignSnapshot.exists) return fail(res, 404, "Advertising campaign not found.");
+    const campaign = campaignSnapshot.data() || {};
+    if (campaign.advertiserId !== decoded.uid) {
+      return fail(res, 403, "This receipt belongs to another advertiser.");
+    }
+    const transactionId = String(campaign.paymentId || "");
+    const txRef = String(campaign.paymentReference || "");
+    if (campaign.paymentStatus !== "paid" ||
+        !/^\d{1,30}$/.test(transactionId) || !/^[A-Za-z0-9_-]{12,150}$/.test(txRef)) {
+      return fail(res, 409, "A verified successful payment is required before a receipt can be issued.");
+    }
+
+    const [paymentSnapshot, checkoutSnapshot, lockSnapshot] = await Promise.all([
+      db.collection("advertisingPackagePayments").doc(transactionId).get(),
+      db.collection("advertisingPackageCheckouts").doc(txRef).get(),
+      db.collection("advertisingPackageCheckoutLocks").doc(campaignId).get(),
+    ]);
+    if (!paymentSnapshot.exists || !checkoutSnapshot.exists || !lockSnapshot.exists) {
+      return fail(res, 409, "The verified payment record is incomplete. Contact Inclura support.");
+    }
+
+    const receipt = buildVerifiedAdvertisingReceipt({
+      campaign,
+      payment: paymentSnapshot.data() || {},
+      checkout: checkoutSnapshot.data() || {},
+      lock: lockSnapshot.data() || {},
+      decoded,
+      record,
+      selected: fixedPackage(campaign.packageId),
+      campaignId,
+      transactionId,
+      txRef,
+    });
+
+    return res.status(200).json({ success: true, receipt });
+  } catch (error) {
+    const status = Number.isInteger(error.status) ? error.status : 500;
+    if (status === 500) console.error("Advertising package receipt retrieval failed:", error);
+    return fail(res, status, status === 500 ? "The advertising payment receipt could not be retrieved." : error.message);
   }
 });
 

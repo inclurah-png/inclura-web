@@ -11,6 +11,19 @@ export function asDate(value) {
   return Number.isNaN(date.getTime()) ? null : date;
 }
 
+
+// Stable per-member, per-day ordering avoids ranking fixed-price campaigns
+// against the legacy impressions field (their authoritative counters are sharded).
+export function campaignFairnessScore(uid, day, campaignId) {
+  const input = `${uid}:${day}:${campaignId}`;
+  let hash = 2166136261;
+  for (let index = 0; index < input.length; index += 1) {
+    hash ^= input.charCodeAt(index);
+    hash = Math.imul(hash, 16777619);
+  }
+  return hash >>> 0;
+}
+
 export function campaignRotationOffset(uid, day, count) {
   if (count <= 1) return 0;
   const input = `${uid}:${day}`;
