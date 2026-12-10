@@ -1,6 +1,5 @@
 import { useEffect, lazy, Suspense } from "react";
 import { useTranslation } from "react-i18next";
-import { synchronizeSatelliteQueue } from "./services/satelliteSyncEngine";
 
 const PUSH_VAPID_KEY = import.meta.env.VITE_FIREBASE_VAPID_KEY || "";
 
@@ -153,16 +152,26 @@ function App() {
   }, [location.pathname]);
 
   useEffect(() => {
-    window.addEventListener(
-      "online",
-      synchronizeSatelliteQueue
-    );
+    let active = true;
 
-    return () =>
-      window.removeEventListener(
-        "online",
-        synchronizeSatelliteQueue
-      );
+    const handleOnline = () => {
+      // Emergency queue synchronization is only needed after connectivity
+      // returns. Keep its Firestore implementation out of public startup.
+      import("./services/satelliteSyncEngine")
+        .then(({ synchronizeSatelliteQueue }) => {
+          if (active) return synchronizeSatelliteQueue();
+          return undefined;
+        })
+        .catch((error) => {
+          console.warn("Inclura could not load satellite queue synchronization:", error);
+        });
+    };
+
+    window.addEventListener("online", handleOnline);
+    return () => {
+      active = false;
+      window.removeEventListener("online", handleOnline);
+    };
   }, []);
 
   useEffect(() => {
