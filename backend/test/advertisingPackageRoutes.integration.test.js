@@ -59,6 +59,8 @@ function createFixture() {
     const key = `${collectionName}/${id}`;
     return {
       id,
+      _collection: collectionName,
+      collectionName,
       get: async () => snapshot(key),
       set: async (value, options = {}) => {
         const previous = records.get(key) || {};
@@ -73,16 +75,11 @@ function createFixture() {
   const database = {
     collection: (name) => ({ doc: (id) => reference(name, id) }),
     runTransaction: async (callback) => callback({
-      get: async (ref) => snapshot(`${ref.id === uid ? "users" : ref.collectionName || ""}/${ref.id}`) ||
-        snapshot([...records.keys()].find((key) => key.endsWith(`/${ref.id}`)) || ""),
+      get: async (ref) => snapshot(`${ref._collection}/${ref.id}`),
       create: (ref, value) => {
-        const key = [...records.keys()].some((item) => item.endsWith(`/${ref.id}`))
-          ? [...records.keys()].find((item) => item.endsWith(`/${ref.id}`)).replace(/[^/]+$/, ref.id)
-          : null;
-        const collection = ref._collection;
-        const actualKey = `${collection}/${ref.id}`;
-        if (records.has(actualKey)) throw new Error("Document already exists");
-        records.set(actualKey, structuredClone(value));
+        const key = `${ref._collection}/${ref.id}`;
+        if (records.has(key)) throw new Error("Document already exists");
+        records.set(key, structuredClone(value));
       },
       set: (ref, value, options = {}) => {
         const key = `${ref._collection}/${ref.id}`;
@@ -91,11 +88,6 @@ function createFixture() {
       },
     }),
   };
-  // Attach collection identity to references for transaction writes.
-  const collection = database.collection;
-  database.collection = (name) => ({
-    doc: (id) => ({ ...reference(name, id), _collection: name, collectionName: name }),
-  });
 
   const authService = {
     verifyIdToken: async () => ({ uid, email, email_verified: true }),
