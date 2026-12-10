@@ -14,7 +14,7 @@ import {
   auth,
   googleProvider,
   authPersistenceReady,
-} from "../firebase";
+} from "../firebaseCore";
 
 import {
   useNavigate,
@@ -194,11 +194,9 @@ function Login() {
     try {
       setLoading(true);
 
-      await signInWithEmailAndPassword(
-        auth,
-        cleanEmail,
-        password
-      );
+      // Complete local-session persistence before starting email sign-in.
+      await authPersistenceReady;
+      await signInWithEmailAndPassword(auth, cleanEmail, password);
 
       navigate("/profile");
 
@@ -444,7 +442,8 @@ function Login() {
         );
       }
 
-      // Establish the Firebase Auth session before entering protected routes.
+      // Complete configured persistence before establishing the Firebase Auth session.
+      await authPersistenceReady;
       await signInWithCustomToken(auth, verifyResult.customToken);
 
       navigate("/profile");
