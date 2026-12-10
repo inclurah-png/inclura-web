@@ -1,18 +1,6 @@
 import { useEffect, lazy, Suspense } from "react";
 import { useTranslation } from "react-i18next";
 import { synchronizeSatelliteQueue } from "./services/satelliteSyncEngine";
-import { onAuthStateChanged } from "firebase/auth";
-import {
-  addDoc,
-  collection,
-  getDocs,
-  query,
-  serverTimestamp,
-  updateDoc,
-  where,
-} from "firebase/firestore";
-import { getMessaging, getToken, isSupported } from "firebase/messaging";
-import app, { auth, db } from "./firebase";
 
 const PUSH_VAPID_KEY = import.meta.env.VITE_FIREBASE_VAPID_KEY || "";
 
@@ -182,25 +170,32 @@ function App() {
 
     async function restorePushRegistration(user) {
       try {
-        // The first permission request must come from the user's button tap.
-        // Once granted, restore this browser's FCM registration automatically.
+        // Push is not part of public homepage startup. Load its Firebase
+        // modules only for an already-authenticated user with granted consent.
         if (
           !active ||
           !user ||
           !PUSH_VAPID_KEY ||
           !("Notification" in window) ||
           Notification.permission !== "granted" ||
-          !("serviceWorker" in navigator) ||
-          !(await isSupported())
+          !("serviceWorker" in navigator)
         ) {
           return;
         }
 
+        const [firestore, messagingSdk, firebaseApp] = await Promise.all([
+          import("firebase/firestore"),
+          import("firebase/messaging"),
+          import("./firebase"),
+        ]);
+
+        if (!active || !(await messagingSdk.isSupported())) return;
+
         const registration = await navigator.serviceWorker.register(
           "/firebase-messaging-sw.js"
         );
-        const messaging = getMessaging(app);
-        const token = await getToken(messaging, {
+        const messaging = messagingSdk.getMessaging(firebaseApp.default);
+        const token = await messagingSdk.getToken(messaging, {
           vapidKey: PUSH_VAPID_KEY,
           serviceWorkerRegistration: registration,
         });
@@ -209,29 +204,29 @@ function App() {
 
         // Reuse an existing record for this user/device instead of creating
         // another token document every time Inclura is opened.
-        const matchingTokens = await getDocs(
-          query(
-            collection(db, "fcmTokens"),
-            where("userId", "==", user.uid),
-            where("token", "==", token)
+        const matchingTokens = await firestore.getDocs(
+          firestore.query(
+            firestore.collection(firebaseApp.db, "fcmTokens"),
+            firestore.where("userId", "==", user.uid),
+            firestore.where("token", "==", token)
           )
         );
 
         if (!active) return;
 
         if (!matchingTokens.empty) {
-          await updateDoc(matchingTokens.docs[0].ref, {
+          await firestore.updateDoc(matchingTokens.docs[0].ref, {
             enabled: true,
-            updatedAt: serverTimestamp(),
+            updatedAt: firestore.serverTimestamp(),
           });
         } else {
-          await addDoc(collection(db, "fcmTokens"), {
+          await firestore.addDoc(firestore.collection(firebaseApp.db, "fcmTokens"), {
             userId: user.uid,
             token,
             platform: "web",
             enabled: true,
-            createdAt: serverTimestamp(),
-            updatedAt: serverTimestamp(),
+            createdAt: firestore.serverTimestamp(),
+            updatedAt: firestore.serverTimestamp(),
           });
         }
       } catch (error) {
@@ -240,9 +235,17 @@ function App() {
       }
     }
 
-    const unsubscribe = onAuthStateChanged(auth, (user) => {
-      if (user) restorePushRegistration(user);
-    });
+    let unsubscribe = () => {};
+    Promise.all([import("firebase/auth"), import("./firebase")])
+      .then(([authSdk, firebaseApp]) => {
+        if (!active) return;
+        unsubscribe = authSdk.onAuthStateChanged(firebaseApp.auth, (user) => {
+          if (user) restorePushRegistration(user);
+        });
+      })
+      .catch((error) => {
+        console.warn("Inclura could not initialise background push restoration:", error);
+      });
 
     return () => {
       active = false;
