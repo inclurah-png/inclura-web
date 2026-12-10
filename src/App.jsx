@@ -1,18 +1,5 @@
 import { useEffect, lazy, Suspense } from "react";
 import { useTranslation } from "react-i18next";
-import { synchronizeSatelliteQueue } from "./services/satelliteSyncEngine";
-import { onAuthStateChanged } from "firebase/auth";
-import {
-  addDoc,
-  collection,
-  getDocs,
-  query,
-  serverTimestamp,
-  updateDoc,
-  where,
-} from "firebase/firestore";
-import { getMessaging, getToken, isSupported } from "firebase/messaging";
-import app, { auth, db } from "./firebase";
 
 const PUSH_VAPID_KEY = import.meta.env.VITE_FIREBASE_VAPID_KEY || "";
 
@@ -32,7 +19,7 @@ import CreatorRoute from "./components/CreatorRoute";
 import AdvertiserRoute from "./components/AdvertiserRoute";
 import EnterpriseRoute from "./components/EnterpriseRoute";
 import AdminRoute from "./components/AdminRoute";
-import OwnerBootstrap from "./pages/OwnerBootstrap";
+const OwnerBootstrap = lazy(() => import("./pages/OwnerBootstrap"));
 import RouteErrorBoundary from "./components/RouteErrorBoundary";
 import AccessibilityButton from "./components/AccessibilityButton";
 
@@ -41,6 +28,17 @@ const AboutInclura = lazy(() => import("./pages/AboutInclura"));
 const CommunityAlerts = lazy(() => import("./pages/CommunityAlerts"));
 const Login = lazy(() => import("./pages/Login"));
 const Signup = lazy(() => import("./pages/Signup"));
+
+// Warm the small public authentication routes while visitors read the homepage.
+// This keeps the first tap on Log in / Sign up from waiting for a route download.
+function preloadPublicAuthRoutes() {
+  return Promise.all([
+    import("./pages/Login"),
+    import("./pages/Signup"),
+  ]).catch((error) => {
+    console.warn("Inclura could not prefetch public authentication pages:", error);
+  });
+}
 const ForgotPassword = lazy(() => import("./pages/ForgotPassword"));
 const VerifyEmail = lazy(() => import("./pages/VerifyEmail"));
 const Onboarding = lazy(() => import("./pages/Onboarding"));
@@ -102,6 +100,34 @@ function App() {
   const location = useLocation();
   const { t } = useTranslation();
 
+  // Begin loading the authentication screens in idle time on the homepage.
+  // The pages remain lazy-loaded on other routes to avoid increasing their cost.
+  useEffect(() => {
+    if (location.pathname !== "/") return undefined;
+
+    let cancelled = false;
+    let idleHandle;
+    let timeoutHandle;
+
+    const preload = () => {
+      if (!cancelled) preloadPublicAuthRoutes();
+    };
+
+    if ("requestIdleCallback" in window) {
+      idleHandle = window.requestIdleCallback(preload, { timeout: 1200 });
+    } else {
+      timeoutHandle = window.setTimeout(preload, 350);
+    }
+
+    return () => {
+      cancelled = true;
+      if (idleHandle !== undefined && "cancelIdleCallback" in window) {
+        window.cancelIdleCallback(idleHandle);
+      }
+      if (timeoutHandle !== undefined) window.clearTimeout(timeoutHandle);
+    };
+  }, [location.pathname]);
+
   function skipToMainContent(event) {
     event.preventDefault();
     const main = document.querySelector("main");
@@ -126,16 +152,26 @@ function App() {
   }, [location.pathname]);
 
   useEffect(() => {
-    window.addEventListener(
-      "online",
-      synchronizeSatelliteQueue
-    );
+    let active = true;
 
-    return () =>
-      window.removeEventListener(
-        "online",
-        synchronizeSatelliteQueue
-      );
+    const handleOnline = () => {
+      // Emergency queue synchronization is only needed after connectivity
+      // returns. Keep its Firestore implementation out of public startup.
+      import("./services/satelliteSyncEngine")
+        .then(({ synchronizeSatelliteQueue }) => {
+          if (active) return synchronizeSatelliteQueue();
+          return undefined;
+        })
+        .catch((error) => {
+          console.warn("Inclura could not load satellite queue synchronization:", error);
+        });
+    };
+
+    window.addEventListener("online", handleOnline);
+    return () => {
+      active = false;
+      window.removeEventListener("online", handleOnline);
+    };
   }, []);
 
   useEffect(() => {
@@ -143,25 +179,33 @@ function App() {
 
     async function restorePushRegistration(user) {
       try {
-        // The first permission request must come from the user's button tap.
-        // Once granted, restore this browser's FCM registration automatically.
+        // Push is not part of public homepage startup. Load its Firebase
+        // modules only for an already-authenticated user with granted consent.
         if (
           !active ||
           !user ||
           !PUSH_VAPID_KEY ||
           !("Notification" in window) ||
           Notification.permission !== "granted" ||
-          !("serviceWorker" in navigator) ||
-          !(await isSupported())
+          !("serviceWorker" in navigator)
         ) {
           return;
         }
 
+        const [firestore, messagingSdk, firebaseCore, firebaseData] = await Promise.all([
+          import("firebase/firestore"),
+          import("firebase/messaging"),
+          import("./firebaseCore"),
+          import("./firebaseData"),
+        ]);
+
+        if (!active || !(await messagingSdk.isSupported())) return;
+
         const registration = await navigator.serviceWorker.register(
           "/firebase-messaging-sw.js"
         );
-        const messaging = getMessaging(app);
-        const token = await getToken(messaging, {
+        const messaging = messagingSdk.getMessaging(firebaseCore.default);
+        const token = await messagingSdk.getToken(messaging, {
           vapidKey: PUSH_VAPID_KEY,
           serviceWorkerRegistration: registration,
         });
@@ -170,29 +214,29 @@ function App() {
 
         // Reuse an existing record for this user/device instead of creating
         // another token document every time Inclura is opened.
-        const matchingTokens = await getDocs(
-          query(
-            collection(db, "fcmTokens"),
-            where("userId", "==", user.uid),
-            where("token", "==", token)
+        const matchingTokens = await firestore.getDocs(
+          firestore.query(
+            firestore.collection(firebaseData.db, "fcmTokens"),
+            firestore.where("userId", "==", user.uid),
+            firestore.where("token", "==", token)
           )
         );
 
         if (!active) return;
 
         if (!matchingTokens.empty) {
-          await updateDoc(matchingTokens.docs[0].ref, {
+          await firestore.updateDoc(matchingTokens.docs[0].ref, {
             enabled: true,
-            updatedAt: serverTimestamp(),
+            updatedAt: firestore.serverTimestamp(),
           });
         } else {
-          await addDoc(collection(db, "fcmTokens"), {
+          await firestore.addDoc(firestore.collection(firebaseData.db, "fcmTokens"), {
             userId: user.uid,
             token,
             platform: "web",
             enabled: true,
-            createdAt: serverTimestamp(),
-            updatedAt: serverTimestamp(),
+            createdAt: firestore.serverTimestamp(),
+            updatedAt: firestore.serverTimestamp(),
           });
         }
       } catch (error) {
@@ -201,9 +245,17 @@ function App() {
       }
     }
 
-    const unsubscribe = onAuthStateChanged(auth, (user) => {
-      if (user) restorePushRegistration(user);
-    });
+    let unsubscribe = () => {};
+    Promise.all([import("firebase/auth"), import("./firebaseCore")])
+      .then(([authSdk, firebaseCore]) => {
+        if (!active) return;
+        unsubscribe = authSdk.onAuthStateChanged(firebaseCore.auth, (user) => {
+          if (user) restorePushRegistration(user);
+        });
+      })
+      .catch((error) => {
+        console.warn("Inclura could not initialise background push restoration:", error);
+      });
 
     return () => {
       active = false;

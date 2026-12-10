@@ -5,21 +5,8 @@ import {
   useState,
 } from "react";
 
-import {
-  onAuthStateChanged,
-} from "firebase/auth";
-
-import {
-  doc,
-  onSnapshot,
-  setDoc,
-  serverTimestamp,
-} from "firebase/firestore";
-
-import {
-  auth,
-  db,
-} from "../firebase";
+import { onAuthStateChanged } from "firebase/auth";
+import { auth } from "../firebaseCore";
 
 const AuthContext =
   createContext();
@@ -233,136 +220,130 @@ export function AuthProvider({
   ] = useState(false);
 
   useEffect(() => {
-    let unsubscribeProfile =
-      null;
+    let active = true;
+    let authGeneration = 0;
+    let unsubscribeProfile = null;
 
-    const unsubscribeAuth =
-      onAuthStateChanged(
-        auth,
-        (currentUser) => {
-          setUser(currentUser);
+    const unsubscribeAuth = onAuthStateChanged(auth, (currentUser) => {
+      const generation = ++authGeneration;
 
-          if (unsubscribeProfile) {
-            unsubscribeProfile();
-            unsubscribeProfile = null;
-          }
-
-          // Firebase has resolved the user's sign-in state.
-          setLoading(false);
-
-          if (!currentUser) {
-            setUserProfile(null);
-            setProfileLoading(false);
-            return;
-          }
-
-          // Make the Firebase identity available immediately.
-          setUserProfile(
-            buildUserProfile(currentUser)
-          );
-
-          setProfileLoading(true);
-
-          const profileRef =
-            doc(
-              db,
-              "users",
-              currentUser.uid
-            );
-
-          unsubscribeProfile =
-            onSnapshot(
-              profileRef,
-              (profileSnap) => {
-                const profileData =
-                  profileSnap.exists()
-                    ? profileSnap.data()
-                    : {};
-
-                setUserProfile(
-                  buildUserProfile(
-                    currentUser,
-                    profileData
-                  )
-                );
-
-                // Keep every signed-in member discoverable through a deliberately
-                // limited public directory. Never copy contact or private data.
-                const publicName = resolveDisplayName(currentUser, profileData);
-                const publicMember = {
-                  uid: currentUser.uid,
-                  fullName: publicName,
-                  photoURL:
-                    profileData.photoURL ||
-                    profileData.profilePhoto ||
-                    currentUser.photoURL ||
-                    "",
-                  location:
-                    typeof profileData.location === "string"
-                      ? profileData.location.slice(0, 250)
-                      : "",
-                  category:
-                    typeof profileData.category === "string"
-                      ? profileData.category.slice(0, 100)
-                      : typeof profileData.verificationCategory === "string"
-                        ? profileData.verificationCategory.slice(0, 100)
-                        : "",
-                  accountType:
-                    typeof profileData.accountType === "string"
-                      ? profileData.accountType.slice(0, 100)
-                      : "individual",
-                  bio:
-                    typeof profileData.bio === "string"
-                      ? profileData.bio.slice(0, 1000)
-                      : "",
-                  updatedAt: serverTimestamp(),
-                };
-                setDoc(
-                  doc(db, "memberDirectory", currentUser.uid),
-                  publicMember,
-                  { merge: true }
-                ).catch((directoryError) => {
-                  console.warn(
-                    "Member discovery profile sync failed:",
-                    directoryError
-                  );
-                });
-
-                setProfileLoading(false);
-              },
-              (error) => {
-                console.log(
-                  "User profile listener error:",
-                  error
-                );
-
-                // Keep the authenticated identity if Firestore fails.
-                setUserProfile(
-                  buildUserProfile(currentUser)
-                );
-
-                setProfileLoading(false);
-              }
-            );
-        },
-        (error) => {
-          console.log(
-            "Firebase authentication state error:",
-            error
-          );
-
-          setUser(null);
-          setUserProfile(null);
-          setProfileLoading(false);
-          setLoading(false);
-        }
-      );
-
-    return () => {
       if (unsubscribeProfile) {
         unsubscribeProfile();
+        unsubscribeProfile = null;
       }
 
+      setUser(currentUser);
+      setLoading(false);
+
+      if (!currentUser) {
+        setUserProfile(null);
+        setProfileLoading(false);
+        return;
+      }
+
+      // Publish the authenticated identity immediately. Firestore is loaded
+      // only for signed-in members, not for visitors viewing the homepage.
+      setUserProfile(buildUserProfile(currentUser));
+      setProfileLoading(true);
+
+      Promise.all([
+        import("firebase/firestore"),
+        import("../firebaseData"),
+      ])
+        .then(([firestore, firebaseData]) => {
+          if (!active || generation !== authGeneration) return;
+
+          const profileRef = firestore.doc(
+            firebaseData.db,
+            "users",
+            currentUser.uid
+          );
+
+          unsubscribeProfile = firestore.onSnapshot(
+            profileRef,
+            (profileSnap) => {
+              if (!active || generation !== authGeneration) return;
+
+              const profileData = profileSnap.exists()
+                ? profileSnap.data()
+                : {};
+
+              setUserProfile(buildUserProfile(currentUser, profileData));
+
+              // Keep members discoverable through the deliberately limited
+              // public directory. Never copy contact or private data.
+              const publicName = resolveDisplayName(currentUser, profileData);
+              const publicMember = {
+                uid: currentUser.uid,
+                fullName: publicName,
+                photoURL:
+                  profileData.photoURL ||
+                  profileData.profilePhoto ||
+                  currentUser.photoURL ||
+                  "",
+                location:
+                  typeof profileData.location === "string"
+                    ? profileData.location.slice(0, 250)
+                    : "",
+                category:
+                  typeof profileData.category === "string"
+                    ? profileData.category.slice(0, 100)
+                    : typeof profileData.verificationCategory === "string"
+                      ? profileData.verificationCategory.slice(0, 100)
+                      : "",
+                accountType:
+                  typeof profileData.accountType === "string"
+                    ? profileData.accountType.slice(0, 100)
+                    : "individual",
+                bio:
+                  typeof profileData.bio === "string"
+                    ? profileData.bio.slice(0, 1000)
+                    : "",
+                updatedAt: firestore.serverTimestamp(),
+              };
+
+              firestore.setDoc(
+                firestore.doc(firebaseData.db, "memberDirectory", currentUser.uid),
+                publicMember,
+                { merge: true }
+              ).catch((directoryError) => {
+                console.warn("Member discovery profile sync failed:", directoryError);
+              });
+
+              setProfileLoading(false);
+            },
+            (error) => {
+              console.warn("User profile listener error:", error);
+              if (!active || generation !== authGeneration) return;
+              setUserProfile(buildUserProfile(currentUser));
+              setProfileLoading(false);
+            }
+          );
+        })
+        .catch((error) => {
+          console.warn("User profile data could not be loaded:", error);
+          if (!active || generation !== authGeneration) return;
+          setUserProfile(buildUserProfile(currentUser));
+          setProfileLoading(false);
+        });
+    }, (error) => {
+      console.warn("Firebase authentication state error:", error);
+      if (!active) return;
+      authGeneration += 1;
+      if (unsubscribeProfile) {
+        unsubscribeProfile();
+        unsubscribeProfile = null;
+      }
+      setUser(null);
+      setUserProfile(null);
+      setProfileLoading(false);
+      setLoading(false);
+    });
+
+    return () => {
+      active = false;
+      authGeneration += 1;
+      if (unsubscribeProfile) unsubscribeProfile();
       unsubscribeAuth();
     };
   }, []);

@@ -20,12 +20,6 @@ import {
   shutdownAccessibilityRuntime,
 } from "../ifse/accessibility/AccessibilityRuntimeEngine";
 
-import {
-  doc,
-  setDoc,
-} from "firebase/firestore";
-
-import { db } from "../firebase";
 import { MotionConfig } from "framer-motion";
 import i18n from "../i18n";
 import { getLanguageDirection, SUPPORTED_LANGUAGES } from "../config/languages";
@@ -338,9 +332,15 @@ export function AccessibilityProvider({ children }) {
       setSaveMessage(i18n.t("accessibilitySettingsSaving"));
 
       try {
-        await setDoc(doc(db, "users", uid), settings, {
-          merge: true,
-        });
+        const [firestore, firebaseData] = await Promise.all([
+          import("firebase/firestore"),
+          import("../firebaseData"),
+        ]);
+        await firestore.setDoc(
+          firestore.doc(firebaseData.db, "users", uid),
+          settings,
+          { merge: true }
+        );
 
         if (saveSequenceRef.current === sequence) {
           setSaveStatus("saved");
