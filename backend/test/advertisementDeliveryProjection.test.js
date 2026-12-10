@@ -32,7 +32,7 @@ test("projection includes only approved, paid and currently scheduled fixed-pric
   assert.equal(buildCampaignDeliveryProjection({ campaignId: "a1", campaign: { ...base, paymentStatus: "pending" }, now }), null);
   assert.equal(buildCampaignDeliveryProjection({ campaignId: "a1", campaign: { ...base, status: "pending" }, now }), null);
   assert.equal(buildCampaignDeliveryProjection({ campaignId: "a1", campaign: { ...base, endAt: new Date("2026-12-10T11:00:00Z") }, now }), null);
-  assert.equal(buildCampaignDeliveryProjection({ campaignId: "a1", campaign: { ...base, startAt: new Date("2026-12-11T00:00:00Z") }, now }), null);
+  assert.equal(buildCampaignDeliveryProjection({ campaignId: "a1", campaign: { ...base, startAt: new Date("2026-12-11T00:00:00Z") }, now }).status, "scheduled");
 });
 
 test("projection normalizes and deduplicates geographic targeting", () => {
