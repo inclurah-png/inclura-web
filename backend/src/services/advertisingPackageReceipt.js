@@ -13,7 +13,7 @@ export function buildVerifiedAdvertisingReceipt({ campaign, payment, checkout, l
   if (campaign.paymentStatus !== "paid" ||
       String(campaign.paymentId || "") !== String(transactionId || "") ||
       String(campaign.paymentReference || "") !== String(txRef || "") ||
-      !/^\\d{1,30}$/.test(String(transactionId || "")) ||
+      !/^\d{1,30}$/.test(String(transactionId || "")) ||
       !/^[A-Za-z0-9_-]{12,150}$/.test(String(txRef || ""))) {
     fail("A verified successful payment is required before a receipt can be issued.");
   }
