@@ -6,6 +6,7 @@ import { assertAdvertisingCheckoutLock } from "../services/advertisingPackageChe
 import { normalizeAdvertisingLocation } from "../services/advertisingLocation.js";
 import { buildVerifiedAdvertisingReceipt } from "../services/advertisingPackageReceipt.js";
 import { getRecoverableFlutterwaveTransaction } from "../services/advertisingPackageRecovery.js";
+import { syncCampaignDeliveryProjection } from "../services/advertisementDeliveryProjection.js";
 
 export function createAdvertisingPackageRouter({
   authProvider = auth,
@@ -325,7 +326,17 @@ router.post("/verify", limitPaymentVerification, async (req, res) => {
         paymentStatus: "paid", transactionId, paidAt: now, updatedAt: now,
       }, { merge: true });
     });
-    return res.status(200).json({ success: true, verified: true, transactionId, campaignId, message: "Advertising package payment confirmed. Your cleared campaign is now scheduled for delivery." });
+
+    // The payment transaction is the source of truth. Synchronize the separate
+    // query projection only after that transaction commits. A retry of this
+    // endpoint is idempotent and can safely repair a failed projection write.
+    try {
+      await syncCampaignDeliveryProjection({ db, campaignId, now });
+    } catch (projectionError) {
+      console.error("Paid advertising campaign projection sync failed:", projectionError?.message || projectionError);
+      return fail(res, 503, "Payment was verified, but campaign delivery setup is still syncing. Retry payment verification shortly; do not pay again.");
+    }
+    return res.status(200).json({ success: true, verified: true, transactionId, campaignId, deliveryProjectionSynced: true, message: "Advertising package payment confirmed. Your cleared campaign is now scheduled for delivery." });
   } catch (error) {
     const status = Number.isInteger(error.status) ? error.status : 500;
     if (status === 500) console.error("Advertising package payment verification failed:", error);
