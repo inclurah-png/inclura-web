@@ -120,18 +120,29 @@ router.get("/feed", requireAdUser, async (req, res) => {
       const hiddenSnapshot = await db.collection("adUserPreferences").doc(uid)
         .collection("hiddenAds").where("adId", "in", candidateIds).get();
       const hidden = new Set(hiddenSnapshot.docs.map((item) => item.id));
-      const eligible = pageSnapshot.docs
-        .map((item) => ({ id: item.id, ...item.data() }))
-        .filter((ad) => isEligibleCampaign(ad, {
+      const eligibleInQueryOrder = [];
+      for (const item of pageSnapshot.docs) {
+        const ad = { id: item.id, ...item.data() };
+        if (isEligibleCampaign(ad, {
           uid, hidden, now, dayKey,
           memberCountry: member.country,
           memberState: member.state,
-        }));
+        })) {
+          eligibleInQueryOrder.push({ ad, document: item });
+          // Stop at the fifth eligible campaign. Advancing farther would skip
+          // eligible ads that were fetched but not included in this response.
+          if (eligibleById.size + eligibleInQueryOrder.length >= FEED_PAGE_SIZE) break;
+        }
+      }
 
-      for (const ad of eligible) eligibleById.set(ad.id, ad);
-      const lastDocument = pageSnapshot.docs[pageSnapshot.docs.length - 1];
+      for (const entry of eligibleInQueryOrder) eligibleById.set(entry.ad.id, entry.ad);
+      const reachedResponseLimit = eligibleById.size >= FEED_PAGE_SIZE;
+      const lastDocument = reachedResponseLimit
+        ? eligibleInQueryOrder[eligibleInQueryOrder.length - 1].document
+        : pageSnapshot.docs[pageSnapshot.docs.length - 1];
       scanCursor = lastDocument;
       lastScannedCampaignId = lastDocument.id;
+      if (reachedResponseLimit) break;
 
       if (pageSnapshot.docs.length < FEED_SCAN_BATCH_SIZE) {
         if (cursorSnapshot?.exists && !wrappedToStart) {
