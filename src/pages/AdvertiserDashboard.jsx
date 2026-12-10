@@ -15,7 +15,8 @@ import { initializeAdvertisingPackagePayment, verifyAdvertisingPackagePayment, g
 async function getIFSEApiBaseUrl() {
   const response = await fetch("/api/checkout-config", { cache: "no-store" });
   const config = await response.json().catch(() => ({}));
-  const apiBaseUrl = String(config?.apiBaseUrl || "").trim().replace(/\\/+$/, "");
+  let apiBaseUrl = String(config?.apiBaseUrl || "").trim();
+  while (apiBaseUrl.endsWith("/")) apiBaseUrl = apiBaseUrl.slice(0, -1);
   if (!response.ok || !apiBaseUrl) {
     throw new Error("Campaign reporting backend is not configured for this environment.");
   }
