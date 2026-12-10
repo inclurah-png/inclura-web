@@ -36,7 +36,7 @@ export function buildCampaignDeliveryProjection({ campaignId, campaign, now = ne
 
   const startAt = asDate(campaign.startAt);
   const endAt = asDate(campaign.endAt);
-  if (!startAt || !endAt || startAt > now || endAt <= now) return null;
+  if (!startAt || !endAt || endAt <= now) return null;
 
   const packageId = String(campaign.packageId || "");
   if (PAID_PACKAGES.has(packageId) && campaign.paymentStatus !== "paid") return null;
@@ -51,7 +51,7 @@ export function buildCampaignDeliveryProjection({ campaignId, campaign, now = ne
     partition: campaignDeliveryPartition(campaignId),
     packageId,
     advertiserId: String(campaign.advertiserId || ""),
-    status: "active",
+    status: startAt > now ? "scheduled" : "active",
     paymentStatus: String(campaign.paymentStatus || ""),
     targeting: {
       country,
