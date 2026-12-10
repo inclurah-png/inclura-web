@@ -230,7 +230,7 @@ function App() {
             updatedAt: firestore.serverTimestamp(),
           });
         } else {
-          await firestore.addDoc(firestore.collection(firebaseApp.db, "fcmTokens"), {
+          await firestore.addDoc(firestore.collection(firebaseData.db, "fcmTokens"), {
             userId: user.uid,
             token,
             platform: "web",
