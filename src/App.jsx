@@ -192,10 +192,11 @@ function App() {
           return;
         }
 
-        const [firestore, messagingSdk, firebaseApp] = await Promise.all([
+        const [firestore, messagingSdk, firebaseCore, firebaseData] = await Promise.all([
           import("firebase/firestore"),
           import("firebase/messaging"),
-          import("./firebase"),
+          import("./firebaseCore"),
+          import("./firebaseData"),
         ]);
 
         if (!active || !(await messagingSdk.isSupported())) return;
@@ -203,7 +204,7 @@ function App() {
         const registration = await navigator.serviceWorker.register(
           "/firebase-messaging-sw.js"
         );
-        const messaging = messagingSdk.getMessaging(firebaseApp.default);
+        const messaging = messagingSdk.getMessaging(firebaseCore.default);
         const token = await messagingSdk.getToken(messaging, {
           vapidKey: PUSH_VAPID_KEY,
           serviceWorkerRegistration: registration,
@@ -215,7 +216,7 @@ function App() {
         // another token document every time Inclura is opened.
         const matchingTokens = await firestore.getDocs(
           firestore.query(
-            firestore.collection(firebaseApp.db, "fcmTokens"),
+            firestore.collection(firebaseData.db, "fcmTokens"),
             firestore.where("userId", "==", user.uid),
             firestore.where("token", "==", token)
           )
@@ -245,10 +246,10 @@ function App() {
     }
 
     let unsubscribe = () => {};
-    Promise.all([import("firebase/auth"), import("./firebase")])
-      .then(([authSdk, firebaseApp]) => {
+    Promise.all([import("firebase/auth"), import("./firebaseCore")])
+      .then(([authSdk, firebaseCore]) => {
         if (!active) return;
-        unsubscribe = authSdk.onAuthStateChanged(firebaseApp.auth, (user) => {
+        unsubscribe = authSdk.onAuthStateChanged(firebaseCore.auth, (user) => {
           if (user) restorePushRegistration(user);
         });
       })
