@@ -139,3 +139,12 @@ Payment completion, receipt issuance, and campaign delivery must be joined by a 
 - Added unit coverage for stable partitioning, paid/approval/schedule gates, geographic normalization, non-mutation of canonical records, and transactional projection creation/removal.
 - Added the new test file to the backend test command.
 - Deliberately not connected to checkout, moderation, campaign edits, or the production feed yet. No backfill, Firestore index/rules change, feature flag activation, Render deploy, or Cloudflare deploy has occurred. Next implementation gate is lifecycle integration tests, including payment success/replay, approval, pause, expiry, edits, and stale/out-of-order updates, before any feed reads this projection.
+
+
+### Payment-to-projection lifecycle integration
+
+- The server-side Flutterwave `/verify` route now synchronizes the campaign delivery projection only after the authoritative payment transaction commits.
+- Projection synchronization re-reads the canonical campaign in a Firestore transaction. A failed projection write returns a retryable response explicitly telling the advertiser not to pay again; repeating verification for the same verified transaction remains idempotent and repairs the projection.
+- The payment/receipt HTTP integration test now asserts that a verified payment creates a scheduled projection and that a duplicate verification callback preserves the paid state and projection.
+- The existing receipt path remains after payment verification, and the integration test still retrieves the verified USD receipt for the same transaction.
+- This does not yet switch feed reads to projections. Approval/moderation and campaign-edit/pause/expiry lifecycle hooks, projection reconciliation/backfill, and large-scale load testing remain required before rollout.
