@@ -1,0 +1,76 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { buildVerifiedAdvertisingReceipt } from "../src/services/advertisingPackageReceipt.js";
+
+const input = () => {
+  const campaignId = "campaign_123456";
+  const transactionId = "987654321";
+  const txRef = "INCLURA_AD_checkout_123";
+  const uid = "advertiser-1";
+  const selected = { id: "small", name: "Starter", duration: "7 days", usd: 49 };
+  const campaign = {
+    advertiserId: uid, paymentStatus: "paid", paymentId: transactionId,
+    paymentReference: txRef, packageId: "small", packagePriceUsd: 49,
+    title: "Launch campaign", advertiserName: "Example Advertiser",
+    paidAt: new Date("2026-12-10T10:00:00.000Z"),
+  };
+  const payment = {
+    verifiedByServer: true, paymentStatus: "paid", gateway: "flutterwave",
+    transactionId, userId: uid, campaignId, packageId: "small", txRef,
+    currency: "USD", amount: 49, paidAt: new Date("2026-12-10T10:00:00.000Z"),
+  };
+  const checkout = {
+    paymentStatus: "paid", transactionId, userId: uid, campaignId,
+    packageId: "small", txRef, amount: 49, currency: "USD",
+    customerEmail: "buyer@example.com",
+  };
+  const lock = { paymentStatus: "paid", transactionId, userId: uid, campaignId, packageId: "small", txRef };
+  return {
+    args: {
+      campaign, payment, checkout, lock, decoded: { uid },
+      record: { email: "buyer@example.com", displayName: "Buyer" },
+      selected, campaignId, transactionId, txRef,
+      now: new Date("2026-12-10T12:00:00.000Z"),
+    },
+  };
+};
+
+test("issues a receipt for matching server-verified paid records", () => {
+  const { args } = input();
+  const receipt = buildVerifiedAdvertisingReceipt(args);
+  assert.equal(receipt.status, "PAID — VERIFIED");
+  assert.equal(receipt.receiptNumber, "INCLURA-AD-987654321");
+  assert.equal(receipt.amount, 49);
+  assert.equal(receipt.currency, "USD");
+  assert.equal(receipt.advertiserEmail, "buyer@example.com");
+});
+
+test("rejects unpaid campaigns", () => {
+  const { args } = input();
+  args.campaign.paymentStatus = "pending";
+  assert.throws(() => buildVerifiedAdvertisingReceipt(args), /verified successful payment is required/);
+});
+
+test("rejects a receipt requested by another advertiser", () => {
+  const { args } = input();
+  args.decoded.uid = "intruder";
+  assert.throws(() => buildVerifiedAdvertisingReceipt(args), /another advertiser/);
+});
+
+test("rejects payment records with a mismatched amount", () => {
+  const { args } = input();
+  args.payment.amount = 48;
+  assert.throws(() => buildVerifiedAdvertisingReceipt(args), /do not match/);
+});
+
+test("rejects a checkout linked to a different transaction", () => {
+  const { args } = input();
+  args.checkout.transactionId = "111111111";
+  assert.throws(() => buildVerifiedAdvertisingReceipt(args), /do not match/);
+});
+
+test("rejects incomplete payment records", () => {
+  const { args } = input();
+  args.lock = null;
+  assert.throws(() => buildVerifiedAdvertisingReceipt(args), /record is incomplete/);
+});
