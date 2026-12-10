@@ -1,8 +1,10 @@
 import { normalizeAdvertisingLocation } from "./advertisingLocation.js";
 
-// The endpoint returns at most five ads; fetch only those candidates so the cursor
-// never advances past campaigns that were fetched but not returned to the member.
+// Return at most five ads while scanning bounded batches of campaign candidates.
+// The cursor tracks the last evaluated candidate, including ineligible campaigns.
 export const FEED_PAGE_SIZE = 5;
+export const FEED_SCAN_BATCH_SIZE = 20;
+export const MAX_FEED_SCAN_BATCHES = 10;
 
 export function asDate(value) {
   if (!value) return null;
