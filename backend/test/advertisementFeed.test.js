@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { asDate, campaignRotationOffset, FEED_PAGE_SIZE, isEligibleCampaign } from "../src/services/advertisementFeed.js";
+import { asDate, campaignFairnessScore, campaignRotationOffset, FEED_PAGE_SIZE, isEligibleCampaign } from "../src/services/advertisementFeed.js";
 
 const now = new Date("2026-12-07T14:00:00.000Z");
 const dayKey = "2026-12-07";
@@ -97,4 +97,12 @@ test("Abuja and FCT targeting are treated as equivalent", () => {
   assert.equal(isEligibleCampaign(regionalCampaign, {
     ...context, memberCountry: "Nigeria", memberState: "Federal Capital Territory",
   }), true);
+});
+
+
+test("campaign fairness ordering is stable per member and day and varies by member", () => {
+  const score = campaignFairnessScore("member-1", dayKey, "campaign-1");
+  assert.equal(campaignFairnessScore("member-1", dayKey, "campaign-1"), score);
+  assert.notEqual(campaignFairnessScore("member-2", dayKey, "campaign-1"), score);
+  assert.notEqual(campaignFairnessScore("member-1", "2026-12-08", "campaign-1"), score);
 });
