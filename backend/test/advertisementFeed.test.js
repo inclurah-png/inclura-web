@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { asDate, campaignFairnessScore, campaignRotationOffset, FEED_PAGE_SIZE, isEligibleCampaign } from "../src/services/advertisementFeed.js";
+import { asDate, campaignFairnessScore, campaignRotationOffset, FEED_PAGE_SIZE, FEED_SCAN_BATCH_SIZE, MAX_FEED_SCAN_BATCHES, isEligibleCampaign } from "../src/services/advertisementFeed.js";
 
 const now = new Date("2026-12-07T14:00:00.000Z");
 const dayKey = "2026-12-07";
@@ -22,8 +22,12 @@ const baseCampaign = {
 
 const context = { uid: "member-1", hidden: new Set(), now, dayKey };
 
-test("feed page fetch matches response size so eligible campaigns are not skipped", () => {
+test("feed candidate scanning is bounded while returning five eligible ads", () => {
   assert.equal(FEED_PAGE_SIZE, 5);
+  assert.equal(FEED_SCAN_BATCH_SIZE, 20);
+  assert.equal(MAX_FEED_SCAN_BATCHES, 10);
+  assert.ok(FEED_SCAN_BATCH_SIZE >= FEED_PAGE_SIZE);
+  assert.ok(FEED_SCAN_BATCH_SIZE * MAX_FEED_SCAN_BATCHES <= 200);
 });
 
 test("asDate supports Firestore timestamps and date values", () => {
