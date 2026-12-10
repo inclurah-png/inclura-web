@@ -100,3 +100,33 @@ Do not claim million-campaign readiness until all of the following are demonstra
 - Any change to Firebase rules, authentication, payment, pricing, Flutterwave, Render, Cloudflare, or secrets.
 - Any change to the feed UI, translation files, accessibility behavior, or user settings.
 - Any claim that current production already supports one million campaigns.
+
+
+## Mandatory advertiser payment, receipt, and fulfilment workstream
+
+This is a first-class deliverable of the scaling programme, not a later optional task. The existing USD Flutterwave checkout and receipt foundation must be preserved and fully verified as campaign volume grows.
+
+### Existing main-branch implementation to preserve
+
+- Advertiser checkout initialization validates the signed-in, email-verified advertiser, campaign ownership, approved content, package, exact USD amount, and campaign duration.
+- Checkout records and per-campaign locks prevent conflicting/reused checkout references.
+- Payment verification and recovery independently query Flutterwave from the server and validate successful status, transaction reference, exact amount/currency, advertiser email, and campaign/package association.
+- Campaign/payment/checkout/lock records are reconciled before paid status is accepted.
+- The receipt builder requires matching server-verified paid records and creates a unique Inclura advertising receipt with campaign, package, amount, currency, date, advertiser, Flutterwave transaction ID, and payment reference.
+- The advertiser dashboard retrieves the receipt from the authenticated IFSE backend and provides a print/save flow.
+
+These controls are implemented in the current source, but a successful real live payment and end-to-end receipt issuance have not yet been proven by a production transaction. Automated tests are not a substitute for that live proof.
+
+### Required work and release gates
+
+- Preserve the existing USD package prices, live public-key configuration, main IFSE backend routing, and Flutterwave secret handling. Do not add bank transfer or change currencies as part of this work.
+- Test initialization, checkout cancellation, callback verification, lost-callback recovery, duplicate callbacks, replay attempts, wrong amount/currency, wrong advertiser, wrong campaign, and concurrent verification.
+- Confirm campaign activation happens exactly once and only after Flutterwave independently confirms the exact successful payment.
+- Confirm receipt retrieval is authenticated, available only to the owning advertiser, and impossible for pending/failed/unmatched payments.
+- Confirm receipt generation/retrieval is idempotent and that retrying a successful verification cannot create conflicting receipts or reactivate a campaign twice.
+- Confirm the receipt print/save experience works on mobile browsers as well as desktop, with no blank or incomplete receipt.
+- Confirm advertiser reporting reflects the paid campaign and its delivery metrics after activation.
+- Run all payment/receipt regression tests on every advertising delivery change. No delivery release may bypass them.
+- Separately, complete one authorized real live transaction and verify Flutterwave transaction status, paid campaign activation, and the complete receipt. Never initiate a charge during automated testing.
+
+Payment completion, receipt issuance, and campaign delivery must be joined by a traceable campaign/payment reference so advertisers can follow the full journey without manually uploading proof of payment.
