@@ -19,7 +19,7 @@ import CreatorRoute from "./components/CreatorRoute";
 import AdvertiserRoute from "./components/AdvertiserRoute";
 import EnterpriseRoute from "./components/EnterpriseRoute";
 import AdminRoute from "./components/AdminRoute";
-import OwnerBootstrap from "./pages/OwnerBootstrap";
+const OwnerBootstrap = lazy(() => import("./pages/OwnerBootstrap"));
 import RouteErrorBoundary from "./components/RouteErrorBoundary";
 import AccessibilityButton from "./components/AccessibilityButton";
 
