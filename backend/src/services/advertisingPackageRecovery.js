@@ -7,7 +7,7 @@ export function getRecoverableFlutterwaveTransaction({
   const transactionId = String(payment.id || "");
   if (!responseOk || lookup?.status !== "success" || payment.status !== "successful" ||
       String(payment.tx_ref || "") !== String(txRef || "") ||
-      !/^\\d{1,30}$/.test(transactionId) ||
+      !/^\d{1,30}$/.test(transactionId) ||
       String(payment.currency || "").toUpperCase() !== String(currency).toUpperCase() ||
       !Number.isFinite(Number(payment.amount)) ||
       Math.abs(Number(payment.amount) - Number(amount)) > 0.01 ||
