@@ -41,6 +41,17 @@ const AboutInclura = lazy(() => import("./pages/AboutInclura"));
 const CommunityAlerts = lazy(() => import("./pages/CommunityAlerts"));
 const Login = lazy(() => import("./pages/Login"));
 const Signup = lazy(() => import("./pages/Signup"));
+
+// Warm the small public authentication routes while visitors read the homepage.
+// This keeps the first tap on Log in / Sign up from waiting for a route download.
+function preloadPublicAuthRoutes() {
+  return Promise.all([
+    import("./pages/Login"),
+    import("./pages/Signup"),
+  ]).catch((error) => {
+    console.warn("Inclura could not prefetch public authentication pages:", error);
+  });
+}
 const ForgotPassword = lazy(() => import("./pages/ForgotPassword"));
 const VerifyEmail = lazy(() => import("./pages/VerifyEmail"));
 const Onboarding = lazy(() => import("./pages/Onboarding"));
@@ -101,6 +112,34 @@ const ResponderAssignments = lazy(() => import("./pages/ResponderAssignments"));
 function App() {
   const location = useLocation();
   const { t } = useTranslation();
+
+  // Begin loading the authentication screens in idle time on the homepage.
+  // The pages remain lazy-loaded on other routes to avoid increasing their cost.
+  useEffect(() => {
+    if (location.pathname !== "/") return undefined;
+
+    let cancelled = false;
+    let idleHandle;
+    let timeoutHandle;
+
+    const preload = () => {
+      if (!cancelled) preloadPublicAuthRoutes();
+    };
+
+    if ("requestIdleCallback" in window) {
+      idleHandle = window.requestIdleCallback(preload, { timeout: 1200 });
+    } else {
+      timeoutHandle = window.setTimeout(preload, 350);
+    }
+
+    return () => {
+      cancelled = true;
+      if (idleHandle !== undefined && "cancelIdleCallback" in window) {
+        window.cancelIdleCallback(idleHandle);
+      }
+      if (timeoutHandle !== undefined) window.clearTimeout(timeoutHandle);
+    };
+  }, [location.pathname]);
 
   function skipToMainContent(event) {
     event.preventDefault();
