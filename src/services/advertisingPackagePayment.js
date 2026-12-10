@@ -36,6 +36,10 @@ export function verifyAdvertisingPackagePayment(payload) {
   return request("verify", payload);
 }
 
+export function recoverAdvertisingPackagePayment(payload) {
+  return request("recover", payload);
+}
+
 export async function getAdvertisingPackageReceipt(campaignId) {
   const user = auth.currentUser;
   if (!user) throw new Error("Please sign in again to retrieve your advertising receipt.");
