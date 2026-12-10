@@ -73,9 +73,6 @@ router.get("/feed", requireAdUser, async (req, res) => {
       .where("endAt", ">", now)
       .orderBy("startAt", "asc")
       .orderBy("endAt", "asc");
-    const indexedQuery = cursorSnapshot?.exists
-      ? activeQuery.startAfter(cursorSnapshot)
-      : activeQuery;
 
     const approvedQuery = db.collection("advertisements")
       .where("status", "==", "approved");
