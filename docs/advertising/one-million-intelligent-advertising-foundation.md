@@ -1,6 +1,6 @@
 # Inclura intelligent advertising at one-million-campaign scale
 
-Status: architecture foundation only. This document does not enable, migrate, or deploy any production behavior.
+Status: architecture plus isolated projection primitives. The new helper and tests are not wired into live campaign lifecycle or feed delivery; no migration, index deployment, or production behavior is enabled.
 
 ## Product objective
 
@@ -130,3 +130,12 @@ These controls are implemented in the current source, but a successful real live
 - Separately, complete one authorized real live transaction and verify Flutterwave transaction status, paid campaign activation, and the complete receipt. Never initiate a charge during automated testing.
 
 Payment completion, receipt issuance, and campaign delivery must be joined by a traceable campaign/payment reference so advertisers can follow the full journey without manually uploading proof of payment.
+
+
+## Implementation progress — isolated projection primitive
+
+- Added `backend/src/services/advertisementDeliveryProjection.js` with deterministic 32-way campaign partition assignment, normalized country/state targeting metadata, and a pure projection builder.
+- Added a transaction-based synchronizer that reads the canonical campaign and writes or removes only its delivery projection. Missing, unapproved, expired, or unpaid fixed-price campaigns remove the projection; future approved campaigns are retained as scheduled.
+- Added unit coverage for stable partitioning, paid/approval/schedule gates, geographic normalization, non-mutation of canonical records, and transactional projection creation/removal.
+- Added the new test file to the backend test command.
+- Deliberately not connected to checkout, moderation, campaign edits, or the production feed yet. No backfill, Firestore index/rules change, feature flag activation, Render deploy, or Cloudflare deploy has occurred. Next implementation gate is lifecycle integration tests, including payment success/replay, approval, pause, expiry, edits, and stale/out-of-order updates, before any feed reads this projection.
