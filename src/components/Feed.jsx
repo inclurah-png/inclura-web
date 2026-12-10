@@ -35,11 +35,6 @@ const API_BASE_URL = (
   "https://inclura-ai-backend.onrender.com"
 ).replace(/\/+$/, "");
 
-const IFSE_API_BASE = (
-  import.meta.env.VITE_IFSE_API_BASE ||
-  "https://inclura-ifse-backend.onrender.com"
-).replace(/\/+$/, "");
-
 const REACTION_EMOJIS = [
   "👍",
   "❤️",
@@ -186,8 +181,16 @@ function Feed() {
       if (!user || refreshInProgress) return;
       refreshInProgress = true;
       try {
+        const configResponse = await fetch("/api/checkout-config", {
+          cache: "no-store",
+        });
+        const config = await configResponse.json().catch(() => ({}));
+        const ifseApiBase = String(config?.apiBaseUrl || "").replace(/\/+$/, "");
+        if (!configResponse.ok || !ifseApiBase) {
+          throw new Error("The IFSE feed backend is not configured for this deployment.");
+        }
         const token = await user.getIdToken();
-        const response = await fetch(IFSE_API_BASE + "/api/advertisements/feed", {
+        const response = await fetch(ifseApiBase + "/api/advertisements/feed", {
           headers: { Authorization: "Bearer " + token },
           cache: "no-store",
         });
