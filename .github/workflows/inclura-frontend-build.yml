@@ -4,6 +4,7 @@ on:
   pull_request:
     paths:
       - "src/**"
+      - "scripts/**"
       - "public/**"
       - "index.html"
       - "package.json"
@@ -45,6 +46,8 @@ jobs:
           cache: npm
       - name: Install locked frontend dependencies
         run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Verify supported locale bundles and Arabic RTL
+        run: npm run test:locales
       - name: Build production frontend
         run: npm run build
 
