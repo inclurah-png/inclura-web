@@ -861,8 +861,7 @@ service cloud.firestore {
                     && request.resource.data.storyText.size() <= 5000
                     && request.resource.data.storyUrl is string
                     && request.resource.data.createdAt is timestamp
-                    && (request.resource.data.expiresAt is timestamp
-                        || request.resource.data.expiresAt is int)
+                    && request.resource.data.expiresAt is timestamp
                     && request.resource.data.views is list
                     // Cloudinary metadata is optional for legacy Stories, but
                     // when supplied it must identify a supported Story asset.
