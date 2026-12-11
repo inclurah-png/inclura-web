@@ -177,6 +177,7 @@ router.get("/feed", requireAdUser, async (req, res) => {
     const rotatedCampaigns = campaigns.length
       ? [...campaigns.slice(rotation), ...campaigns.slice(0, rotation)]
       : [];
+    const responseServerNow = Date.now();
     const responseAds = rotatedCampaigns.slice(0, 5)
       .map((ad) => ({
         id: ad.id,
@@ -188,6 +189,7 @@ router.get("/feed", requireAdUser, async (req, res) => {
         ctaUrl: ad.ctaUrl || "",
         advertiserName: ad.advertiserName || ad.businessName || "Inclura advertiser",
         endAt: asDate(ad.endAt).toISOString(),
+        serverNow: new Date(responseServerNow).toISOString(),
       }));
     return res.status(200).json({ success: true, advertisements: responseAds });
   } catch (error) {
