@@ -666,6 +666,9 @@ service cloud.firestore {
         return request.resource.data.uid == memberId
           && request.resource.data.fullName is string
           && request.resource.data.fullName.size() <= 100
+          && (!('fullNameLower' in request.resource.data)
+              || (request.resource.data.fullNameLower is string
+                  && request.resource.data.fullNameLower.size() <= 100))
           && request.resource.data.photoURL is string
           && request.resource.data.location is string
           && request.resource.data.location.size() <= 250
@@ -675,7 +678,7 @@ service cloud.firestore {
           && request.resource.data.bio.size() <= 1000
           && request.resource.data.updatedAt is timestamp
           && request.resource.data.keys().hasOnly([
-            'uid', 'fullName', 'photoURL', 'location',
+            'uid', 'fullName', 'fullNameLower', 'photoURL', 'location',
             'category', 'accountType', 'bio', 'updatedAt'
           ]);
       }

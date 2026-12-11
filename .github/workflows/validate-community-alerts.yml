@@ -55,6 +55,7 @@ jobs:
           node --check backend/src/services/textbeeWebhookSecurity.js
           node --check backend/src/controllers/textbeeWebhookController.js
           node --check backend/src/routes/textbeeWebhookRoutes.js
+          node --check backend/scripts/backfillMemberDirectorySearch.js
           node --check backend/server.js
           node --check backend/app.js
       - name: Test notification provider and webhook security
