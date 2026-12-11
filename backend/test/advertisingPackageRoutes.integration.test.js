@@ -86,6 +86,7 @@ function createFixture() {
         const previous = records.get(key) || {};
         records.set(key, options.merge ? { ...previous, ...value } : structuredClone(value));
       },
+      delete: (ref) => records.delete(`${ref._collection}/${ref.id}`),
     }),
   };
 
@@ -209,6 +210,30 @@ test("authenticated advertiser recovers, verifies and retrieves the same paid re
   assert.equal(verification.success, true);
   assert.equal(verification.verified, true);
   assert.equal(verification.transactionId, transactionId);
+  assert.equal(verification.deliveryProjectionSynced, true);
+
+  // Simulate a duplicate browser callback/retry. The same verified transaction
+  // must remain idempotent and leave the projection intact.
+  const replayResponse = await fetch(`${baseUrl}/verify`, {
+    method: "POST",
+    headers,
+    body: JSON.stringify({
+      campaignId,
+      packageId: "small",
+      txRef,
+      transactionId: recovery.transactionId,
+    }),
+  });
+  assert.equal(replayResponse.status, 200);
+  const replay = await replayResponse.json();
+  assert.equal(replay.verified, true);
+  assert.equal(replay.deliveryProjectionSynced, true);
+
+  const projection = fixture.records.get(`advertisementDeliveryProjections/${campaignId}`);
+  assert.ok(projection, "verified payment creates the delivery projection");
+  assert.equal(projection.status, "scheduled");
+  assert.equal(projection.paymentStatus, "paid");
+  assert.equal(projection.advertiserId, uid);
 
   const receiptResponse = await fetch(`${baseUrl}/receipt/${campaignId}`, {
     headers: { authorization: "Bearer integration-user-token" },
