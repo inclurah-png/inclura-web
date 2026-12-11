@@ -16,6 +16,7 @@ import {
 
 import { VERIFICATION_PLANS } from "../config";
 import { SUPPORTED_LANGUAGES } from "../config/languages";
+import { getMemberDirectoryConsentCopy } from "../translation/memberDirectoryConsent";
 
 function normalizeOnboardingLanguage(value) {
   const requested = String(value || "en").trim().toLowerCase();
@@ -30,6 +31,7 @@ function normalizeOnboardingLanguage(value) {
 function Onboarding() {
   const navigate = useNavigate();
   const { t, i18n } = useTranslation();
+  const memberDirectoryConsent = getMemberDirectoryConsentCopy(i18n.resolvedLanguage || i18n.language);
 
   const categories = useMemo(
     () => Object.keys(VERIFICATION_PLANS),
@@ -472,9 +474,9 @@ function Onboarding() {
             onChange={(event) => setMemberDirectoryDiscoverable(event.target.checked)}
           />
           <span>
-            <strong>Allow other signed-in Inclura members to find my profile</strong>
+            <strong>{memberDirectoryConsent.title}</strong>
             <br />
-            Your name, profile photo, location, category and bio may appear in member search, messaging and community discovery. You can turn this off later in Edit Profile.
+            {memberDirectoryConsent.description}
           </span>
         </label>
 
