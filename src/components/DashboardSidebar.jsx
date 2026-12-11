@@ -45,7 +45,7 @@ useEffect(() => {
     active = false;
   };
 }, [user]);
-const isAdvertiser = role === "advertiser";
+const isAdvertiser = Boolean(user);
 const isEnterprise = role === "enterprise";
 const isAdmin = role === "admin";
 
