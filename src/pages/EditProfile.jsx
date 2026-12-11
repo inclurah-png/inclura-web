@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 
 import { auth, db } from "../firebase";
+import { getMemberDirectoryConsentCopy } from "../translation/memberDirectoryConsent";
 import { uploadProfilePhotoToCloudinary } from "../services/cloudinaryUpload";
 
 import {
@@ -105,7 +106,8 @@ async function recoverNameFromPosts(userId) {
 
 function EditProfile() {
   const navigate = useNavigate();
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const memberDirectoryConsent = getMemberDirectoryConsentCopy(i18n.resolvedLanguage || i18n.language);
 
   const [fullName, setFullName] = useState("");
   const [location, setLocation] = useState("");
@@ -436,9 +438,9 @@ function EditProfile() {
             onChange={(event) => setMemberDirectoryDiscoverable(event.target.checked)}
           />
           <span>
-            <strong>Allow other signed-in Inclura members to find my profile</strong>
+            <strong>{memberDirectoryConsent.title}</strong>
             <br />
-            Your name, profile photo, location, category and bio may appear in member search, messaging and community discovery. Turn this off to remove your directory listing.
+            {memberDirectoryConsent.description}
           </span>
         </label>
 
