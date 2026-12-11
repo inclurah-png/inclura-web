@@ -4,6 +4,8 @@ import { getIdTokenResult } from "firebase/auth";
 import DashboardLayout from "../components/DashboardLayout";
 import { auth, db } from "../firebase";
 
+const IFSE_API_BASE = (import.meta.env.VITE_IFSE_API_BASE || "https://inclura-ifse-backend.onrender.com").replace(/\/+$/, "");
+
 function AdApprovalQueue() {
   const [checkingAccess, setCheckingAccess] = useState(true);
   const [isAdmin, setIsAdmin] = useState(false);
@@ -109,22 +111,28 @@ function AdApprovalQueue() {
       }
     }
     try {
-      const now = new Date();
-      const nextStatus = packageCampaign && status === "approved"
-        ? (ad.paymentStatus === "paid" ? "approved" : "awaiting_payment")
-        : status;
-      await updateDoc(doc(db, "advertisements", ad.id), {
-        status: nextStatus,
-        ...(packageCampaign && status === "approved" ? { contentApproved: true } : {}),
-        reviewedBy: auth.currentUser?.uid || "",
-        reviewedAt: now,
-        ...(!packageCampaign && status === "approved" ? { approvedAt: now } : {}),
-        cpmUsd: packageCampaign ? 0 : Math.max(0, cpmUsd),
-        cpcUsd: packageCampaign ? 0 : Math.max(0, cpcUsd),
-        dailyBudgetUsd: packageCampaign ? 0 : Math.max(0, dailyBudgetUsd),
-        maxImpressions: packageCampaign ? 0 : Math.max(0, Math.floor(maxImpressions)),
-        updatedAt: new Date(),
+      const user = auth.currentUser;
+      if (!user) throw new Error("Please sign in again as an administrator.");
+      const idToken = await user.getIdToken();
+      const response = await fetch(`${IFSE_API_BASE}/api/admin/advertisements/moderate`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${idToken}`,
+        },
+        body: JSON.stringify({
+          campaignId: ad.id,
+          status,
+          cpmUsd: packageCampaign ? 0 : Math.max(0, cpmUsd),
+          cpcUsd: packageCampaign ? 0 : Math.max(0, cpcUsd),
+          dailyBudgetUsd: packageCampaign ? 0 : Math.max(0, dailyBudgetUsd),
+          maxImpressions: packageCampaign ? 0 : Math.max(0, Math.floor(maxImpressions)),
+        }),
       });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok || result.success !== true || result.deliveryProjectionSynced !== true) {
+        throw new Error(result.message || "The moderation decision and delivery index could not be synchronized.");
+      }
       setError("");
       await loadAds();
     } catch (saveError) {

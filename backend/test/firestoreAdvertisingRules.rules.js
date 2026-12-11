@@ -83,3 +83,19 @@ test("browser clients cannot create or read gateway checkout/payment records", a
   }));
   await assertFails(getDoc(doc(db, "advertisingPackagePayments", "123456")));
 });
+
+test("administrator browser clients cannot directly moderate campaign lifecycle fields", async () => {
+  const db = env.authenticatedContext("admin-1", {
+    email_verified: true,
+    admin: true,
+  }).firestore();
+  await assertFails(updateDoc(doc(db, "advertisements", "campaign-owner-test"), {
+    status: "approved",
+    contentApproved: true,
+    reviewedBy: "admin-1",
+    reviewedAt: new Date(),
+    cpmUsd: 0,
+    cpcUsd: 0,
+    dailyBudgetUsd: 0,
+  }));
+});
