@@ -310,6 +310,7 @@ function EditProfile() {
         await setDoc(doc(db, "memberDirectory", currentUser.uid), {
           uid: currentUser.uid,
           fullName: cleanedName,
+          fullNameLower: cleanedName.toLocaleLowerCase(),
           photoURL: photoURL || "",
           location: location.trim(),
           category: typeof category === "string" ? category : "",
