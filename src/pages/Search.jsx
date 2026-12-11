@@ -53,6 +53,7 @@ function Search() {
                   {
                     uid: currentUser.uid,
                     fullName,
+                    fullNameLower: fullName.toLocaleLowerCase(),
                     photoURL:
                       typeof profile.photoURL === "string"
                         ? profile.photoURL
