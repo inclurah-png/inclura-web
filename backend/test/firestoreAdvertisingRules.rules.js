@@ -177,5 +177,6 @@ test("a member can withdraw directory visibility by deleting their own projectio
     email_verified: true,
   }).firestore();
   await assertSucceeds(deleteDoc(doc(db, "memberDirectory", "private-member")));
-  await assertFails(getDoc(doc(db, "memberDirectory", "private-member")));
+  const withdrawn = await assertSucceeds(getDoc(doc(db, "memberDirectory", "private-member")));
+  assert.equal(withdrawn.exists(), false, "the withdrawn directory record must no longer exist");
 });
