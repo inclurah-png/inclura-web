@@ -11,14 +11,11 @@ import { updateModerationInsights } from "./moderationInsights";
 /**
  * Inclura Master AI Scheduler
  *
- * Runs every AI engine.
+ * Runs every AI engine and propagates community refresh failures.
  */
-
 export async function runAIScheduler() {
   try {
-    console.log(
-      "🧠 Inclura AI Scheduler Started..."
-    );
+    console.log("🧠 Inclura AI Scheduler Started...");
 
     // Creator Economy
     await updateCreatorEconomyInsights();
@@ -30,21 +27,19 @@ export async function runAIScheduler() {
     await runTranslationScheduler();
 
     // Community Intelligence
-    await runCommunityScheduler();
+    const communityResult = await runCommunityScheduler();
+    if (!communityResult || communityResult.success !== true) {
+      throw new Error(
+        communityResult?.error || "Community analytics refresh failed."
+      );
+    }
 
     await updateModerationInsights();
 
-    console.log(
-      "✅ Inclura AI Scheduler Finished."
-    );
-
+    console.log("✅ Inclura AI Scheduler Finished.");
     return true;
   } catch (error) {
-    console.error(
-      "❌ AI Scheduler Error:",
-      error
-    );
-
+    console.error("❌ AI Scheduler Failed:", error);
     return false;
   }
 }
