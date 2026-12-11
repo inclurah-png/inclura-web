@@ -15,7 +15,7 @@ export function createAdminAdvertisementModerationRouter({
   router.post("/moderate", async (req, res) => {
     try {
       const header = String(req.headers.authorization || "");
-      const token = header.match(/^Bearer\s+(.+)$/i)?.[1];
+      const token = header.match(/^Bearer\\s+(.+)$/i)?.[1];
       if (!token) return res.status(401).json({ success: false, message: "Administrator authentication is required." });
 
       const authService = authProvider();
@@ -39,8 +39,8 @@ export function createAdminAdvertisementModerationRouter({
 
       const db = firestoreProvider();
       const adminProfile = await db.collection("users").doc(decoded.uid).get();
-      if (adminProfile.exists && (adminProfile.data()?.status || "active") !== "active") {
-        return res.status(403).json({ success: false, message: "This administrator account is not active." });
+      if (!adminProfile.exists || (adminProfile.data()?.status || "active") !== "active") {
+        return res.status(403).json({ success: false, message: "An active administrator member profile is required." });
       }
       const campaignRef = db.collection("advertisements").doc(campaignId);
       const snapshot = await campaignRef.get();
