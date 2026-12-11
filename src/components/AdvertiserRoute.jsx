@@ -9,7 +9,6 @@ function AdvertiserRoute({ children }) {
   }
 
   if (!user) return <Navigate to="/login" replace />;
-  if (userProfile?.role !== "advertiser") return <Navigate to="/profile" replace />;
   return children;
 }
 
