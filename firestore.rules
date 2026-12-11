@@ -832,7 +832,20 @@ service cloud.firestore {
     // Stories are visible to signed-in members; members may create only
     // stories attributed to their own authenticated account.
     match /stories/{storyId} {
-      allow get, list: if isActiveAccount();
+      function storyIsActive() {
+        return (
+          (resource.data.expiresAt is timestamp && resource.data.expiresAt > request.time)
+          || (resource.data.expiresAt is int && resource.data.expiresAt > request.time.toMillis())
+        );
+      }
+      function parentStoryIsActive() {
+        let story = get(/databases/$(database)/documents/stories/$(storyId)).data;
+        return (
+          (story.expiresAt is timestamp && story.expiresAt > request.time)
+          || (story.expiresAt is int && story.expiresAt > request.time.toMillis())
+        );
+      }
+      allow get, list: if isActiveAccount() && storyIsActive();
       allow create: if isActiveAccount()
                     && request.resource.data.userId == request.auth.uid
                     // Story badges and paid status must come from the server-controlled profile.
@@ -889,13 +902,15 @@ service cloud.firestore {
               || (request.resource.data.userName is string && request.resource.data.userName.size() <= 100))
             && request.resource.data.keys().hasOnly(['userId', 'emoji', 'userName', 'reactedAt']);
         }
-        allow get, list: if isActiveAccount() && storyExists();
+        allow get, list: if isActiveAccount() && storyExists() && parentStoryIsActive();
         allow create: if isActiveAccount()
           && storyExists()
+          && parentStoryIsActive()
           && request.auth.uid == reactorId
           && validStoryReaction();
         allow update: if isActiveAccount()
           && storyExists()
+          && parentStoryIsActive()
           && request.auth.uid == reactorId
           && resource.data.userId == request.auth.uid
           && validStoryReaction()
@@ -910,11 +925,14 @@ service cloud.firestore {
       // viewer receipts; viewers can read only their own receipt.
       match /views/{viewerId} {
         allow get: if isActiveAccount()
+          && parentStoryIsActive()
           && (request.auth.uid == viewerId
               || request.auth.uid == get(/databases/$(database)/documents/stories/$(storyId)).data.userId);
         allow list: if isActiveAccount()
+          && parentStoryIsActive()
           && request.auth.uid == get(/databases/$(database)/documents/stories/$(storyId)).data.userId;
         allow create: if isActiveAccount()
+          && parentStoryIsActive()
           && request.auth.uid == viewerId
           && request.resource.data.userId == request.auth.uid
           && request.resource.data.viewedAt is timestamp
