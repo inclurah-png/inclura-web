@@ -65,7 +65,7 @@ function Profile() {
         const directoryProfile = {
           uid: user.uid,
           fullName: typeof data.fullName === "string" ? data.fullName : (typeof data.name === "string" ? data.name : (user.displayName || "")),
-          fullNameLower: (typeof data.fullName === "string" ? data.fullName : (typeof data.name === "string" ? data.name : (user.displayName || ""))).trim().toLocaleLowerCase(),
+          fullNameLower: (typeof data.fullName === "string" ? data.fullName : (typeof data.name === "string" ? data.name : (user.displayName || ""))).trim().toLowerCase(),
           photoURL: data.profilePhoto || data.photoURL || user.photoURL || "",
           location: typeof data.location === "string" ? data.location : "",
           category: typeof data.category === "string" ? data.category : "",
