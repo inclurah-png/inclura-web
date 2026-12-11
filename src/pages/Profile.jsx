@@ -31,6 +31,7 @@ import {
   where,
   setDoc,
   serverTimestamp,
+  deleteDoc,
 } from "firebase/firestore";
 
 function Profile() {
@@ -60,8 +61,13 @@ function Profile() {
         const data = snapshot.data() || {};
         setProfile(data);
 
-        // Publish only the approved public profile fields used for discovery.
-        // Private email, phone and accessibility preferences are never copied.
+        // Only explicitly opted-in members receive a directory projection.
+        if (data.memberDirectoryDiscoverable !== true) {
+          memberDirectorySyncKey.current = "";
+          deleteDoc(doc(db, "memberDirectory", user.uid)).catch((error) => {
+            console.warn("Private member directory cleanup failed:", error);
+          });
+        } else {
         const directoryProfile = {
           uid: user.uid,
           fullName: typeof data.fullName === "string" ? data.fullName : (typeof data.name === "string" ? data.name : (user.displayName || "")),
@@ -77,11 +83,13 @@ function Profile() {
           memberDirectorySyncKey.current = directoryKey;
           setDoc(doc(db, "memberDirectory", user.uid), {
             ...directoryProfile,
+            discoverable: true,
             updatedAt: serverTimestamp(),
           }, { merge: true }).catch((error) => {
             memberDirectorySyncKey.current = "";
             console.warn("Public member directory sync failed:", error);
           });
+        }
         }
 
         const expiryValue = data.premiumExpiryDate;
