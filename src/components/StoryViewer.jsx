@@ -1,6 +1,6 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { collection, deleteDoc, doc, getDoc, onSnapshot, setDoc, serverTimestamp } from "firebase/firestore";
+import { collection, deleteDoc, doc, documentId, getCountFromServer, getDoc, getDocs, limit, onSnapshot, orderBy, query, serverTimestamp, setDoc, startAfter, where } from "firebase/firestore";
 import { auth, db } from "../firebase";
 import { getVerificationBadge, getPremiumBadge, getVerificationMetadata } from "../config/verificationTypes";
 
@@ -10,7 +10,12 @@ function StoryViewer({ story, stories = [], onNext, onPrevious, onClose }) {
   const closeButtonRef = useRef(null);
   const [progress, setProgress] = useState(0);
   const [viewers, setViewers] = useState([]);
+  const [viewerCount, setViewerCount] = useState(0);
+  const [viewersCursor, setViewersCursor] = useState(null);
+  const [hasMoreViewers, setHasMoreViewers] = useState(false);
+  const [viewersLoading, setViewersLoading] = useState(false);
   const [storyReactions, setStoryReactions] = useState([]);
+  const [reactionCount, setReactionCount] = useState(0);
   const [myReaction, setMyReaction] = useState("");
   const [reactionBusy, setReactionBusy] = useState(false);
   const reactionOptions = [
@@ -59,26 +64,139 @@ function StoryViewer({ story, stories = [], onNext, onPrevious, onClose }) {
     return () => window.clearInterval(timer);
   }, [story?.id, story?.storyType, onNext]);
 
+  // Owner viewer list: count all receipts server-side, but retrieve profile rows
+  // in 30-item pages. Profile documents are fetched in bounded document-ID
+  // batches rather than one network request per viewer.
   useEffect(() => {
-    if (!story || auth.currentUser?.uid !== story.userId) {
-      setViewers([]);
-      return undefined;
-    }
-    const unsubscribe = onSnapshot(collection(db, "stories", story.id, "views"), async (snapshot) => {
-      const entries = await Promise.all(snapshot.docs.map(async (item) => {
+    let active = true;
+    setViewers([]);
+    setViewerCount(0);
+    setViewersCursor(null);
+    setHasMoreViewers(false);
+    if (!story || auth.currentUser?.uid !== story.userId) return () => { active = false; };
+
+    const viewsRef = collection(db, "stories", story.id, "views");
+    setViewersLoading(true);
+    Promise.all([
+      getCountFromServer(viewsRef),
+      getDocs(query(viewsRef, orderBy("viewedAt", "desc"), limit(30))),
+    ]).then(async ([countSnapshot, pageSnapshot]) => {
+      const memberIds = [...new Set(pageSnapshot.docs.map((item) => item.data().userId || item.id))];
+      const profiles = new Map();
+      for (let index = 0; index < memberIds.length; index += 30) {
+        const batch = memberIds.slice(index, index + 30);
+        if (!batch.length) continue;
+        const profileSnapshot = await getDocs(query(
+          collection(db, "memberDirectory"),
+          where(documentId(), "in", batch)
+        ));
+        profileSnapshot.docs.forEach((profileDoc) => profiles.set(profileDoc.id, profileDoc.data()));
+      }
+      if (!active) return;
+      setViewerCount(countSnapshot.data().count);
+      setViewers(pageSnapshot.docs.map((item) => {
         const memberId = item.data().userId || item.id;
-        try {
-          const profile = await getDoc(doc(db, "memberDirectory", memberId));
-          const data = profile.exists() ? profile.data() : {};
-          return { id: memberId, name: data.fullName || t("statsUser"), photo: data.photoURL || "" };
-        } catch {
-          return { id: memberId, name: t("statsUser"), photo: "" };
-        }
+        const profile = profiles.get(memberId) || {};
+        return { id: memberId, name: profile.fullName || t("statsUser"), photo: profile.photoURL || "" };
       }));
-      setViewers(entries);
-    }, (error) => console.warn("Story viewers could not be loaded:", error));
-    return unsubscribe;
+      setViewersCursor(pageSnapshot.docs[pageSnapshot.docs.length - 1] || null);
+      setHasMoreViewers(pageSnapshot.size === 30);
+    }).catch((error) => {
+      console.warn("Story viewers could not be loaded:", error);
+    }).finally(() => {
+      if (active) setViewersLoading(false);
+    });
+    return () => { active = false; };
   }, [story?.id, story?.userId, t]);
+
+  const loadMoreViewers = useCallback(async () => {
+    if (!story || auth.currentUser?.uid !== story.userId || !viewersCursor || !hasMoreViewers || viewersLoading) return;
+    setViewersLoading(true);
+    try {
+      const pageSnapshot = await getDocs(query(
+        collection(db, "stories", story.id, "views"),
+        orderBy("viewedAt", "desc"),
+        startAfter(viewersCursor),
+        limit(30)
+      ));
+      const memberIds = [...new Set(pageSnapshot.docs.map((item) => item.data().userId || item.id))];
+      const profiles = new Map();
+      for (let index = 0; index < memberIds.length; index += 30) {
+        const batch = memberIds.slice(index, index + 30);
+        const profileSnapshot = await getDocs(query(
+          collection(db, "memberDirectory"),
+          where(documentId(), "in", batch)
+        ));
+        profileSnapshot.docs.forEach((profileDoc) => profiles.set(profileDoc.id, profileDoc.data()));
+      }
+      const entries = pageSnapshot.docs.map((item) => {
+        const memberId = item.data().userId || item.id;
+        const profile = profiles.get(memberId) || {};
+        return { id: memberId, name: profile.fullName || t("statsUser"), photo: profile.photoURL || "" };
+      });
+      setViewers((current) => {
+        const existing = new Set(current.map((item) => item.id));
+        return [...current, ...entries.filter((item) => !existing.has(item.id))];
+      });
+      setViewersCursor(pageSnapshot.docs[pageSnapshot.docs.length - 1] || viewersCursor);
+      setHasMoreViewers(pageSnapshot.size === 30);
+    } catch (error) {
+      console.warn("Additional story viewers could not be loaded:", error);
+    } finally {
+      setViewersLoading(false);
+    }
+  }, [story?.id, story?.userId, viewersCursor, hasMoreViewers, viewersLoading, t]);
+
+  // Keep reaction rendering bounded while retaining a true server-side total.
+  useEffect(() => {
+    if (!story) return undefined;
+    setStoryReactions([]);
+    setReactionCount(0);
+    setMyReaction("");
+    const reactionsRef = collection(db, "stories", story.id, "reactions");
+    const unsubscribe = onSnapshot(
+      query(reactionsRef, orderBy("reactedAt", "desc"), limit(30)),
+      (snapshot) => setStoryReactions(snapshot.docs.map((item) => ({ id: item.id, ...item.data() }))),
+      (error) => console.warn("Story reactions could not be loaded:", error)
+    );
+    getCountFromServer(reactionsRef)
+      .then((snapshot) => setReactionCount(snapshot.data().count))
+      .catch((error) => console.warn("Story reaction count could not be loaded:", error));
+    const user = auth.currentUser;
+    if (user) {
+      getDoc(doc(db, "stories", story.id, "reactions", user.uid))
+        .then((snapshot) => {
+          if (snapshot.exists()) setMyReaction(snapshot.data().emoji || "");
+        })
+        .catch((error) => console.warn("Your story reaction could not be loaded:", error));
+    }
+    return unsubscribe;
+  }, [story?.id]);
+
+  const chooseReaction = useCallback(async (emoji) => {
+    const user = auth.currentUser;
+    if (!user || !story || reactionBusy) return;
+    setReactionBusy(true);
+    const reactionRef = doc(db, "stories", story.id, "reactions", user.uid);
+    try {
+      if (myReaction === emoji) {
+        await deleteDoc(reactionRef);
+        setMyReaction("");
+      } else {
+        await setDoc(reactionRef, {
+          userId: user.uid,
+          emoji,
+          userName: user.displayName || story.userName || "",
+          reactedAt: serverTimestamp(),
+        }, { merge: true });
+        setMyReaction(emoji);
+      }
+    } catch (error) {
+      console.warn("Story reaction could not be saved:", error);
+    } finally {
+      setReactionBusy(false);
+    }
+  }, [story?.id, story?.userName, myReaction, reactionBusy]);
 
   if (!story) return null;
 
@@ -137,7 +255,7 @@ function StoryViewer({ story, stories = [], onNext, onPrevious, onClose }) {
               </details>
             )}
           </div>
-          {isOwner ? <details style={{ display: "inline-block" }}><summary style={{ cursor: "pointer", minHeight: "28px" }}>{t("storyViews", { count: viewers.length, defaultValue: "Story views" })} · {viewers.length}</summary><div style={{ maxHeight: "120px", overflowY: "auto", marginTop: "8px", background: "#1e293b", borderRadius: "10px", padding: "8px" }}>{viewers.length ? viewers.map((viewer) => <div key={viewer.id} style={{ display: "flex", alignItems: "center", gap: "8px", padding: "4px" }}>{viewer.photo ? <img src={viewer.photo} alt="" style={{ width: "26px", height: "26px", borderRadius: "50%" }} /> : null}<span>{viewer.name}</span></div>) : t("noStoryViews", { defaultValue: "No views yet" })}</div></details> : <span>{t("storyPublishedBy", { name: story.userName || t("statsUser"), defaultValue: "Story by {{name}}" })}</span>}
+          {isOwner ? <details style={{ display: "inline-block" }}><summary style={{ cursor: "pointer", minHeight: "28px" }}>{t("storyViews", { count: viewerCount, defaultValue: "Story views" })} · {viewerCount}</summary><div style={{ maxHeight: "150px", overflowY: "auto", marginTop: "8px", background: "#1e293b", borderRadius: "10px", padding: "8px" }}>{viewers.length ? viewers.map((viewer) => <div key={viewer.id} style={{ display: "flex", alignItems: "center", gap: "8px", padding: "4px" }}>{viewer.photo ? <img src={viewer.photo} alt="" style={{ width: "26px", height: "26px", borderRadius: "50%" }} /> : null}<span>{viewer.name}</span></div>) : t("noStoryViews", { defaultValue: "No views yet" })}{hasMoreViewers && <button type="button" onClick={loadMoreViewers} disabled={viewersLoading} style={{ minHeight: "36px", marginTop: "8px" }}>{viewersLoading ? t("loading") : t("loadMore", { defaultValue: "Load more viewers" })}</button>}</div></details> : <span>{t("storyPublishedBy", { name: story.userName || t("statsUser"), defaultValue: "Story by {{name}}" })}</span>}
         </footer>
       </div>
     </div>
