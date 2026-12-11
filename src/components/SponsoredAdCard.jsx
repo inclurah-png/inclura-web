@@ -30,8 +30,8 @@ function SponsoredAdCard({ ad, onHidden, fontScale = 1, highContrast = false }) 
   const [busy, setBusy] = useState(false);
 
   function isAdWithinSchedule() {
-    const expiry = Date.parse(ad?.endAt || "");
-    return Number.isFinite(expiry) && expiry > Date.now();
+    return Number.isFinite(ad?.expiresAtMonotonic)
+      && ad.expiresAtMonotonic > performance.now();
   }
 
   async function sendEvent(eventType) {
