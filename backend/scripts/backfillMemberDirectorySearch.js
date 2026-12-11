@@ -104,7 +104,7 @@ async function main() {
 
   let scannedDirectory = 0;
   let updatedSearchNames = 0;
-  let skippedDirectoryWithoutName = 0;
+  let skippedDirectoryWithoutPublicName = 0;
   let scannedProfiles = 0;
   let createdDirectoryEntries = 0;
   let skippedInactiveProfiles = 0;
