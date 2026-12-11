@@ -247,7 +247,7 @@ function StoryViewer({ story, stories = [], onNext, onPrevious, onClose }) {
             {storyReactions.length > 0 && (
               <details style={{ display: "inline-block" }}>
                 <summary style={{ cursor: "pointer", padding: "6px 9px", borderRadius: "16px", background: "rgba(15,23,42,.85)", listStyle: "none" }}>
-                  {reactionOptions.filter(({ emoji }) => storyReactions.some((item) => item.emoji === emoji)).map(({ emoji }) => emoji).join(" ")} · {storyReactions.length}
+                  {reactionOptions.filter(({ emoji }) => storyReactions.some((item) => item.emoji === emoji)).map(({ emoji }) => emoji).join(" ")} · {reactionCount}
                 </summary>
                 <div style={{ maxHeight: "130px", overflowY: "auto", marginTop: "6px", padding: "8px", borderRadius: "10px", background: "#1e293b" }}>
                   {storyReactions.map((item) => <div key={item.id} style={{ padding: "3px 0" }}>{item.emoji} {item.id === auth.currentUser?.uid ? t("you", { defaultValue: "You" }) : item.userName || t("statsUser")}</div>)}
