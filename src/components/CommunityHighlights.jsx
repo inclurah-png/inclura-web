@@ -40,6 +40,7 @@ function CommunityHighlights() {
   const [wrapped, setWrapped] = useState(false);
   const [seenIds, setSeenIds] = useState([]);
   const [following, setFollowing] = useState([]);
+  const [displayOffset, setDisplayOffset] = useState(0);
 
   const fetchPage = useCallback(async (reset = false) => {
     const user = auth.currentUser;
@@ -53,6 +54,7 @@ function CommunityHighlights() {
       setWrapped(false);
       setSeenIds([]);
       setMembers([]);
+      setDisplayOffset(0);
     }
     setLoadError(false);
     if (reset) setLoading(true);
@@ -135,6 +137,7 @@ function CommunityHighlights() {
       setCursor(snapshot.docs[snapshot.docs.length - 1]);
       setSeenIds(nextSeen);
       setMembers(nextMembers);
+      setDisplayOffset(0);
       setWrapped(didWrap);
       setHasMore(snapshot.size === PAGE_SIZE || !didWrap);
     } catch (error) {
@@ -150,7 +153,7 @@ function CommunityHighlights() {
     fetchPage(true);
   }, []); // Initial bounded page; more pages are fetched only on request.
 
-  const featuredMembers = members.slice(0, DISPLAY_SIZE);
+  const featuredMembers = members.slice(displayOffset, displayOffset + DISPLAY_SIZE);
 
   return (
     <section
@@ -222,7 +225,9 @@ function CommunityHighlights() {
       {!loading && !loadError && hasMore && (
         <button
           type="button"
-          onClick={() => fetchPage(false)}
+          onClick={() => (displayOffset + DISPLAY_SIZE < members.length
+            ? setDisplayOffset((offset) => offset + DISPLAY_SIZE)
+            : fetchPage(false))}
           disabled={loadingMore}
           style={{ marginTop: "14px", minHeight: "44px", padding: "10px 16px", borderRadius: "10px", border: "1px solid rgba(45,212,191,.45)", background: "#0f766e", color: "white", cursor: loadingMore ? "wait" : "pointer" }}
         >
