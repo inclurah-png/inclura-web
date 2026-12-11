@@ -229,6 +229,7 @@ function Onboarding() {
         await setDoc(doc(db, "memberDirectory", user.uid), {
           uid: user.uid,
           fullName: typeof profile.fullName === "string" ? profile.fullName : (user.displayName || ""),
+          fullNameLower: (typeof profile.fullName === "string" ? profile.fullName : (user.displayName || "")).trim().toLocaleLowerCase(),
           photoURL: typeof profile.photoURL === "string" ? profile.photoURL : (user.photoURL || ""),
           location: typeof location === "string" ? location : "",
           category: typeof verificationCategory === "string" ? verificationCategory : "",
