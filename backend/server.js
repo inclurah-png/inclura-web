@@ -244,11 +244,12 @@ app.post("/api/analytics/platform", async (req, res) => {
       return res.status(403).json({ success: false, message: "This administrator account is disabled." });
     }
 
+    const database = firestore();
     const report = await generatePlatformAnalytics({
-      db: firestore(),
+      db: database,
       now: new Date(),
     });
-    await firestore().collection("executiveReports").doc("current").set(report, { merge: true });
+    await database.collection("executiveReports").doc("current").set(report, { merge: true });
     return res.status(200).json({
       success: true,
       report: { ...report, generatedAt: report.generatedAt.toISOString() },
