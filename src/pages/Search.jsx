@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 import { useNavigate } from "react-router-dom";
 import {
   collection,
@@ -30,6 +30,9 @@ function Search() {
   const [error, setError] = useState("");
   const [lastDocument, setLastDocument] = useState(null);
   const [hasMore, setHasMore] = useState(false);
+  const [retryCount, setRetryCount] = useState(0);
+  const activeSearchTermRef = useRef(searchTerm);
+  activeSearchTermRef.current = searchTerm;
 
   // Keep this member's own safe directory record current. This also gradually
   // upgrades existing accounts to the normalized search field when they sign in.
@@ -78,6 +81,7 @@ function Search() {
       setLastDocument(null);
       setHasMore(false);
       setLoading(false);
+      setLoadingMore(false);
       setError("");
       return () => { active = false; };
     }
@@ -88,6 +92,7 @@ function Search() {
       setUsers([]);
       setLastDocument(null);
       setHasMore(false);
+      setLoadingMore(false);
       try {
         const searchQuery = firestoreQuery(
           collection(db, "memberDirectory"),
@@ -113,7 +118,7 @@ function Search() {
     }
     runSearch();
     return () => { active = false; };
-  }, [searchTerm, t]);
+  }, [searchTerm, retryCount, t]);
 
   const loadMore = useCallback(async () => {
     if (!searchTerm.trim() || !lastDocument || loadingMore || !hasMore) return;
@@ -129,6 +134,7 @@ function Search() {
         limit(PAGE_SIZE)
       );
       const snapshot = await getDocs(nextQuery);
+      if (activeSearchTermRef.current.trim().toLowerCase() !== normalized) return;
       const nextUsers = snapshot.docs.map((directoryDoc) => ({
         id: directoryDoc.id,
         ...directoryDoc.data(),
@@ -141,7 +147,9 @@ function Search() {
       setHasMore(snapshot.size === PAGE_SIZE);
     } catch (err) {
       console.error("Unable to load more member search results:", err);
-      setError(t("error"));
+      if (activeSearchTermRef.current.trim().toLowerCase() === searchTerm.trim().toLowerCase()) {
+        setError(t("error"));
+      }
     } finally {
       setLoadingMore(false);
     }
@@ -180,7 +188,14 @@ function Search() {
       </div>
 
       {loading && <p role="status">{t("loading")}</p>}
-      {!loading && error && <p role="alert">{error}</p>}
+      {!loading && error && (
+        <div>
+          <p role="alert">{error}</p>
+          <button type="button" onClick={() => setRetryCount((count) => count + 1)}>
+            {t("retry")}
+          </button>
+        </div>
+      )}
       {!loading && !error && searchTerm && users.length === 0 && <p>{t("noResults")}</p>}
 
       {users.map((user) => (
