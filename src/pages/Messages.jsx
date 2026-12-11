@@ -329,6 +329,7 @@ try {
         db,
         "memberDirectory"
       ),
+      where("discoverable", "==", true),
       limit(50)
     );
 
