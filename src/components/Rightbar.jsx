@@ -65,7 +65,8 @@ function Rightbar() {
       query(
         collection(db, "posts"),
         orderBy("createdAt", "desc"),
-        limit(100)
+        // Trending topics need a recent sample, not an unbounded history.
+        limit(40)
       ),
       (snapshot) => {
         setPosts(snapshot.docs.map((postDoc) => ({
@@ -86,7 +87,8 @@ function Rightbar() {
       query(
         collection(db, "memberDirectory"),
         orderBy("updatedAt", "desc"),
-        limit(100)
+        // The panel displays only three suggestions; keep discovery reads bounded.
+        limit(40)
       ),
       (snapshot) => {
         setMembers(snapshot.docs.map((memberDoc) => ({
