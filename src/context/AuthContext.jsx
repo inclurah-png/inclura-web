@@ -276,6 +276,7 @@ export function AuthProvider({
               const publicMember = {
                 uid: currentUser.uid,
                 fullName: publicName,
+                fullNameLower: publicName.toLocaleLowerCase(),
                 photoURL:
                   profileData.photoURL ||
                   profileData.profilePhoto ||
