@@ -8,7 +8,7 @@ import {
   assertFails,
   assertSucceeds,
 } from "@firebase/rules-unit-testing";
-import { doc, getDoc, setDoc, updateDoc } from "firebase/firestore";
+import { collection, deleteDoc, doc, getDoc, getDocs, query, setDoc, serverTimestamp, updateDoc, where } from "firebase/firestore";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const rules = readFileSync(resolve(here, "../../firestore.rules"), "utf8");
@@ -20,7 +20,8 @@ before(async () => {
     firestore: { host: "127.0.0.1", port: 8080, rules },
   });
   await env.withSecurityRulesDisabled(async (context) => {
-    await setDoc(doc(context.firestore(), "advertisements", "campaign-owner-test"), {
+    const db = context.firestore();
+    await setDoc(doc(db, "advertisements", "campaign-owner-test"), {
       advertiserId: "advertiser-1",
       status: "pending",
       packageId: "small",
@@ -28,6 +29,30 @@ before(async () => {
       packageDurationDays: 7,
       budget: 49,
       paymentStatus: "pending",
+    });
+    await setDoc(doc(db, "memberDirectory", "public-member"), {
+      uid: "public-member",
+      fullName: "Public Member",
+      fullNameLower: "public member",
+      photoURL: "",
+      location: "",
+      category: "",
+      accountType: "individual",
+      bio: "",
+      discoverable: true,
+      updatedAt: new Date(),
+    });
+    await setDoc(doc(db, "memberDirectory", "private-member"), {
+      uid: "private-member",
+      fullName: "Private Member",
+      fullNameLower: "private member",
+      photoURL: "",
+      location: "",
+      category: "",
+      accountType: "individual",
+      bio: "",
+      discoverable: false,
+      updatedAt: new Date(),
     });
   });
 });
@@ -98,4 +123,59 @@ test("administrator browser clients cannot directly moderate campaign lifecycle 
     cpcUsd: 0,
     dailyBudgetUsd: 0,
   }));
+});
+
+
+test("members can list only directory records that explicitly opted in", async () => {
+  const db = env.authenticatedContext("viewer-1", {
+    email_verified: true,
+  }).firestore();
+  const snapshot = await assertSucceeds(getDocs(query(
+    collection(db, "memberDirectory"),
+    where("discoverable", "==", true)
+  )));
+  assert.deepEqual(snapshot.docs.map((entry) => entry.id), ["public-member"]);
+  await assertFails(getDocs(collection(db, "memberDirectory")));
+});
+
+test("a member cannot read another member's private directory record", async () => {
+  const db = env.authenticatedContext("viewer-2", {
+    email_verified: true,
+  }).firestore();
+  await assertFails(getDoc(doc(db, "memberDirectory", "private-member")));
+});
+
+test("a member can still read their own private directory record", async () => {
+  const db = env.authenticatedContext("private-member", {
+    email_verified: true,
+  }).firestore();
+  await assertSucceeds(getDoc(doc(db, "memberDirectory", "private-member")));
+});
+
+test("members can publish only an explicitly discoverable safe directory projection", async () => {
+  const db = env.authenticatedContext("new-member", {
+    email_verified: true,
+  }).firestore();
+  const directoryRef = doc(db, "memberDirectory", "new-member");
+  const base = {
+    uid: "new-member",
+    fullName: "New Member",
+    fullNameLower: "new member",
+    photoURL: "",
+    location: "",
+    category: "",
+    accountType: "individual",
+    bio: "",
+    updatedAt: serverTimestamp(),
+  };
+  await assertFails(setDoc(directoryRef, { ...base, discoverable: false }));
+  await assertSucceeds(setDoc(directoryRef, { ...base, discoverable: true }));
+});
+
+test("a member can withdraw directory visibility by deleting their own projection", async () => {
+  const db = env.authenticatedContext("private-member", {
+    email_verified: true,
+  }).firestore();
+  await assertSucceeds(deleteDoc(doc(db, "memberDirectory", "private-member")));
+  await assertFails(getDoc(doc(db, "memberDirectory", "private-member")));
 });
