@@ -441,8 +441,11 @@ service cloud.firestore {
                       'following',
                       'savedPosts',
                       'acceptedCommunityStandards',
-                      'acceptedCommunityStandardsAt'
+                      'acceptedCommunityStandardsAt',
+                      'memberDirectoryDiscoverable'
                     ])
+                    && (!('memberDirectoryDiscoverable' in request.resource.data)
+                        || request.resource.data.memberDirectoryDiscoverable is bool)
                     && (!('acceptedCommunityStandards' in request.resource.data)
                         || request.resource.data.acceptedCommunityStandards == true)
                     && (!('acceptedCommunityStandardsAt' in request.resource.data)
@@ -480,8 +483,11 @@ service cloud.firestore {
                            'groupDescription',
                            'groupCategory',
                            'onboardingCompleted',
-                           'updatedAt'
+                           'updatedAt',
+                           'memberDirectoryDiscoverable'
                          ])
+                      && (!('memberDirectoryDiscoverable' in request.resource.data)
+                          || request.resource.data.memberDirectoryDiscoverable is bool)
                       && (!('accountType' in request.resource.data)
                           || request.resource.data.accountType is string)
                       && (!('onboardingCompleted' in request.resource.data)
