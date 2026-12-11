@@ -124,7 +124,6 @@ function Search() {
       const nextQuery = firestoreQuery(
         collection(db, "memberDirectory"),
         orderBy("fullNameLower"),
-        startAt(normalized),
         endAt(normalized + "\uf8ff"),
         startAfter(lastDocument),
         limit(PAGE_SIZE)
