@@ -164,7 +164,7 @@ function Feed() {
   const [reactingPosts, setReactingPosts] = useState({});
   const [feedError, setFeedError] = useState("");
   const [sponsoredAds, setSponsoredAds] = useState([]);
-  const [adExpiryClock, setAdExpiryClock] = useState(Date.now());
+  const [adExpiryClock, setAdExpiryClock] = useState(() => performance.now());
 
   const {
     accessibilityNeeds,
@@ -206,18 +206,28 @@ function Feed() {
           throw new Error("The IFSE feed backend is not configured for this deployment.");
         }
         const token = await user.getIdToken();
+        const requestStartedAt = performance.now();
         const response = await fetch(ifseApiBase + "/api/advertisements/feed", {
           headers: { Authorization: "Bearer " + token },
           cache: "no-store",
         });
         const result = await response.json().catch(() => ({}));
         if (active && response.ok && result.success && Array.isArray(result.advertisements)) {
-          const receivedAt = Date.now();
-          setSponsoredAds(result.advertisements.filter((ad) => {
-            const expiry = Date.parse(ad?.endAt || "");
-            return Number.isFinite(expiry) && expiry > receivedAt;
-          }));
-          setAdExpiryClock(receivedAt);
+          const serverNow = Date.parse(result.serverNow || "");
+          const now = performance.now();
+          const receivedAds = Number.isFinite(serverNow)
+            ? result.advertisements.map((ad) => {
+                const expiry = Date.parse(ad?.endAt || "");
+                return {
+                  ...ad,
+                  expiresAtMonotonic: Number.isFinite(expiry)
+                    ? requestStartedAt + (expiry - serverNow)
+                    : NaN,
+                };
+              }).filter((ad) => Number.isFinite(ad.expiresAtMonotonic) && ad.expiresAtMonotonic > now)
+            : [];
+          setSponsoredAds(receivedAds);
+          setAdExpiryClock(now);
         }
       } catch (error) {
         console.warn("Inclura sponsored feed is temporarily unavailable:", error?.message || error);
@@ -226,7 +236,10 @@ function Feed() {
       }
     }
     const refreshWhenVisible = () => {
-      if (document.visibilityState === "visible") void loadSponsoredAds();
+      if (document.visibilityState === "visible") {
+        setAdExpiryClock(performance.now());
+        void loadSponsoredAds();
+      }
     };
     void loadSponsoredAds();
     const intervalId = window.setInterval(() => void loadSponsoredAds(), 60000);
@@ -242,18 +255,17 @@ function Feed() {
 
   // Remove loaded adverts at their authoritative schedule boundary.
   useEffect(() => {
-    const expiries = sponsoredAds.map((ad) => Date.parse(ad?.endAt || ""))
+    const expiries = sponsoredAds.map((ad) => ad?.expiresAtMonotonic)
       .filter((expiry) => Number.isFinite(expiry) && expiry > adExpiryClock);
     if (expiries.length === 0) return undefined;
     const nextExpiry = Math.min(...expiries);
     const timeoutId = window.setTimeout(() => {
-      const now = Date.now();
-      setSponsoredAds((current) => current.filter((ad) => {
-        const expiry = Date.parse(ad?.endAt || "");
-        return Number.isFinite(expiry) && expiry > now;
-      }));
+      const now = performance.now();
+      setSponsoredAds((current) => current.filter((ad) => (
+        Number.isFinite(ad?.expiresAtMonotonic) && ad.expiresAtMonotonic > now
+      )));
       setAdExpiryClock(now);
-    }, Math.max(0, nextExpiry - Date.now()));
+    }, Math.max(0, nextExpiry - performance.now()));
     return () => window.clearTimeout(timeoutId);
   }, [sponsoredAds, adExpiryClock]);
 
@@ -1021,10 +1033,9 @@ function Feed() {
           </div>
         ) : (
           filteredPosts.map((post, index) => {
-            const visibleSponsoredAds = sponsoredAds.filter((ad) => {
-              const expiry = Date.parse(ad?.endAt || "");
-              return Number.isFinite(expiry) && expiry > adExpiryClock;
-            });
+            const visibleSponsoredAds = sponsoredAds.filter((ad) => (
+              Number.isFinite(ad?.expiresAtMonotonic) && ad.expiresAtMonotonic > adExpiryClock
+            ));
             const sponsoredAdIndex = getSponsoredAdIndexAfterPost(
               index,
               visibleSponsoredAds.length
