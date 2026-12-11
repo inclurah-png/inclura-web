@@ -1,110 +1,160 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import {
   collection,
   doc,
+  documentId,
   getDoc,
-  onSnapshot,
+  getDocs,
+  limit,
   orderBy,
   query,
+  startAfter,
+  startAt,
 } from "firebase/firestore";
 import { auth, db } from "../firebase";
 import Icon from "./Icon";
 
+const PAGE_SIZE = 40;
+const DISPLAY_SIZE = 8;
+
+function dailyAnchor(uid) {
+  const day = Math.floor(Date.now() / 86400000);
+  let hash = 2166136261 ^ day;
+  for (let index = 0; index < uid.length; index += 1) {
+    hash ^= uid.charCodeAt(index);
+    hash = Math.imul(hash, 16777619);
+  }
+  return (hash >>> 0).toString(16).padStart(8, "0");
+}
+
 function CommunityHighlights() {
   const { t } = useTranslation();
   const [members, setMembers] = useState([]);
-  const [following, setFollowing] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [hasMore, setHasMore] = useState(true);
   const [loadError, setLoadError] = useState(false);
+  const cursorRef = useState(null);
+  const [cursor, setCursor] = cursorRef;
+  const wrappedRef = useState(false);
+  const [wrapped, setWrapped] = wrappedRef;
+  const seenRef = useState([]);
+  const [seenIds, setSeenIds] = seenRef;
+  const [following, setFollowing] = useState([]);
+  const [currentPage, setCurrentPage] = useState(0);
 
-  useEffect(() => {
+  const fetchPage = useCallback(async (reset = false) => {
     const user = auth.currentUser;
     if (!user) {
       setLoading(false);
-      return undefined;
+      setHasMore(false);
+      return;
     }
+    if (reset) {
+      setCursor(null);
+      setWrapped(false);
+      setSeenIds([]);
+      setMembers([]);
+      setCurrentPage(0);
+    }
+    setLoadError(false);
+    if (reset) setLoading(true);
+    else setLoadingMore(true);
 
-    // Load the current member's following list only so Community Highlights
-    // can deliberately avoid showing people this member has already added.
-    let unsubscribeProfile = () => {};
-    getDoc(doc(db, "users", user.uid))
-      .then((profileSnapshot) => {
-        const data = profileSnapshot.exists() ? profileSnapshot.data() : {};
-        setFollowing(Array.isArray(data.following) ? data.following : []);
-      })
-      .catch((error) => {
-        console.warn("Community highlights following list failed:", error);
+    try {
+      let profileFollowing = following;
+      if (reset) {
+        const profile = await getDoc(doc(db, "users", user.uid));
+        const data = profile.exists() ? profile.data() : {};
+        profileFollowing = Array.isArray(data.following) ? data.following : [];
+        setFollowing(profileFollowing);
+      }
+
+      const directory = collection(db, "memberDirectory");
+      let pageQuery;
+      if (reset) {
+        pageQuery = query(
+          directory,
+          orderBy(documentId()),
+          startAt(dailyAnchor(user.uid)),
+          limit(PAGE_SIZE)
+        );
+      } else if (cursor) {
+        pageQuery = query(
+          directory,
+          orderBy(documentId()),
+          startAfter(cursor),
+          limit(PAGE_SIZE)
+        );
+      } else if (!wrapped) {
+        // Wrap once at the end of the UID-ordered directory. This keeps every
+        // member reachable without downloading or listening to the collection.
+        setWrapped(true);
+        pageQuery = query(directory, orderBy(documentId()), startAt(""), limit(PAGE_SIZE));
+      } else {
+        setHasMore(false);
+        return;
+      }
+
+      let snapshot = await getDocs(pageQuery);
+      if (!snapshot.size && !wrapped && !reset) {
+        setWrapped(true);
+        snapshot = await getDocs(query(
+          directory,
+          orderBy(documentId()),
+          startAt(""),
+          limit(PAGE_SIZE)
+        ));
+      }
+
+      if (!snapshot.size) {
+        setHasMore(false);
+        return;
+      }
+
+      const alreadySeen = new Set(reset ? [] : seenIds);
+      const nextSeen = [...(reset ? [] : seenIds)];
+      const excluded = new Set([user.uid, ...profileFollowing]);
+      const nextMembers = [];
+      snapshot.docs.forEach((memberDoc) => {
+        if (alreadySeen.has(memberDoc.id)) return;
+        alreadySeen.add(memberDoc.id);
+        nextSeen.push(memberDoc.id);
+        const member = { uid: memberDoc.id, ...memberDoc.data() };
+        const name = typeof member.fullName === "string"
+          ? member.fullName.trim()
+          : typeof member.name === "string"
+            ? member.name.trim()
+            : "";
+        if (
+          !name ||
+          excluded.has(member.uid) ||
+          ["inclura user", "inclura member", "user", "member", "friend"].includes(name.toLowerCase())
+        ) return;
+        nextMembers.push({ ...member, displayName: name });
       });
 
-    // Read the wider member directory, not chats, follows, or interaction history.
-    const directoryQuery = query(
-      collection(db, "memberDirectory"),
-      orderBy("updatedAt", "desc")
-    );
+      setCursor(snapshot.docs[snapshot.docs.length - 1]);
+      setSeenIds(nextSeen);
+      setMembers(nextMembers);
+      setCurrentPage((page) => reset ? 0 : page + 1);
+      setHasMore(snapshot.size === PAGE_SIZE || !wrapped);
+    } catch (error) {
+      console.error("Community highlights page could not be loaded:", error);
+      setLoadError(true);
+    } finally {
+      setLoading(false);
+      setLoadingMore(false);
+    }
+  }, [cursor, following, seenIds, wrapped, setCursor, setWrapped, setSeenIds]);
 
-    const unsubscribe = onSnapshot(
-      directoryQuery,
-      (snapshot) => {
-        const currentUid = auth.currentUser?.uid;
-        const uniqueMembers = new Map();
+  useEffect(() => {
+    fetchPage(true);
+  }, []); // Initial bounded page; more pages are fetched only on request.
 
-        snapshot.docs.forEach((memberDoc) => {
-          const member = { uid: memberDoc.id, ...memberDoc.data() };
-          const name = typeof member.fullName === "string"
-            ? member.fullName.trim()
-            : typeof member.name === "string"
-              ? member.name.trim()
-              : "";
-
-          if (
-            !member.uid ||
-            member.uid === currentUid ||
-            !name ||
-            ["inclura user", "inclura member", "user", "member", "friend"].includes(name.toLowerCase())
-          ) return;
-
-          uniqueMembers.set(member.uid, { ...member, displayName: name });
-        });
-
-        setMembers([...uniqueMembers.values()]);
-        setLoading(false);
-        setLoadError(false);
-      },
-      (error) => {
-        console.error("Community highlights loading failed:", error);
-        setLoadError(true);
-        setLoading(false);
-      }
-    );
-
-    return () => {
-      unsubscribe();
-      unsubscribeProfile();
-    };
-  }, []);
-
-  // Rotate discovery order daily so the same recently updated profiles do not
-  // permanently occupy the first positions. This is independent of interactions.
-  const featuredMembers = useMemo(() => {
-    const day = Math.floor(Date.now() / 86400000);
-    const score = (uid) => {
-      let value = day + 2166136261;
-      for (let i = 0; i < uid.length; i += 1) {
-        value ^= uid.charCodeAt(i);
-        value = Math.imul(value, 16777619);
-      }
-      return value >>> 0;
-    };
-
-    const excluded = new Set([auth.currentUser?.uid, ...following]);
-
-    return [...members]
-      .filter((member) => !excluded.has(member.uid))
-      .sort((a, b) => score(a.uid) - score(b.uid))
-      .slice(0, 8);
-  }, [members, following]);
+  const featuredMembers = members.slice(0, DISPLAY_SIZE);
 
   return (
     <section
@@ -118,7 +168,7 @@ function CommunityHighlights() {
         color: "#f8fafc",
       }}
     >
-      <h2 id="community-highlights-heading" style={{ marginTop: 0 }}>
+      <h2 id="community-highlights-heading">
         <Icon name="star" size={20} /> <span>{t("communityHighlightsTitle")}</span>
       </h2>
       <p style={{ color: "#cbd5e1", marginTop: "-4px", lineHeight: 1.5 }}>
@@ -128,7 +178,10 @@ function CommunityHighlights() {
       {loading ? (
         <p role="status">{t("loading")}</p>
       ) : loadError ? (
-        <p role="status">{t("error")}</p>
+        <div>
+          <p role="alert">{t("error")}</p>
+          <button type="button" onClick={() => fetchPage(members.length === 0)}>{t("retry", { defaultValue: "Retry" })}</button>
+        </div>
       ) : featuredMembers.length === 0 ? (
         <p>{t("noResults")}</p>
       ) : (
@@ -146,95 +199,39 @@ function CommunityHighlights() {
           {featuredMembers.map((member) => {
             const role = member.accountType || member.category || "";
             const bio = typeof member.bio === "string" ? member.bio.trim() : "";
-
             return (
-              <li
-                key={member.uid}
-                style={{
-                  minWidth: 0,
-                  background: "rgba(2, 22, 20, 0.72)",
-                  border: "1px solid rgba(45, 212, 191, 0.28)",
-                  borderRadius: "14px",
-                  padding: "14px",
-                }}
-              >
+              <li key={member.uid} style={{ minWidth: 0, background: "rgba(2, 22, 20, 0.72)", border: "1px solid rgba(45, 212, 191, 0.28)", borderRadius: "14px", padding: "14px" }}>
                 <Link
                   to={`/user/${member.uid}`}
                   aria-label={member.displayName}
-                  style={{
-                    display: "flex",
-                    alignItems: "center",
-                    gap: "10px",
-                    color: "#f8fafc",
-                    textDecoration: "none",
-                    fontWeight: 700,
-                    overflowWrap: "anywhere",
-                  }}
+                  style={{ display: "flex", alignItems: "center", gap: "10px", color: "#f8fafc", textDecoration: "none", fontWeight: 700, overflowWrap: "anywhere" }}
                 >
                   {member.photoURL ? (
-                    <img
-                      src={member.photoURL}
-                      alt=""
-                      aria-hidden="true"
-                      loading="lazy"
-                      style={{
-                        width: "44px",
-                        height: "44px",
-                        borderRadius: "50%",
-                        objectFit: "cover",
-                        flexShrink: 0,
-                      }}
-                    />
+                    <img src={member.photoURL} alt="" aria-hidden="true" loading="lazy" style={{ width: "44px", height: "44px", borderRadius: "50%", objectFit: "cover", flexShrink: 0 }} />
                   ) : (
-                    <span
-                      aria-hidden="true"
-                      style={{
-                        width: "44px",
-                        height: "44px",
-                        borderRadius: "50%",
-                        display: "grid",
-                        placeItems: "center",
-                        flexShrink: 0,
-                        background: "#115e59",
-                        color: "#fef3c7",
-                        fontSize: "18px",
-                      }}
-                    >
+                    <span aria-hidden="true" style={{ width: "44px", height: "44px", borderRadius: "50%", display: "grid", placeItems: "center", flexShrink: 0, background: "#115e59", color: "#fef3c7", fontSize: "18px" }}>
                       {member.displayName.charAt(0).toUpperCase()}
                     </span>
                   )}
                   <span>{member.displayName}</span>
                 </Link>
-
-                {role ? (
-                  <p style={{ color: "#fbbf24", fontSize: "13px", margin: "10px 0 0" }}>
-                    {role}
-                  </p>
-                ) : null}
-
-                {member.location ? (
-                  <p style={{ color: "#99f6e4", fontSize: "12px", margin: "6px 0 0" }}>
-                    {member.location}
-                  </p>
-                ) : null}
-
-                {bio ? (
-                  <p
-                    style={{
-                      color: "#cbd5e1",
-                      fontSize: "13px",
-                      lineHeight: 1.5,
-                      margin: "8px 0 0",
-                      overflowWrap: "anywhere",
-                    }}
-                  >
-                    {bio.length > 150 ? `${bio.slice(0, 147)}…` : bio}
-                  </p>
-                ) : null}
+                {role ? <p style={{ color: "#fbbf24", fontSize: "13px", margin: "10px 0 0" }}>{role}</p> : null}
+                {member.location ? <p style={{ color: "#99f6e4", fontSize: "12px", margin: "6px 0 0" }}>{member.location}</p> : null}
+                {bio ? <p style={{ color: "#cbd5e1", fontSize: "13px", lineHeight: 1.5, margin: "8px 0 0", overflowWrap: "anywhere" }}>{bio.length > 150 ? `${bio.slice(0, 147)}…` : bio}</p> : null}
               </li>
             );
           })}
         </ul>
+      )}
+      {!loading && !loadError && hasMore && (
+        <button
+          type="button"
+          onClick={() => fetchPage(false)}
+          disabled={loadingMore}
+          style={{ marginTop: "14px", minHeight: "44px", padding: "10px 16px", borderRadius: "10px", border: "1px solid rgba(45,212,191,.45)", background: "#0f766e", color: "white", cursor: loadingMore ? "wait" : "pointer" }}
+        >
+          {loadingMore ? t("loading") : t("loadMore", { defaultValue: "Discover more members" })}
+        </button>
       )}
     </section>
   );
