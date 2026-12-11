@@ -10,6 +10,7 @@ import {
   limit,
   orderBy,
   query,
+  where,
   startAfter,
   startAt,
 } from "firebase/firestore";
@@ -69,7 +70,10 @@ function CommunityHighlights() {
         setFollowing(profileFollowing);
       }
 
-      const directory = collection(db, "memberDirectory");
+      const directory = query(
+        collection(db, "memberDirectory"),
+        where("discoverable", "==", true)
+      );
       let pageQuery;
       let didWrap = reset ? false : wrapped;
       if (reset) {

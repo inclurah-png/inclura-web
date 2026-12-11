@@ -8,6 +8,7 @@ import {
   onSnapshot,
   orderBy,
   query,
+  where,
 } from "firebase/firestore";
 import { auth, db } from "../firebase";
 import FollowButton from "./FollowButton";
@@ -85,6 +86,7 @@ function Rightbar() {
     const stopMembers = onSnapshot(
       query(
         collection(db, "memberDirectory"),
+        where("discoverable", "==", true),
         orderBy("updatedAt", "desc"),
         limit(100)
       ),

@@ -441,8 +441,11 @@ service cloud.firestore {
                       'following',
                       'savedPosts',
                       'acceptedCommunityStandards',
-                      'acceptedCommunityStandardsAt'
+                      'acceptedCommunityStandardsAt',
+                      'memberDirectoryDiscoverable'
                     ])
+                    && (!('memberDirectoryDiscoverable' in request.resource.data)
+                        || request.resource.data.memberDirectoryDiscoverable is bool)
                     && (!('acceptedCommunityStandards' in request.resource.data)
                         || request.resource.data.acceptedCommunityStandards == true)
                     && (!('acceptedCommunityStandardsAt' in request.resource.data)
@@ -480,8 +483,11 @@ service cloud.firestore {
                            'groupDescription',
                            'groupCategory',
                            'onboardingCompleted',
-                           'updatedAt'
+                           'updatedAt',
+                           'memberDirectoryDiscoverable'
                          ])
+                      && (!('memberDirectoryDiscoverable' in request.resource.data)
+                          || request.resource.data.memberDirectoryDiscoverable is bool)
                       && (!('accountType' in request.resource.data)
                           || request.resource.data.accountType is string)
                       && (!('onboardingCompleted' in request.resource.data)
@@ -656,7 +662,9 @@ service cloud.firestore {
     }
 
     match /memberDirectory/{memberId} {
-      allow get, list: if isActiveAccount();
+      allow get: if isActiveAccount()
+        && (resource.data.discoverable == true || request.auth.uid == memberId);
+      allow list: if isActiveAccount() && resource.data.discoverable == true;
 
       function isOwnerMember() {
         return isActiveAccount() && request.auth.uid == memberId;
@@ -676,15 +684,16 @@ service cloud.firestore {
           && request.resource.data.accountType is string
           && request.resource.data.bio is string
           && request.resource.data.bio.size() <= 1000
+          && request.resource.data.discoverable == true
           && request.resource.data.updatedAt is timestamp
           && request.resource.data.keys().hasOnly([
             'uid', 'fullName', 'fullNameLower', 'photoURL', 'location',
-            'category', 'accountType', 'bio', 'updatedAt'
+            'category', 'accountType', 'bio', 'discoverable', 'updatedAt'
           ]);
       }
 
       allow create, update: if isOwnerMember() && hasSafeMemberFields();
-      allow delete: if false;
+      allow delete: if isOwnerMember();
     }
 
     // Public mentor directory contains only deliberately selected profile fields.

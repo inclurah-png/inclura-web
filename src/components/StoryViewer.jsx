@@ -93,6 +93,7 @@ function StoryViewer({ story, stories = [], onNext, onPrevious, onClose }) {
         if (!batch.length) continue;
         const profileSnapshot = await getDocs(query(
           collection(db, "memberDirectory"),
+          where("discoverable", "==", true),
           where(documentId(), "in", batch)
         ));
         profileSnapshot.docs.forEach((profileDoc) => profiles.set(profileDoc.id, profileDoc.data()));
@@ -130,6 +131,7 @@ function StoryViewer({ story, stories = [], onNext, onPrevious, onClose }) {
         const batch = memberIds.slice(index, index + 30);
         const profileSnapshot = await getDocs(query(
           collection(db, "memberDirectory"),
+          where("discoverable", "==", true),
           where(documentId(), "in", batch)
         ));
         profileSnapshot.docs.forEach((profileDoc) => profiles.set(profileDoc.id, profileDoc.data()));

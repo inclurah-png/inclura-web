@@ -6,6 +6,8 @@ import {
   getDoc,
   getDocs,
   setDoc,
+  deleteDoc,
+  where,
   serverTimestamp,
   query as firestoreQuery,
   orderBy,
@@ -45,6 +47,10 @@ function Search() {
         const ownProfileSnapshot = await getDoc(doc(db, "users", currentUser.uid));
         if (!active || !ownProfileSnapshot.exists()) return;
         const profile = ownProfileSnapshot.data();
+        if (profile.memberDirectoryDiscoverable !== true) {
+          await deleteDoc(doc(db, "memberDirectory", currentUser.uid));
+          return;
+        }
         const fullName =
           typeof profile.fullName === "string" && profile.fullName.trim()
             ? profile.fullName.trim()
@@ -63,6 +69,7 @@ function Search() {
             : (typeof profile.verificationCategory === "string" ? profile.verificationCategory : ""),
           accountType: typeof profile.accountType === "string" ? profile.accountType : "individual",
           bio: typeof profile.bio === "string" ? profile.bio : "",
+          discoverable: true,
           updatedAt: serverTimestamp(),
         }, { merge: true });
       } catch (publishError) {
@@ -96,6 +103,7 @@ function Search() {
       try {
         const searchQuery = firestoreQuery(
           collection(db, "memberDirectory"),
+          where("discoverable", "==", true),
           orderBy("fullNameLower"),
           startAt(normalized),
           endAt(normalized + "\uf8ff"),
@@ -128,6 +136,7 @@ function Search() {
       const normalized = searchTerm.trim().toLowerCase();
       const nextQuery = firestoreQuery(
         collection(db, "memberDirectory"),
+        where("discoverable", "==", true),
         orderBy("fullNameLower"),
         endAt(normalized + "\uf8ff"),
         startAfter(lastDocument),

@@ -16,6 +16,7 @@ import {
 
 import { VERIFICATION_PLANS } from "../config";
 import { SUPPORTED_LANGUAGES } from "../config/languages";
+import { getMemberDirectoryConsentCopy } from "../translation/memberDirectoryConsent";
 
 function normalizeOnboardingLanguage(value) {
   const requested = String(value || "en").trim().toLowerCase();
@@ -30,6 +31,7 @@ function normalizeOnboardingLanguage(value) {
 function Onboarding() {
   const navigate = useNavigate();
   const { t, i18n } = useTranslation();
+  const memberDirectoryConsent = getMemberDirectoryConsentCopy(i18n.resolvedLanguage || i18n.language);
 
   const categories = useMemo(
     () => Object.keys(VERIFICATION_PLANS),
@@ -59,6 +61,9 @@ function Onboarding() {
 
   const [location, setLocation] =
     useState("");
+
+  const [memberDirectoryDiscoverable, setMemberDirectoryDiscoverable] =
+    useState(false);
 
   const [language, setLanguage] =
     useState(normalizeOnboardingLanguage(i18n.language));
@@ -119,6 +124,10 @@ function Onboarding() {
 
       setLocation(
         data.location || ""
+      );
+
+      setMemberDirectoryDiscoverable(
+        data.memberDirectoryDiscoverable === true
       );
 
       const savedLanguageCode = normalizeOnboardingLanguage(data.language || data.preferredLanguage || i18n.language);
@@ -215,28 +224,34 @@ function Onboarding() {
           groupDescription,
           groupCategory,
           accessibilityNeeds,
+          memberDirectoryDiscoverable,
           onboardingCompleted: true,
           updatedAt:
             serverTimestamp(),
         }
       );
 
-      // Add this member to the safe discovery directory used by Messages.
-      // Email, phone number and private accessibility settings are excluded.
+      // Publish only when the member explicitly opts in; otherwise remove any old listing.
       try {
-        const profileSnapshot = await getDoc(doc(db, "users", user.uid));
-        const profile = profileSnapshot.exists() ? profileSnapshot.data() : {};
-        await setDoc(doc(db, "memberDirectory", user.uid), {
-          uid: user.uid,
-          fullName: typeof profile.fullName === "string" ? profile.fullName : (user.displayName || ""),
-          fullNameLower: (typeof profile.fullName === "string" ? profile.fullName : (user.displayName || "")).trim().toLowerCase(),
-          photoURL: typeof profile.photoURL === "string" ? profile.photoURL : (user.photoURL || ""),
-          location: typeof location === "string" ? location : "",
-          category: typeof verificationCategory === "string" ? verificationCategory : "",
-          accountType: typeof accountType === "string" ? accountType : "individual",
-          bio: typeof bio === "string" ? bio : "",
-          updatedAt: serverTimestamp(),
-        }, { merge: true });
+        if (memberDirectoryDiscoverable) {
+          const profileSnapshot = await getDoc(doc(db, "users", user.uid));
+          const profile = profileSnapshot.exists() ? profileSnapshot.data() : {};
+          const fullName = typeof profile.fullName === "string" ? profile.fullName.trim() : (user.displayName || "").trim();
+          if (fullName) {
+            await setDoc(doc(db, "memberDirectory", user.uid), {
+              uid: user.uid, fullName, fullNameLower: fullName.toLowerCase(),
+              photoURL: typeof profile.photoURL === "string" ? profile.photoURL : (user.photoURL || ""),
+              location: typeof location === "string" ? location : "",
+              category: typeof verificationCategory === "string" ? verificationCategory : "",
+              accountType: typeof accountType === "string" ? accountType : "individual",
+              bio: typeof bio === "string" ? bio : "",
+              discoverable: true, updatedAt: serverTimestamp(),
+            }, { merge: true });
+          }
+        } else {
+          const { deleteDoc } = await import("firebase/firestore");
+          await deleteDoc(doc(db, "memberDirectory", user.uid));
+        }
       } catch (directoryError) {
         console.warn("Member directory setup failed:", directoryError);
       }
@@ -451,6 +466,19 @@ function Onboarding() {
             />
           </>
         )}
+
+        <label style={{ display: "flex", alignItems: "flex-start", gap: "12px", margin: "24px 0", lineHeight: 1.5 }}>
+          <input
+            type="checkbox"
+            checked={memberDirectoryDiscoverable}
+            onChange={(event) => setMemberDirectoryDiscoverable(event.target.checked)}
+          />
+          <span>
+            <strong>{memberDirectoryConsent.title}</strong>
+            <br />
+            {memberDirectoryConsent.description}
+          </span>
+        </label>
 
         <h2
           style={{

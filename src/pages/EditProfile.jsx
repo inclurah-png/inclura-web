@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 
 import { auth, db } from "../firebase";
+import { getMemberDirectoryConsentCopy } from "../translation/memberDirectoryConsent";
 import { uploadProfilePhotoToCloudinary } from "../services/cloudinaryUpload";
 
 import {
@@ -12,6 +13,7 @@ import {
   where,
   getDocs,
   serverTimestamp,
+  deleteDoc,
 } from "firebase/firestore";
 
 import { updateProfile } from "firebase/auth";
@@ -104,7 +106,8 @@ async function recoverNameFromPosts(userId) {
 
 function EditProfile() {
   const navigate = useNavigate();
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const memberDirectoryConsent = getMemberDirectoryConsentCopy(i18n.resolvedLanguage || i18n.language);
 
   const [fullName, setFullName] = useState("");
   const [location, setLocation] = useState("");
@@ -115,6 +118,8 @@ function EditProfile() {
   const [photoURL, setPhotoURL] = useState("");
   const [accessibilityNeeds, setAccessibilityNeeds] = useState([]);
   const [accessibilityNeedsPublic, setAccessibilityNeedsPublic] =
+    useState(false);
+  const [memberDirectoryDiscoverable, setMemberDirectoryDiscoverable] =
     useState(false);
   const [accountType, setAccountType] = useState("");
   const [verified, setVerified] = useState(false);
@@ -203,6 +208,9 @@ function EditProfile() {
         );
         setAccessibilityNeedsPublic(
           data.accessibilityNeedsPublic === true
+        );
+        setMemberDirectoryDiscoverable(
+          data.memberDirectoryDiscoverable === true
         );
       } catch (error) {
         console.error("Load profile error:", error);
@@ -296,6 +304,7 @@ function EditProfile() {
         preferredLanguage,
         accessibilityNeeds,
         accessibilityNeedsPublic,
+        memberDirectoryDiscoverable,
         photoURL,
         profilePhoto: photoURL,
       };
@@ -304,20 +313,24 @@ function EditProfile() {
       // Firestore Security Rules must still authorize this write.
       await setDoc(profileRef, profileData, { merge: true });
 
-      // Publish only safe discovery fields for the New Conversation list.
-      // Private email, phone number and non-public accessibility needs stay private.
+      // Directory publication is opt-in. Opting out removes the public projection.
       try {
-        await setDoc(doc(db, "memberDirectory", currentUser.uid), {
-          uid: currentUser.uid,
-          fullName: cleanedName,
-          fullNameLower: cleanedName.toLowerCase(),
-          photoURL: photoURL || "",
-          location: location.trim(),
-          category: typeof category === "string" ? category : "",
-          accountType: accountType || "individual",
-          bio: bio.trim(),
-          updatedAt: serverTimestamp(),
-        }, { merge: true });
+        if (memberDirectoryDiscoverable) {
+          await setDoc(doc(db, "memberDirectory", currentUser.uid), {
+            uid: currentUser.uid,
+            fullName: cleanedName,
+            fullNameLower: cleanedName.toLowerCase(),
+            photoURL: photoURL || "",
+            location: location.trim(),
+            category: typeof category === "string" ? category : "",
+            accountType: accountType || "individual",
+            bio: bio.trim(),
+            discoverable: true,
+            updatedAt: serverTimestamp(),
+          }, { merge: true });
+        } else {
+          await deleteDoc(doc(db, "memberDirectory", currentUser.uid));
+        }
       } catch (directoryError) {
         console.warn("Member directory sync failed:", directoryError);
       }
@@ -417,6 +430,19 @@ function EditProfile() {
     <div style={pageStyle}>
       <div style={panelStyle}>
         <h1>{t("epTitle")}</h1>
+
+        <label style={{ display: "flex", alignItems: "flex-start", gap: "12px", margin: "20px 0", lineHeight: 1.5 }}>
+          <input
+            type="checkbox"
+            checked={memberDirectoryDiscoverable}
+            onChange={(event) => setMemberDirectoryDiscoverable(event.target.checked)}
+          />
+          <span>
+            <strong>{memberDirectoryConsent.title}</strong>
+            <br />
+            {memberDirectoryConsent.description}
+          </span>
+        </label>
 
         <div style={{ textAlign: "center", marginBottom: "24px" }}>
           {photoURL ? (
