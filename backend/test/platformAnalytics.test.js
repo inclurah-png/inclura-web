@@ -5,9 +5,9 @@ import { generatePlatformAnalytics } from "../src/services/platformAnalytics.js"
 const counts = {
   "users|": 100,
   "users|lastLogin>=": 8,
-  "users|premium==": 20,
-  "users|creatorVerified==": 12,
-  "users|creatorEconomy.premiumQualified==": 7,
+  "users|premium==true": 20,
+  "users|creatorVerified==true": 12,
+  "users|creatorEconomy.premiumQualified==true": 7,
   "posts|": 50,
   "posts|type==video": 10,
   "posts|type==story": 15,
