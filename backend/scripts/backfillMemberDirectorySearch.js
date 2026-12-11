@@ -130,9 +130,7 @@ async function main() {
     for (const memberDoc of page.docs) {
       scannedDirectory += 1;
       const data = memberDoc.data() || {};
-      const fullName = resolvePublicName(data) ||
-        safeString(data.fullName, 100) ||
-        safeString(data.name, 100);
+      const fullName = resolvePublicName(data);
 
       if (!fullName) {
         skippedDirectoryWithoutName += 1;
