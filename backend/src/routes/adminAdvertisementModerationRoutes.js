@@ -19,7 +19,12 @@ export function createAdminAdvertisementModerationRouter({
       if (!token) return res.status(401).json({ success: false, message: "Administrator authentication is required." });
 
       const authService = authProvider();
-      const decoded = await authService.verifyIdToken(token, true);
+      let decoded;
+      try {
+        decoded = await authService.verifyIdToken(token, true);
+      } catch {
+        return res.status(401).json({ success: false, message: "Your administrator session is invalid or expired." });
+      }
       if (decoded.email_verified !== true || decoded.admin !== true) {
         return res.status(403).json({ success: false, message: "Verified administrator permission is required." });
       }
@@ -33,6 +38,10 @@ export function createAdminAdvertisementModerationRouter({
       }
 
       const db = firestoreProvider();
+      const adminProfile = await db.collection("users").doc(decoded.uid).get();
+      if (adminProfile.exists && (adminProfile.data()?.status || "active") !== "active") {
+        return res.status(403).json({ success: false, message: "This administrator account is not active." });
+      }
       const campaignRef = db.collection("advertisements").doc(campaignId);
       const snapshot = await campaignRef.get();
       if (!snapshot.exists) return res.status(404).json({ success: false, message: "Campaign not found." });
