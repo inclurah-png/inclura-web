@@ -15,7 +15,7 @@ export function createAdminAdvertisementModerationRouter({
   router.post("/moderate", async (req, res) => {
     try {
       const header = String(req.headers.authorization || "");
-      const token = header.match(/^Bearer\\s+(.+)$/i)?.[1];
+      const token = header.match(/^Bearer\s+(.+)$/i)?.[1];
       if (!token) return res.status(401).json({ success: false, message: "Administrator authentication is required." });
 
       const authService = authProvider();
