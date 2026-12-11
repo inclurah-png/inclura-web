@@ -29,9 +29,14 @@ function SponsoredAdCard({ ad, onHidden, fontScale = 1, highContrast = false }) 
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
 
+  function isAdWithinSchedule() {
+    return Number.isFinite(ad?.expiresAtMonotonic)
+      && ad.expiresAtMonotonic > performance.now();
+  }
+
   async function sendEvent(eventType) {
     const user = auth.currentUser;
-    if (!user || !ad?.id) return;
+    if (!user || !ad?.id || !isAdWithinSchedule()) return;
     try {
       const token = await user.getIdToken();
       await fetch((await getIFSEApiBaseUrl()) + "/api/advertisements/" + encodeURIComponent(ad.id) + "/events", {
@@ -110,7 +115,7 @@ function SponsoredAdCard({ ad, onHidden, fontScale = 1, highContrast = false }) 
   }
 
   function openAdvertiserLink() {
-    if (!ad?.ctaUrl) return;
+    if (!ad?.ctaUrl || !isAdWithinSchedule()) return;
     window.open(ad.ctaUrl, "_blank", "noopener,noreferrer");
     void sendEvent("click");
   }
