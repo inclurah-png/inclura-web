@@ -198,6 +198,8 @@ function StoryViewer({ story, stories = [], onNext, onPrevious, onClose }) {
         }, { merge: true });
         setMyReaction(emoji);
       }
+      const updatedCount = await getCountFromServer(collection(db, "stories", story.id, "reactions"));
+      setReactionCount(updatedCount.data().count);
     } catch (error) {
       console.warn("Story reaction could not be saved:", error);
     } finally {
