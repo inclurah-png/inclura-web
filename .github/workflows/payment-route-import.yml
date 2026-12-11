@@ -53,6 +53,7 @@ jobs:
           node --check backend/src/routes/paymentRoutes.js
           node --check backend/src/routes/advertisingPackageRoutes.js
           node --check backend/src/routes/advertisementsRoutes.js
+          node --check backend/src/routes/adminAdvertisementModerationRoutes.js
           node --check backend/src/services/advertisingPackageCheckoutLock.js
           node --check backend/src/services/advertisingLocation.js
           node --check backend/src/routes/passkeyRoutes.js
@@ -65,7 +66,7 @@ jobs:
 
       - name: Import payment route and trusted pricing modules
         run: |
-          node --input-type=module -e "await import('./backend/src/routes/paymentRoutes.js'); await import('./backend/src/routes/advertisingPackageRoutes.js'); await import('./backend/src/routes/advertisementsRoutes.js'); await import('./backend/src/routes/passkeyRoutes.js'); await import('./backend/src/routes/adminVerificationRoutes.js'); await import('./backend/src/services/premiumExpirySweeper.js'); console.log('Payment, advertising package, advertisement delivery, passkey, administrator and expiry modules import successfully.');"
+          node --input-type=module -e "await import('./backend/src/routes/paymentRoutes.js'); await import('./backend/src/routes/advertisingPackageRoutes.js'); await import('./backend/src/routes/advertisementsRoutes.js'); await import('./backend/src/routes/adminAdvertisementModerationRoutes.js'); await import('./backend/src/routes/passkeyRoutes.js'); await import('./backend/src/routes/adminVerificationRoutes.js'); await import('./backend/src/services/premiumExpirySweeper.js'); console.log('Payment, advertising package, advertisement delivery, passkey, administrator and expiry modules import successfully.');"
       - name: Commit validated backend dependency updates to this draft branch
         if: github.event_name == 'push' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository)
         env:
