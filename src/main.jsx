@@ -38,12 +38,12 @@ function mountInclura() {
   }
 }
 
-// Keep the saved language as the first choice, but never leave the entire
-// application blank if browser storage or language detection fails.
+// Never make the whole application wait indefinitely for a translation chunk.
+// Give the saved language a short head start on normal connections, then mount
+// the public routes while locale loading continues in the background. i18next
+// updates the mounted UI when the selected bundle becomes available.
 async function startInclura() {
-  try {
-    await i18nReady;
-  } catch (error) {
+  const languageStartup = i18nReady.catch(async (error) => {
     console.error("Inclura language initialisation failed; attempting recovery:", error);
 
     try {
@@ -52,11 +52,17 @@ async function startInclura() {
       const recoveryLanguage = supportedLanguages.includes(savedLanguage) ? savedLanguage : "en";
       await i18n.changeLanguage(recoveryLanguage);
     } catch (recoveryError) {
-      // The React application can still render its own error/recovery UI.
-      // Do not strand users on the static HTML loading screen.
-      console.error("Inclura language recovery failed; mounting the application:", recoveryError);
+      console.error("Inclura language recovery failed:", recoveryError);
     }
-  }
+  });
+
+  // Cap language-related startup blocking at 900 ms on slow mobile networks.
+  // Authentication and public routes must remain reachable while locale
+  // recovery/download continues; do not change Firebase auth persistence.
+  await Promise.race([
+    languageStartup,
+    new Promise((resolve) => window.setTimeout(resolve, 900)),
+  ]);
 
   mountInclura();
 }
