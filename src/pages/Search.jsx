@@ -136,6 +136,7 @@ function Search() {
       const normalized = searchTerm.trim().toLowerCase();
       const nextQuery = firestoreQuery(
         collection(db, "memberDirectory"),
+        where("discoverable", "==", true),
         orderBy("fullNameLower"),
         endAt(normalized + "\uf8ff"),
         startAfter(lastDocument),
