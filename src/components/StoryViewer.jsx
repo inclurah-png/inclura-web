@@ -8,6 +8,8 @@ function StoryViewer({ story, stories = [], onNext, onPrevious, onClose }) {
   const { t } = useTranslation();
   const dialogRef = useRef(null);
   const closeButtonRef = useRef(null);
+  const activeStoryIdRef = useRef(story?.id);
+  activeStoryIdRef.current = story?.id;
   const [progress, setProgress] = useState(0);
   const [viewers, setViewers] = useState([]);
   const [viewerCount, setViewerCount] = useState(0);
@@ -73,7 +75,10 @@ function StoryViewer({ story, stories = [], onNext, onPrevious, onClose }) {
     setViewerCount(0);
     setViewersCursor(null);
     setHasMoreViewers(false);
-    if (!story || auth.currentUser?.uid !== story.userId) return () => { active = false; };
+    if (!story || auth.currentUser?.uid !== story.userId) {
+      setViewersLoading(false);
+      return () => { active = false; };
+    }
 
     const viewsRef = collection(db, "stories", story.id, "views");
     setViewersLoading(true);
@@ -129,6 +134,7 @@ function StoryViewer({ story, stories = [], onNext, onPrevious, onClose }) {
         ));
         profileSnapshot.docs.forEach((profileDoc) => profiles.set(profileDoc.id, profileDoc.data()));
       }
+      if (activeStoryIdRef.current !== story.id) return;
       const entries = pageSnapshot.docs.map((item) => {
         const memberId = item.data().userId || item.id;
         const profile = profiles.get(memberId) || {};
@@ -150,6 +156,7 @@ function StoryViewer({ story, stories = [], onNext, onPrevious, onClose }) {
   // Keep reaction rendering bounded while retaining a true server-side total.
   useEffect(() => {
     if (!story) return undefined;
+    let active = true;
     setStoryReactions([]);
     setReactionCount(0);
     setMyReaction("");
@@ -160,17 +167,17 @@ function StoryViewer({ story, stories = [], onNext, onPrevious, onClose }) {
       (error) => console.warn("Story reactions could not be loaded:", error)
     );
     getCountFromServer(reactionsRef)
-      .then((snapshot) => setReactionCount(snapshot.data().count))
+      .then((snapshot) => { if (active) setReactionCount(snapshot.data().count); })
       .catch((error) => console.warn("Story reaction count could not be loaded:", error));
     const user = auth.currentUser;
     if (user) {
       getDoc(doc(db, "stories", story.id, "reactions", user.uid))
         .then((snapshot) => {
-          if (snapshot.exists()) setMyReaction(snapshot.data().emoji || "");
+          if (active && snapshot.exists()) setMyReaction(snapshot.data().emoji || "");
         })
         .catch((error) => console.warn("Your story reaction could not be loaded:", error));
     }
-    return unsubscribe;
+    return () => { active = false; unsubscribe(); };
   }, [story?.id]);
 
   const chooseReaction = useCallback(async (emoji) => {
