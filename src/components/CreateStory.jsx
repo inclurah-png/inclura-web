@@ -10,6 +10,7 @@ getDocs,
 query,
 where,
 serverTimestamp,
+Timestamp,
 doc,
 getDoc,
 } from "firebase/firestore";
@@ -104,18 +105,13 @@ auth.currentUser;
     )
   );
 
-  const storiesSnapshot =
-    await getDocs(
-      storiesQuery
-    );
-
-  const activeStories =
-    storiesSnapshot.docs.filter((storyDoc) => {
-      const expiresAt = storyDoc.data().expiresAt;
-      return expiresAt?.toMillis
-        ? expiresAt.toMillis() > Date.now()
-        : Number(expiresAt || 0) > Date.now();
-    });
+  const [timestampStories, legacyNumericStories] = await Promise.all([
+    getDocs(query(storiesQuery, where("expiresAt", ">", Timestamp.now()))),
+    getDocs(query(storiesQuery, where("expiresAt", ">", Date.now()))),
+  ]);
+  const activeStories = Array.from(new Map(
+    [...timestampStories.docs, ...legacyNumericStories.docs].map((item) => [item.id, item])
+  ).values());
 
   if (
     activeStories.length >=
@@ -127,12 +123,7 @@ auth.currentUser;
     return;
   }
 
-  const expiresAt =
-    Date.now() +
-    24 *
-      60 *
-      60 *
-      1000;
+  const expiresAt = Timestamp.fromMillis(Date.now() + 24 * 60 * 60 * 1000);
 
   await addDoc(
   collection(
@@ -238,19 +229,17 @@ async function submitMediaStory(file, mediaType) {
     // leave orphaned media files in Firebase Storage.
     const userSnap = await getDoc(doc(db, "users", user.uid));
     const profile = userSnap.data();
-    const storiesSnapshot = await getDocs(query(
+    const ownStoriesQuery = query(
       collection(db, "stories"),
       where("userId", "==", user.uid)
-    ));
-    const activeStories = storiesSnapshot.docs.filter((storyDoc) => {
-      const expiresAt = storyDoc.data().expiresAt;
-      const expiry = expiresAt?.toMillis
-        ? expiresAt.toMillis()
-        : expiresAt instanceof Date
-          ? expiresAt.getTime()
-          : Number(expiresAt || 0);
-      return expiry > Date.now();
-    });
+    );
+    const [timestampStories, legacyNumericStories] = await Promise.all([
+      getDocs(query(ownStoriesQuery, where("expiresAt", ">", Timestamp.now()))),
+      getDocs(query(ownStoriesQuery, where("expiresAt", ">", Date.now()))),
+    ]);
+    const activeStories = Array.from(new Map(
+      [...timestampStories.docs, ...legacyNumericStories.docs].map((item) => [item.id, item])
+    ).values());
     if (activeStories.length >= 12) {
       alert(t("storyMaxActive"));
       return;
@@ -281,7 +270,7 @@ async function submitMediaStory(file, mediaType) {
       mediaResourceType: uploadedMedia.resourceType,
       accessibility: { highContrast, largeText },
       createdAt: serverTimestamp(),
-      expiresAt: Date.now() + 24 * 60 * 60 * 1000,
+      expiresAt: Timestamp.fromMillis(Date.now() + 24 * 60 * 60 * 1000),
       views: [],
     });
 
