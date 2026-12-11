@@ -6,6 +6,9 @@ import {
   getDoc,
   collection,
   getDocs,
+  documentId,
+  query,
+  where,
 } from "firebase/firestore";
 
 import { db, auth } from "../firebase";
@@ -37,27 +40,46 @@ function SavedPosts() {
           doc(db, "users", user.uid)
         );
 
-      const savedPostIds =
-        userSnap.data()?.savedPosts || [];
+      const savedPostIds = [
+        ...new Set(
+          (Array.isArray(userSnap.data()?.savedPosts)
+            ? userSnap.data().savedPosts
+            : []
+          ).filter((postId) => typeof postId === "string" && postId.length > 0)
+        ),
+      ];
 
-      const postsSnap =
-        await getDocs(
-          collection(db, "posts")
-        );
-
-      const savedPosts =
-        postsSnap.docs
-          .map((doc) => ({
-            id: doc.id,
-            ...doc.data(),
-          }))
-          .filter((post) =>
-            savedPostIds.includes(
-              post.id
+      // Fetch only saved documents. Firestore's "in" filter accepts at most
+      // 30 document IDs per query, so split larger saved lists into safe batches.
+      const postSnapshots = savedPostIds.length
+        ? await Promise.all(
+            Array.from(
+              { length: Math.ceil(savedPostIds.length / 30) },
+              (_, index) => {
+                const batch = savedPostIds.slice(index * 30, (index + 1) * 30);
+                return getDocs(
+                  query(
+                    collection(db, "posts"),
+                    where(documentId(), "in", batch)
+                  )
+                );
+              }
             )
-          );
+          )
+        : [];
 
-      setPosts(savedPosts);
+      const postsById = new Map();
+      postSnapshots.forEach((snapshot) => {
+        snapshot.docs.forEach((postDoc) => {
+          postsById.set(postDoc.id, {
+            id: postDoc.id,
+            ...postDoc.data(),
+          });
+        });
+      });
+
+      // Keep the member's saved-post order and skip posts that no longer exist.
+      setPosts(savedPostIds.map((postId) => postsById.get(postId)).filter(Boolean));
     } catch (error) {
       alert(error.message);
     }
