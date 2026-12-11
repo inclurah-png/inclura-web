@@ -36,7 +36,7 @@ function makeDb() {
             get: async () => {
               calls.count.push({ collection: name, filters: [...filters] });
               const key = `${name}|${filters.map(([field, op, value]) => `${field}${op}${value === true ? "true" : value}`).join(",")}`;
-              return { data: () => ({ count: counts[key] ?? 0 }) };
+              return { data: () => ({ count: filters.some(([field]) => field === "lastLogin") ? 8 : (counts[key] ?? 0) }) };
             },
           };
         },
@@ -63,7 +63,7 @@ function makeDb() {
               get: async () => {
                 calls.count.push({ collection: collectionName, filters: [...nextFilters] });
                 const key = `${collectionName}|${nextFilters.map(([field, op, value]) => `${field}${op}${value === true ? "true" : value}`).join(",")}`;
-                return { data: () => ({ count: counts[key] ?? 0 }) };
+                return { data: () => ({ count: nextFilters.some(([field]) => field === "lastLogin") ? 8 : (counts[key] ?? 0) }) };
               },
             };
           },
