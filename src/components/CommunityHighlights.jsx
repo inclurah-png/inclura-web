@@ -36,14 +36,10 @@ function CommunityHighlights() {
   const [loadingMore, setLoadingMore] = useState(false);
   const [hasMore, setHasMore] = useState(true);
   const [loadError, setLoadError] = useState(false);
-  const cursorRef = useState(null);
-  const [cursor, setCursor] = cursorRef;
-  const wrappedRef = useState(false);
-  const [wrapped, setWrapped] = wrappedRef;
-  const seenRef = useState([]);
-  const [seenIds, setSeenIds] = seenRef;
+  const [cursor, setCursor] = useState(null);
+  const [wrapped, setWrapped] = useState(false);
+  const [seenIds, setSeenIds] = useState([]);
   const [following, setFollowing] = useState([]);
-  const [currentPage, setCurrentPage] = useState(0);
 
   const fetchPage = useCallback(async (reset = false) => {
     const user = auth.currentUser;
@@ -57,7 +53,6 @@ function CommunityHighlights() {
       setWrapped(false);
       setSeenIds([]);
       setMembers([]);
-      setCurrentPage(0);
     }
     setLoadError(false);
     if (reset) setLoading(true);
@@ -74,6 +69,7 @@ function CommunityHighlights() {
 
       const directory = collection(db, "memberDirectory");
       let pageQuery;
+      let didWrap = reset ? false : wrapped;
       if (reset) {
         pageQuery = query(
           directory,
@@ -88,10 +84,10 @@ function CommunityHighlights() {
           startAfter(cursor),
           limit(PAGE_SIZE)
         );
-      } else if (!wrapped) {
+      } else if (!didWrap) {
         // Wrap once at the end of the UID-ordered directory. This keeps every
         // member reachable without downloading or listening to the collection.
-        setWrapped(true);
+        didWrap = true;
         pageQuery = query(directory, orderBy(documentId()), startAt(""), limit(PAGE_SIZE));
       } else {
         setHasMore(false);
@@ -99,8 +95,8 @@ function CommunityHighlights() {
       }
 
       let snapshot = await getDocs(pageQuery);
-      if (!snapshot.size && !wrapped && !reset) {
-        setWrapped(true);
+      if (!snapshot.size && !didWrap) {
+        didWrap = true;
         snapshot = await getDocs(query(
           directory,
           orderBy(documentId()),
@@ -139,8 +135,8 @@ function CommunityHighlights() {
       setCursor(snapshot.docs[snapshot.docs.length - 1]);
       setSeenIds(nextSeen);
       setMembers(nextMembers);
-      setCurrentPage((page) => reset ? 0 : page + 1);
-      setHasMore(snapshot.size === PAGE_SIZE || !wrapped);
+      setWrapped(didWrap);
+      setHasMore(snapshot.size === PAGE_SIZE || !didWrap);
     } catch (error) {
       console.error("Community highlights page could not be loaded:", error);
       setLoadError(true);
@@ -148,7 +144,7 @@ function CommunityHighlights() {
       setLoading(false);
       setLoadingMore(false);
     }
-  }, [cursor, following, seenIds, wrapped, setCursor, setWrapped, setSeenIds]);
+  }, [cursor, following, seenIds, wrapped]);
 
   useEffect(() => {
     fetchPage(true);
