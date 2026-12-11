@@ -256,3 +256,64 @@ test("authenticated advertiser recovers, verifies and retrieves the same paid re
   assert.equal(fixture.records.get(`advertisingPackageCheckoutLocks/${campaignId}`).paymentStatus, "paid");
   assert.equal(fixture.records.get(`advertisingPackagePayments/${transactionId}`).verifiedByServer, true);
 });
+
+
+test("receipt HTTP route rejects a campaign owned by another advertiser", async () => {
+  const key = `advertisements/${campaignId}`;
+  const original = structuredClone(fixture.records.get(key));
+  fixture.records.set(key, { ...original, advertiserId: "different-advertiser" });
+  try {
+    const response = await fetch(`${baseUrl}/receipt/${campaignId}`, {
+      headers: { authorization: "Bearer integration-user-token" },
+    });
+    assert.equal(response.status, 403);
+    assert.match((await response.json()).message, /another advertiser/i);
+  } finally {
+    fixture.records.set(key, original);
+  }
+});
+
+test("receipt HTTP route rejects a payment record not marked server-verified", async () => {
+  const key = `advertisingPackagePayments/${transactionId}`;
+  const original = structuredClone(fixture.records.get(key));
+  fixture.records.set(key, { ...original, verifiedByServer: false });
+  try {
+    const response = await fetch(`${baseUrl}/receipt/${campaignId}`, {
+      headers: { authorization: "Bearer integration-user-token" },
+    });
+    assert.equal(response.status, 409);
+    assert.match((await response.json()).message, /do not match/i);
+  } finally {
+    fixture.records.set(key, original);
+  }
+});
+
+test("receipt HTTP route rejects a checkout amount that differs from the package price", async () => {
+  const key = `advertisingPackageCheckouts/${txRef}`;
+  const original = structuredClone(fixture.records.get(key));
+  fixture.records.set(key, { ...original, amount: 48 });
+  try {
+    const response = await fetch(`${baseUrl}/receipt/${campaignId}`, {
+      headers: { authorization: "Bearer integration-user-token" },
+    });
+    assert.equal(response.status, 409);
+    assert.match((await response.json()).message, /do not match/i);
+  } finally {
+    fixture.records.set(key, original);
+  }
+});
+
+test("receipt HTTP route rejects a missing paid checkout lock", async () => {
+  const key = `advertisingPackageCheckoutLocks/${campaignId}`;
+  const original = fixture.records.get(key);
+  fixture.records.delete(key);
+  try {
+    const response = await fetch(`${baseUrl}/receipt/${campaignId}`, {
+      headers: { authorization: "Bearer integration-user-token" },
+    });
+    assert.equal(response.status, 409);
+    assert.match((await response.json()).message, /record is incomplete/i);
+  } finally {
+    if (original) fixture.records.set(key, original);
+  }
+});
