@@ -187,6 +187,7 @@ router.get("/feed", requireAdUser, async (req, res) => {
         ctaLabel: ad.ctaLabel || "Learn more",
         ctaUrl: ad.ctaUrl || "",
         advertiserName: ad.advertiserName || ad.businessName || "Inclura advertiser",
+        endAt: asDate(ad.endAt).toISOString(),
       }));
     return res.status(200).json({ success: true, advertisements: responseAds });
   } catch (error) {
