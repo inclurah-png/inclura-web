@@ -222,7 +222,7 @@ function CommunityHighlights() {
           })}
         </ul>
       )}
-      {!loading && !loadError && hasMore && (
+      {!loading && !loadError && (hasMore || displayOffset + DISPLAY_SIZE < members.length) && (
         <button
           type="button"
           onClick={() => (displayOffset + DISPLAY_SIZE < members.length
