@@ -50,7 +50,7 @@ function Search() {
         await setDoc(doc(db, "memberDirectory", currentUser.uid), {
           uid: currentUser.uid,
           fullName,
-          fullNameLower: fullName.toLocaleLowerCase(),
+          fullNameLower: fullName.toLowerCase(),
           photoURL: typeof profile.photoURL === "string"
             ? profile.photoURL
             : (profile.profilePhoto || currentUser.photoURL || ""),
@@ -72,7 +72,7 @@ function Search() {
 
   useEffect(() => {
     let active = true;
-    const normalized = searchTerm.trim().toLocaleLowerCase();
+    const normalized = searchTerm.trim().toLowerCase();
     if (!normalized) {
       setUsers([]);
       setLastDocument(null);
@@ -120,7 +120,7 @@ function Search() {
     setLoadingMore(true);
     setError("");
     try {
-      const normalized = searchTerm.trim().toLocaleLowerCase();
+      const normalized = searchTerm.trim().toLowerCase();
       const nextQuery = firestoreQuery(
         collection(db, "memberDirectory"),
         orderBy("fullNameLower"),
