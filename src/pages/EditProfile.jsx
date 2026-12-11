@@ -12,6 +12,7 @@ import {
   where,
   getDocs,
   serverTimestamp,
+  deleteDoc,
 } from "firebase/firestore";
 
 import { updateProfile } from "firebase/auth";
@@ -116,6 +117,8 @@ function EditProfile() {
   const [accessibilityNeeds, setAccessibilityNeeds] = useState([]);
   const [accessibilityNeedsPublic, setAccessibilityNeedsPublic] =
     useState(false);
+  const [memberDirectoryDiscoverable, setMemberDirectoryDiscoverable] =
+    useState(false);
   const [accountType, setAccountType] = useState("");
   const [verified, setVerified] = useState(false);
 
@@ -203,6 +206,9 @@ function EditProfile() {
         );
         setAccessibilityNeedsPublic(
           data.accessibilityNeedsPublic === true
+        );
+        setMemberDirectoryDiscoverable(
+          data.memberDirectoryDiscoverable === true
         );
       } catch (error) {
         console.error("Load profile error:", error);
@@ -296,6 +302,7 @@ function EditProfile() {
         preferredLanguage,
         accessibilityNeeds,
         accessibilityNeedsPublic,
+        memberDirectoryDiscoverable,
         photoURL,
         profilePhoto: photoURL,
       };
@@ -304,20 +311,24 @@ function EditProfile() {
       // Firestore Security Rules must still authorize this write.
       await setDoc(profileRef, profileData, { merge: true });
 
-      // Publish only safe discovery fields for the New Conversation list.
-      // Private email, phone number and non-public accessibility needs stay private.
+      // Directory publication is opt-in. Opting out removes the public projection.
       try {
-        await setDoc(doc(db, "memberDirectory", currentUser.uid), {
-          uid: currentUser.uid,
-          fullName: cleanedName,
-          fullNameLower: cleanedName.toLowerCase(),
-          photoURL: photoURL || "",
-          location: location.trim(),
-          category: typeof category === "string" ? category : "",
-          accountType: accountType || "individual",
-          bio: bio.trim(),
-          updatedAt: serverTimestamp(),
-        }, { merge: true });
+        if (memberDirectoryDiscoverable) {
+          await setDoc(doc(db, "memberDirectory", currentUser.uid), {
+            uid: currentUser.uid,
+            fullName: cleanedName,
+            fullNameLower: cleanedName.toLowerCase(),
+            photoURL: photoURL || "",
+            location: location.trim(),
+            category: typeof category === "string" ? category : "",
+            accountType: accountType || "individual",
+            bio: bio.trim(),
+            discoverable: true,
+            updatedAt: serverTimestamp(),
+          }, { merge: true });
+        } else {
+          await deleteDoc(doc(db, "memberDirectory", currentUser.uid));
+        }
       } catch (directoryError) {
         console.warn("Member directory sync failed:", directoryError);
       }
@@ -417,6 +428,19 @@ function EditProfile() {
     <div style={pageStyle}>
       <div style={panelStyle}>
         <h1>{t("epTitle")}</h1>
+
+        <label style={{ display: "flex", alignItems: "flex-start", gap: "12px", margin: "20px 0", lineHeight: 1.5 }}>
+          <input
+            type="checkbox"
+            checked={memberDirectoryDiscoverable}
+            onChange={(event) => setMemberDirectoryDiscoverable(event.target.checked)}
+          />
+          <span>
+            <strong>Allow other signed-in Inclura members to find my profile</strong>
+            <br />
+            Your name, profile photo, location, category and bio may appear in member search, messaging and community discovery. Turn this off to remove your directory listing.
+          </span>
+        </label>
 
         <div style={{ textAlign: "center", marginBottom: "24px" }}>
           {photoURL ? (
