@@ -164,6 +164,7 @@ function Feed() {
   const [reactingPosts, setReactingPosts] = useState({});
   const [feedError, setFeedError] = useState("");
   const [sponsoredAds, setSponsoredAds] = useState([]);
+  const [adExpiryClock, setAdExpiryClock] = useState(Date.now());
 
   const {
     accessibilityNeeds,
@@ -211,7 +212,12 @@ function Feed() {
         });
         const result = await response.json().catch(() => ({}));
         if (active && response.ok && result.success && Array.isArray(result.advertisements)) {
-          setSponsoredAds(result.advertisements);
+          const receivedAt = Date.now();
+          setSponsoredAds(result.advertisements.filter((ad) => {
+            const expiry = Date.parse(ad?.endAt || "");
+            return Number.isFinite(expiry) && expiry > receivedAt;
+          }));
+          setAdExpiryClock(receivedAt);
         }
       } catch (error) {
         console.warn("Inclura sponsored feed is temporarily unavailable:", error?.message || error);
@@ -233,6 +239,23 @@ function Feed() {
       document.removeEventListener("visibilitychange", refreshWhenVisible);
     };
   }, []);
+
+  // Remove loaded adverts at their authoritative schedule boundary.
+  useEffect(() => {
+    const expiries = sponsoredAds.map((ad) => Date.parse(ad?.endAt || ""))
+      .filter((expiry) => Number.isFinite(expiry) && expiry > adExpiryClock);
+    if (expiries.length === 0) return undefined;
+    const nextExpiry = Math.min(...expiries);
+    const timeoutId = window.setTimeout(() => {
+      const now = Date.now();
+      setSponsoredAds((current) => current.filter((ad) => {
+        const expiry = Date.parse(ad?.endAt || "");
+        return Number.isFinite(expiry) && expiry > now;
+      }));
+      setAdExpiryClock(now);
+    }, Math.max(0, nextExpiry - Date.now()));
+    return () => window.clearTimeout(timeoutId);
+  }, [sponsoredAds, adExpiryClock]);
 
   useEffect(() => {
     return () => {
@@ -998,9 +1021,13 @@ function Feed() {
           </div>
         ) : (
           filteredPosts.map((post, index) => {
+            const visibleSponsoredAds = sponsoredAds.filter((ad) => {
+              const expiry = Date.parse(ad?.endAt || "");
+              return Number.isFinite(expiry) && expiry > adExpiryClock;
+            });
             const sponsoredAdIndex = getSponsoredAdIndexAfterPost(
               index,
-              sponsoredAds.length
+              visibleSponsoredAds.length
             );
             const isTranslating = Boolean(
               translatingPosts[post.id]
@@ -1566,10 +1593,10 @@ function Feed() {
 
                 <CommentBox postId={post.id} />
               </article>
-              {sponsoredAdIndex >= 0 && sponsoredAds[sponsoredAdIndex] && (
+              {sponsoredAdIndex >= 0 && visibleSponsoredAds[sponsoredAdIndex] && (
                 <SponsoredAdCard
-                  key={sponsoredAds[sponsoredAdIndex].id}
-                  ad={sponsoredAds[sponsoredAdIndex]}
+                  key={visibleSponsoredAds[sponsoredAdIndex].id}
+                  ad={visibleSponsoredAds[sponsoredAdIndex]}
                   onHidden={(adId) => setSponsoredAds((previous) => previous.map((item) => item?.id === adId ? null : item))}
                   fontScale={fontScale}
                   highContrast={highContrast}
