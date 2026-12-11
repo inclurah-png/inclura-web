@@ -6,6 +6,7 @@ import {
   onSnapshot,
   query,
   serverTimestamp,
+  Timestamp,
   setDoc,
   where,
 } from "firebase/firestore";
@@ -66,23 +67,39 @@ function StoriesSection() {
         }
 
         batches.forEach((batch, batchIndex) => {
-          const unsubscribe = onSnapshot(
-            query(collection(db, "stories"), where("userId", "in", batch)),
-            (snapshot) => {
-              storySnapshots.set(batchIndex, snapshot.docs.map((item) => ({
-                id: item.id,
-                ...item.data(),
-              })));
-              const now = Date.now();
-              const merged = Array.from(storySnapshots.values())
-                .flat()
-                .filter((story) => expiryMillis(story.expiresAt) > now);
-              const unique = new Map(merged.map((story) => [story.id, story]));
-              setStories(Array.from(unique.values()));
-            },
-            (error) => console.error("Stories subscription failed:", error)
-          );
-          storyUnsubscribers.push(unsubscribe);
+          // Legacy stories use numeric millisecond expiries; newer stories use
+          // Firestore Timestamps. Keep both bounded query paths during transition.
+          const expiryQueries = [
+            query(
+              collection(db, "stories"),
+              where("userId", "in", batch),
+              where("expiresAt", ">", Timestamp.now())
+            ),
+            query(
+              collection(db, "stories"),
+              where("userId", "in", batch),
+              where("expiresAt", ">", Date.now())
+            ),
+          ];
+          expiryQueries.forEach((storiesQuery, expiryIndex) => {
+            const unsubscribe = onSnapshot(
+              storiesQuery,
+              (snapshot) => {
+                storySnapshots.set(`${batchIndex}:${expiryIndex}`, snapshot.docs.map((item) => ({
+                  id: item.id,
+                  ...item.data(),
+                })));
+                const now = Date.now();
+                const merged = Array.from(storySnapshots.values())
+                  .flat()
+                  .filter((story) => expiryMillis(story.expiresAt) > now);
+                const unique = new Map(merged.map((story) => [story.id, story]));
+                setStories(Array.from(unique.values()));
+              },
+              (error) => console.error("Stories subscription failed:", error)
+            );
+            storyUnsubscribers.push(unsubscribe);
+          });
         });
 
         if (!batches.length) setStories([]);
