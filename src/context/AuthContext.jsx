@@ -270,9 +270,9 @@ export function AuthProvider({
 
               setUserProfile(buildUserProfile(currentUser, profileData));
 
-              // Keep members discoverable through the deliberately limited
-              // public directory. Never copy contact or private data.
+              // Member discovery is strictly opt-in. A missing flag means private.
               const publicName = resolveDisplayName(currentUser, profileData);
+              if (profileData.memberDirectoryDiscoverable === true) {
               const publicMember = {
                 uid: currentUser.uid,
                 fullName: publicName,
@@ -305,11 +305,18 @@ export function AuthProvider({
 
               firestore.setDoc(
                 firestore.doc(firebaseData.db, "memberDirectory", currentUser.uid),
-                publicMember,
+                { ...publicMember, discoverable: true },
                 { merge: true }
               ).catch((directoryError) => {
                 console.warn("Member discovery profile sync failed:", directoryError);
               });
+              } else {
+                firestore.deleteDoc(
+                  firestore.doc(firebaseData.db, "memberDirectory", currentUser.uid)
+                ).catch((directoryError) => {
+                  console.warn("Private member directory cleanup failed:", directoryError);
+                });
+              }
 
               setProfileLoading(false);
             },
