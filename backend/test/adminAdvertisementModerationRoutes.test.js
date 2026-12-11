@@ -8,10 +8,11 @@ import { syncCampaignDeliveryProjection } from "../src/services/advertisementDel
 const adminUid = "admin-1";
 const campaignId = "CAMPAIGN_12345";
 
-function fixture(initialCampaign) {
+function fixture(initialCampaign, adminProfile = { status: "active" }) {
   const records = new Map([
     [`advertisements/${campaignId}`, structuredClone(initialCampaign)],
   ]);
+  if (adminProfile !== null) records.set(`users/${adminUid}`, structuredClone(adminProfile));
   const snap = (key) => {
     const value = records.get(key);
     return { exists: value !== undefined, data: () => value ? structuredClone(value) : undefined };
@@ -82,6 +83,20 @@ test("moderation endpoint rejects missing, ordinary and unverified administrator
       assert.ok([401, 403].includes(response.status));
     }
   });
+});
+
+test("moderation endpoint rejects missing or inactive administrator member profiles", async () => {
+  for (const profile of [null, { status: "suspended" }]) {
+    const { router } = fixture(campaign(), profile);
+    await withServer(router, async (url) => {
+      const response = await fetch(url, {
+        method: "POST",
+        headers: { "content-type": "application/json", authorization: "Bearer admin-token" },
+        body: JSON.stringify({ campaignId, status: "approved" }),
+      });
+      assert.equal(response.status, 403);
+    });
+  }
 });
 
 test("unpaid fixed-price approval waits for payment and never creates a delivery projection", async () => {
