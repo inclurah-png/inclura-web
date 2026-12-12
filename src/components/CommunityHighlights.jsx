@@ -4,7 +4,6 @@ import { useTranslation } from "react-i18next";
 import {
   collection,
   doc,
-  documentId,
   getDoc,
   getDocs,
   limit,
@@ -12,23 +11,12 @@ import {
   query,
   where,
   startAfter,
-  startAt,
 } from "firebase/firestore";
 import { auth, db } from "../firebase";
 import Icon from "./Icon";
 
 const PAGE_SIZE = 40;
 const DISPLAY_SIZE = 8;
-
-function dailyAnchor(uid) {
-  const day = Math.floor(Date.now() / 86400000);
-  let hash = 2166136261 ^ day;
-  for (let index = 0; index < uid.length; index += 1) {
-    hash ^= uid.charCodeAt(index);
-    hash = Math.imul(hash, 16777619);
-  }
-  return (hash >>> 0).toString(16).padStart(8, "0");
-}
 
 function CommunityHighlights() {
   const { t } = useTranslation();
@@ -38,7 +26,6 @@ function CommunityHighlights() {
   const [hasMore, setHasMore] = useState(true);
   const [loadError, setLoadError] = useState(false);
   const [cursor, setCursor] = useState(null);
-  const [wrapped, setWrapped] = useState(false);
   const [seenIds, setSeenIds] = useState([]);
   const [following, setFollowing] = useState([]);
   const [displayOffset, setDisplayOffset] = useState(0);
@@ -52,7 +39,6 @@ function CommunityHighlights() {
     }
     if (reset) {
       setCursor(null);
-      setWrapped(false);
       setSeenIds([]);
       setMembers([]);
       setDisplayOffset(0);
@@ -74,43 +60,14 @@ function CommunityHighlights() {
         collection(db, "memberDirectory"),
         where("discoverable", "==", true)
       );
-      let pageQuery;
-      let didWrap = reset ? false : wrapped;
-      if (reset) {
-        pageQuery = query(
-          directory,
-          orderBy(documentId()),
-          startAt(dailyAnchor(user.uid)),
-          limit(PAGE_SIZE)
-        );
-      } else if (cursor) {
-        pageQuery = query(
-          directory,
-          orderBy(documentId()),
-          startAfter(cursor),
-          limit(PAGE_SIZE)
-        );
-      } else if (!didWrap) {
-        // Wrap once at the end of the UID-ordered directory. This keeps every
-        // member reachable without downloading or listening to the collection.
-        didWrap = true;
-        pageQuery = query(directory, orderBy(documentId()), startAt(""), limit(PAGE_SIZE));
-      } else {
-        setHasMore(false);
-        return;
-      }
+      // Use the existing discoverable + fullNameLower composite index.
+      // Ordering by the normalized name avoids the unsupported UID-anchor
+      // pagination query while keeping every page bounded and deterministic.
+      const pageQuery = reset || !cursor
+        ? query(directory, orderBy("fullNameLower"), limit(PAGE_SIZE))
+        : query(directory, orderBy("fullNameLower"), startAfter(cursor), limit(PAGE_SIZE));
 
-      let snapshot = await getDocs(pageQuery);
-      if (!snapshot.size && !didWrap) {
-        didWrap = true;
-        snapshot = await getDocs(query(
-          directory,
-          orderBy(documentId()),
-          startAt(""),
-          limit(PAGE_SIZE)
-        ));
-      }
-
+      const snapshot = await getDocs(pageQuery);
       if (!snapshot.size) {
         setHasMore(false);
         return;
@@ -142,8 +99,7 @@ function CommunityHighlights() {
       setSeenIds(nextSeen);
       setMembers(nextMembers);
       setDisplayOffset(0);
-      setWrapped(didWrap);
-      setHasMore(snapshot.size === PAGE_SIZE || !didWrap);
+      setHasMore(snapshot.size === PAGE_SIZE);
     } catch (error) {
       console.error("Community highlights page could not be loaded:", error);
       setLoadError(true);
@@ -151,7 +107,7 @@ function CommunityHighlights() {
       setLoading(false);
       setLoadingMore(false);
     }
-  }, [cursor, following, seenIds, wrapped]);
+  }, [cursor, following, seenIds]);
 
   useEffect(() => {
     fetchPage(true);
