@@ -125,6 +125,7 @@ test("partitioned feed queries four bounded partitions and returns only currentl
       unpaid: campaign("unpaid", { paymentStatus: "pending" }),
     },
     member: { country: "nigeria", state: "oyo" },
+    hidden: ["c"],
   });
 
   const result = await getPartitionedAdvertisementFeed({ db, uid: "user-1", now });
@@ -135,6 +136,7 @@ test("partitioned feed queries four bounded partitions and returns only currentl
   assert.ok(queries.every((query) => query.limit === 20));
   assert.ok(result.advertisements.length <= 5);
   assert.ok(result.advertisements.every((ad) => ad.id !== "unpaid"));
+  assert.ok(result.advertisements.every((ad) => ad.id !== "c"));
   assert.equal(docs.get("adUserPreferences/user-1/feedState/current").nextProjectionPartitionOffset, 4);
 });
 
