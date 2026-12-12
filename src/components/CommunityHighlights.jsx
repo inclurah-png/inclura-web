@@ -14,6 +14,7 @@ import {
 } from "firebase/firestore";
 import { auth, db } from "../firebase";
 import Icon from "./Icon";
+import FollowButton from "./FollowButton";
 
 const PAGE_SIZE = 40;
 const DISPLAY_SIZE = 8;
@@ -97,7 +98,7 @@ function CommunityHighlights() {
 
       setCursor(snapshot.docs[snapshot.docs.length - 1]);
       setSeenIds(nextSeen);
-      setMembers(nextMembers);
+      setMembers((current) => reset ? nextMembers : [...current, ...nextMembers]);
       setDisplayOffset(0);
       setHasMore(snapshot.size === PAGE_SIZE);
     } catch (error) {
@@ -142,7 +143,10 @@ function CommunityHighlights() {
           <button type="button" onClick={() => fetchPage(members.length === 0)}>{t("retry", { defaultValue: "Retry" })}</button>
         </div>
       ) : featuredMembers.length === 0 ? (
-        <p>{t("noResults")}</p>
+        <div>
+          <p>{t("communityHighlightsEmpty", { defaultValue: "No new suggestions are available right now. Members appear here when they choose to be discoverable." })}</p>
+          <Link to="/search" style={{ color: "#99f6e4", fontWeight: 700, textDecoration: "underline" }}>{t("communityFindMembers", { defaultValue: "Search all discoverable members" })}</Link>
+        </div>
       ) : (
         <ul
           aria-label={t("communityHighlightsTitle")}
@@ -177,6 +181,7 @@ function CommunityHighlights() {
                 {role ? <p style={{ color: "#fbbf24", fontSize: "13px", margin: "10px 0 0" }}>{role}</p> : null}
                 {member.location ? <p style={{ color: "#99f6e4", fontSize: "12px", margin: "6px 0 0" }}>{member.location}</p> : null}
                 {bio ? <p style={{ color: "#cbd5e1", fontSize: "13px", lineHeight: 1.5, margin: "8px 0 0", overflowWrap: "anywhere" }}>{bio.length > 150 ? `${bio.slice(0, 147)}…` : bio}</p> : null}
+                <div style={{ marginTop: "12px" }}><FollowButton targetUserId={member.uid} /></div>
               </li>
             );
           })}
