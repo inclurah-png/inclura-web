@@ -895,7 +895,7 @@ service cloud.firestore {
           return request.resource.data.userId == request.auth.uid
             && request.resource.data.emoji in [
               '❤️', '👍', '😂', '🥰', '🤗', '😮', '😢', '👏',
-              '🔥', '🙏', '🎉', '💯'
+              '🔥', '🙏', '🎉', '💯', '🌹', '🌸', '🌻', '🌷', '💐', '🪷', '🫶', '✨', '🥳'
             ]
             && request.resource.data.reactedAt is timestamp
             && (!('userName' in request.resource.data)
