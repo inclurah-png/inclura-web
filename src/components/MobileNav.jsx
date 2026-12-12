@@ -8,11 +8,11 @@ function MobileNav() {
   const { t } = useTranslation();
 
   const items = [
-    { label: t("dashboard"), path: "/profile", Icon: Home, color: "#38bdf8" },
-    { label: t("reels"), path: "/reels-system", Icon: Clapperboard, color: "#f472b6" },
-    { label: t("createReelNav"), path: "/create-reel", Icon: Plus, color: "#4ade80" },
-    { label: t("messages"), path: "/messages", Icon: MessageCircle, color: "#a78bfa" },
-    { label: t("profile"), path: "/profile", Icon: UserRound, color: "#fbbf24" },
+    { id: "dashboard", label: t("dashboard"), path: "/profile", Icon: Home, color: "#38bdf8" },
+    { id: "reels", label: t("reels"), path: "/reels-system", Icon: Clapperboard, color: "#f472b6" },
+    { id: "create-reel", label: t("createReelNav"), path: "/create-reel", Icon: Plus, color: "#4ade80" },
+    { id: "messages", label: t("messages"), path: "/messages", Icon: MessageCircle, color: "#a78bfa" },
+    { id: "profile", label: t("profile"), path: "/profile", Icon: UserRound, color: "#fbbf24" },
   ];
 
   return (
@@ -33,14 +33,14 @@ function MobileNav() {
         zIndex: 999,
       }}
     >
-      {items.map(({ label, path, Icon, color }) => {
+      {items.map(({ id, label, path, Icon, color }) => {
         const active = path === "/"
           ? location.pathname === "/"
           : location.pathname === path || location.pathname.startsWith(path + "/");
 
         return (
           <button
-            key={path}
+            key={id}
             type="button"
             aria-label={label}
             aria-current={active ? "page" : undefined}
