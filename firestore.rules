@@ -832,10 +832,15 @@ service cloud.firestore {
     // Stories are visible to signed-in members; members may create only
     // stories attributed to their own authenticated account.
     match /stories/{storyId} {
-      // Expired Stories are inaccessible even if asynchronous TTL cleanup has not run.
+      // Other members can read only active Stories. Owners may also read
+      // their own expired records so the create flow can safely count active
+      // Stories without depending on the device clock matching request.time.
       allow get, list: if isActiveAccount()
-        && resource.data.expiresAt is timestamp
-        && resource.data.expiresAt > request.time;
+        && (
+          (resource.data.expiresAt is timestamp
+           && resource.data.expiresAt > request.time)
+          || resource.data.userId == request.auth.uid
+        );
       allow create: if isActiveAccount()
                     && request.resource.data.userId == request.auth.uid
                     // Story badges and paid status must come from the server-controlled profile.
