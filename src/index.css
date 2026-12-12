@@ -403,3 +403,24 @@ html[data-inclura-cognitive-friendly="true"] *::after {
     padding-left: 0 !important;
   }
 }
+
+
+/* Brief, decorative Story reaction feedback; globally disabled by reduced-motion rules. */
+.inclura-story-reaction-burst {
+  position: absolute;
+  z-index: 8;
+  left: 50%;
+  top: 44%;
+  transform: translate(-50%, 0);
+  pointer-events: none;
+  font-size: clamp(4rem, 18vw, 7rem);
+  line-height: 1;
+  filter: drop-shadow(0 8px 18px rgba(0,0,0,.45));
+  animation: inclura-story-reaction-pop 1.3s cubic-bezier(.2,.8,.2,1) both;
+}
+@keyframes inclura-story-reaction-pop {
+  0% { opacity: 0; transform: translate(-50%, 28px) scale(.45) rotate(-12deg); }
+  18% { opacity: 1; transform: translate(-50%, 0) scale(1.18) rotate(5deg); }
+  72% { opacity: 1; transform: translate(-50%, -18px) scale(1) rotate(0); }
+  100% { opacity: 0; transform: translate(-50%, -48px) scale(.82); }
+}

@@ -20,6 +20,7 @@ function StoryViewer({ story, stories = [], onNext, onPrevious, onClose }) {
   const [reactionCount, setReactionCount] = useState(0);
   const [myReaction, setMyReaction] = useState("");
   const [reactionBusy, setReactionBusy] = useState(false);
+  const [reactionBurst, setReactionBurst] = useState("");
   const reactionOptions = [
     { emoji: "❤️", label: "Love" }, { emoji: "👍", label: "Like" },
     { emoji: "😂", label: "Laugh" }, { emoji: "🥰", label: "Adore" },
@@ -27,6 +28,11 @@ function StoryViewer({ story, stories = [], onNext, onPrevious, onClose }) {
     { emoji: "😢", label: "Sad" }, { emoji: "👏", label: "Applause" },
     { emoji: "🔥", label: "Fire" }, { emoji: "🙏", label: "Support" },
     { emoji: "🎉", label: "Celebrate" }, { emoji: "💯", label: "Perfect" },
+    { emoji: "🌹", label: "Rose" }, { emoji: "🌸", label: "Blossom" },
+    { emoji: "🌻", label: "Sunflower" }, { emoji: "🌷", label: "Tulip" },
+    { emoji: "💐", label: "Bouquet" }, { emoji: "🪷", label: "Lotus" },
+    { emoji: "🫶", label: "Heart hands" }, { emoji: "✨", label: "Sparkles" },
+    { emoji: "🥳", label: "Party" },
   ];
 
   useEffect(() => {
@@ -186,6 +192,8 @@ function StoryViewer({ story, stories = [], onNext, onPrevious, onClose }) {
     const user = auth.currentUser;
     if (!user || !story || reactionBusy) return;
     setReactionBusy(true);
+    setReactionBurst(emoji);
+    window.setTimeout(() => setReactionBurst(""), 1300);
     const reactionRef = doc(db, "stories", story.id, "reactions", user.uid);
     try {
       if (myReaction === emoji) {
@@ -223,6 +231,7 @@ function StoryViewer({ story, stories = [], onNext, onPrevious, onClose }) {
   return (
     <div onClick={onClose} style={{ position: "fixed", inset: 0, zIndex: 9999, background: "#020617", color: "white", display: "flex", justifyContent: "center", alignItems: "stretch" }}>
       <div ref={dialogRef} role="dialog" aria-modal="true" aria-label={t("stories")} onClick={(event) => event.stopPropagation()} style={{ position: "relative", width: "100%", maxWidth: "520px", minHeight: "100dvh", background: isHighContrast ? "#000" : "#0f172a", display: "flex", flexDirection: "column", overflow: "hidden" }}>
+        {reactionBurst && document.documentElement.getAttribute("data-inclura-reduced-motion") !== "true" && <div key={story.id + reactionBurst} aria-hidden="true" className="inclura-story-reaction-burst">{reactionBurst}</div>}
         <div style={{ display: "flex", gap: "4px", padding: "12px 12px 8px", position: "absolute", top: 0, left: 0, right: 0, zIndex: 3 }}>
           {ownerStories.map((item, index) => <span key={item.id} style={{ height: "3px", flex: 1, borderRadius: "4px", background: index < localIndex ? "#fff" : index === localIndex ? "rgba(255,255,255,.35)" : "rgba(255,255,255,.3)", overflow: "hidden" }}><span style={{ display: "block", height: "100%", width: index < localIndex ? "100%" : index === localIndex ? `${progress}%` : "0%", background: "#fff" }} /></span>)}
         </div>
