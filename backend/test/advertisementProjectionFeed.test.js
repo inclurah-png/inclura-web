@@ -34,6 +34,7 @@ function makeDb({ projections, campaigns, member = {}, state = {}, hidden = [] }
     return {
       path,
       async get() { return makeSnapshot(path.split("/").at(-1), docs.get(path)); },
+      async set(value, options = {}) { docs.set(path, options.merge ? { ...(docs.get(path) || {}), ...value } : value); writes.push({ path, value, options }); },
       collection(name) { return collection(path + "/" + name); },
     };
   }
@@ -142,7 +143,7 @@ test("partitioned feed does not advance past an eligible campaign that was not s
   const campaigns = {};
   for (let index = 0; index < 7; index += 1) {
     const id = "campaign-" + index;
-    projections[id] = { campaignId: id, partition: index === 6 ? 0 : index % 4, startAt: date, endAt: end };
+    projections[id] = { campaignId: id, partition: index >= 4 ? 0 : index, startAt: date, endAt: end };
     campaigns[id] = {
       status: "approved", paymentStatus: "paid", packageId: "small",
       title: id, description: "Advert", type: "text", advertiserId: "other",
