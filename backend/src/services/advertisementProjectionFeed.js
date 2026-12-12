@@ -84,13 +84,17 @@ export async function getPartitionedAdvertisementFeed({ db, uid, now = new Date(
     docs.map((item) => String(item.data()?.campaignId || item.id)).filter(Boolean)
   ))];
   const campaignRefs = candidateIds.map((id) => db.collection("advertisements").doc(id));
-  const hiddenRefs = candidateIds.map((id) =>
-    db.collection("adUserPreferences").doc(uid).collection("hiddenAds").doc(id)
-  );
+  const hiddenCollection = db.collection("adUserPreferences").doc(uid).collection("hiddenAds");
+  const hiddenQueryChunks = [];
+  for (let index = 0; index < candidateIds.length; index += 30) {
+    hiddenQueryChunks.push(candidateIds.slice(index, index + 30));
+  }
   const [campaignSnapshots, hiddenSnapshots] = candidateIds.length
     ? await Promise.all([
       db.getAll(...campaignRefs),
-      db.getAll(...hiddenRefs),
+      Promise.all(hiddenQueryChunks.map((ids) =>
+        hiddenCollection.where("adId", "in", ids).get()
+      )),
     ])
     : [[], []];
 
@@ -101,10 +105,9 @@ export async function getPartitionedAdvertisementFeed({ db, uid, now = new Date(
       campaignsById.set(id, { id, ...snapshot.data() });
     }
   });
-  const hidden = new Set();
-  hiddenSnapshots.forEach((snapshot, index) => {
-    if (snapshot.exists) hidden.add(candidateIds[index]);
-  });
+  const hidden = new Set(hiddenSnapshots.flatMap((snapshot) =>
+    snapshot.docs.map((item) => String(item.data()?.adId || item.id))
+  ));
 
   const eligibleByPartition = partitionPages.map(({ partition, docs }) => {
     const eligible = [];
