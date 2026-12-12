@@ -35,7 +35,6 @@ function Profile() {
   const [profile, setProfile] = useState(null);
   const [postCount, setPostCount] = useState(0);
   const premiumNoticeHandled = useRef(null);
-  const memberDirectorySyncKey = useRef("");
 
   useEffect(() => {
     const user = auth.currentUser;
