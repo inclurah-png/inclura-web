@@ -55,9 +55,9 @@ async function main() {
 
   let scanned = 0;
   let wouldProject = 0;
-  let wouldRemove = 0;
+  let notEligible = 0;
   let projected = 0;
-  let removed = 0;
+  let notDeliverable = 0;
   let failed = 0;
   let lastId = afterId;
 
@@ -81,16 +81,16 @@ async function main() {
           now,
         });
         if (projection) wouldProject += 1;
-        else wouldRemove += 1;
+        else notEligible += 1;
 
-        if (!APPLY) return projection ? "would_project" : "would_remove";
+        if (!APPLY) return projection ? "would_project" : "not_eligible";
         try {
           const result = await syncCampaignDeliveryProjection({
             db,
             campaignId: campaignDoc.id,
             now,
           });
-          return result.projected ? "projected" : "removed";
+          return result.projected ? "projected" : "not_deliverable";
         } catch (error) {
           failed += 1;
           console.error("Projection backfill failed for campaign:", campaignDoc.id, error?.message || error);
@@ -100,7 +100,7 @@ async function main() {
 
       for (const outcome of outcomes) {
         if (outcome === "projected") projected += 1;
-        else if (outcome === "removed") removed += 1;
+        else if (outcome === "not_deliverable") notDeliverable += 1;
       }
     }
 
@@ -112,9 +112,9 @@ async function main() {
       projectId,
       scanned,
       wouldProject,
-      wouldRemove,
+      notEligible,
       projected,
-      removed,
+      notDeliverable,
       failed,
       lastId,
     }));
