@@ -258,7 +258,7 @@ function StoryViewer({ story, stories = [], onNext, onPrevious, onClose }) {
           {story.accessibility?.highContrast && <span>🎨 {t("highContrast")} · </span>}
           {story.accessibility?.largeText && <span>🔠 {t("largeText")} · </span>}
           <div aria-label="React to this story" style={{ display: "flex", alignItems: "center", gap: "6px", flexWrap: "wrap", marginBottom: "10px" }}>
-            {!isOwner && reactionOptions.map(({ emoji, label }) => (
+            {reactionOptions.map(({ emoji, label }) => (
               <button key={emoji} type="button" disabled={reactionBusy} onClick={() => chooseReaction(emoji)} aria-label={label} aria-pressed={myReaction === emoji} title={label}
                 style={{ minWidth: "34px", minHeight: "34px", padding: "4px 7px", borderRadius: "18px", border: myReaction === emoji ? "2px solid #34d399" : "1px solid rgba(255,255,255,.28)", background: myReaction === emoji ? "rgba(16,185,129,.28)" : "rgba(15,23,42,.8)", color: "#fff", fontSize: "20px", cursor: reactionBusy ? "wait" : "pointer" }}>
                 {emoji}
