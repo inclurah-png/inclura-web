@@ -69,19 +69,17 @@ function StoriesSection() {
         batches.forEach((batch, batchIndex) => {
           // Legacy stories use numeric millisecond expiries; newer stories use
           // Firestore Timestamps. Keep both bounded query paths during transition.
+          // A small server-time safety margin ensures the query proves the
+          // Firestore rule's expiresAt > request.time constraint. The local
+          // filter below still applies the exact expiry boundary.
           const expiryQueries = [
             query(
               collection(db, "stories"),
               where("userId", "in", batch),
-              where("expiresAt", ">", Timestamp.now())
-            ),
-            query(
-              collection(db, "stories"),
-              where("userId", "in", batch),
-              where("expiresAt", ">", Date.now())
+              where("expiresAt", ">", Timestamp.fromMillis(Date.now() + 5000))
             ),
           ];
-          expiryQueries.forEach((storiesQuery, expiryIndex) => {
+          expiryQueries.forEach((storiesQuery) => {
             const unsubscribe = onSnapshot(
               storiesQuery,
               (snapshot) => {

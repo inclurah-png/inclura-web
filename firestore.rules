@@ -832,7 +832,10 @@ service cloud.firestore {
     // Stories are visible to signed-in members; members may create only
     // stories attributed to their own authenticated account.
     match /stories/{storyId} {
-      allow get, list: if isActiveAccount();
+      // Expired Stories are inaccessible even if asynchronous TTL cleanup has not run.
+      allow get, list: if isActiveAccount()
+        && resource.data.expiresAt is timestamp
+        && resource.data.expiresAt > request.time;
       allow create: if isActiveAccount()
                     && request.resource.data.userId == request.auth.uid
                     // Story badges and paid status must come from the server-controlled profile.
@@ -848,8 +851,8 @@ service cloud.firestore {
                     && request.resource.data.storyText.size() <= 5000
                     && request.resource.data.storyUrl is string
                     && request.resource.data.createdAt is timestamp
-                    && (request.resource.data.expiresAt is timestamp
-                        || request.resource.data.expiresAt is int)
+                    && request.resource.data.expiresAt is timestamp
+                    && request.resource.data.expiresAt > request.time
                     && request.resource.data.views is list
                     // Cloudinary metadata is optional for legacy Stories, but
                     // when supplied it must identify a supported Story asset.
@@ -878,6 +881,11 @@ service cloud.firestore {
         function storyExists() {
           return exists(/databases/$(database)/documents/stories/$(storyId));
         }
+        function parentStoryIsActive() {
+          return storyExists()
+            && get(/databases/$(database)/documents/stories/$(storyId)).data.expiresAt is timestamp
+            && get(/databases/$(database)/documents/stories/$(storyId)).data.expiresAt > request.time;
+        }
         function validStoryReaction() {
           return request.resource.data.userId == request.auth.uid
             && request.resource.data.emoji in [
@@ -889,19 +897,20 @@ service cloud.firestore {
               || (request.resource.data.userName is string && request.resource.data.userName.size() <= 100))
             && request.resource.data.keys().hasOnly(['userId', 'emoji', 'userName', 'reactedAt']);
         }
-        allow get, list: if isActiveAccount() && storyExists();
+        allow get, list: if isActiveAccount() && parentStoryIsActive();
         allow create: if isActiveAccount()
-          && storyExists()
+          && parentStoryIsActive()
           && request.auth.uid == reactorId
           && validStoryReaction();
         allow update: if isActiveAccount()
-          && storyExists()
+          && parentStoryIsActive()
           && request.auth.uid == reactorId
           && resource.data.userId == request.auth.uid
           && validStoryReaction()
           && request.resource.data.diff(resource.data).affectedKeys()
             .hasOnly(['emoji', 'userName', 'reactedAt']);
         allow delete: if isActiveAccount()
+          && parentStoryIsActive()
           && resource.data.userId == request.auth.uid
           && request.auth.uid == reactorId;
       }
@@ -909,12 +918,20 @@ service cloud.firestore {
       // A member may record one view per story. Only the story owner can list
       // viewer receipts; viewers can read only their own receipt.
       match /views/{viewerId} {
+        function parentStoryIsActive() {
+          return exists(/databases/$(database)/documents/stories/$(storyId))
+            && get(/databases/$(database)/documents/stories/$(storyId)).data.expiresAt is timestamp
+            && get(/databases/$(database)/documents/stories/$(storyId)).data.expiresAt > request.time;
+        }
         allow get: if isActiveAccount()
+          && parentStoryIsActive()
           && (request.auth.uid == viewerId
               || request.auth.uid == get(/databases/$(database)/documents/stories/$(storyId)).data.userId);
         allow list: if isActiveAccount()
+          && parentStoryIsActive()
           && request.auth.uid == get(/databases/$(database)/documents/stories/$(storyId)).data.userId;
         allow create: if isActiveAccount()
+          && parentStoryIsActive()
           && request.auth.uid == viewerId
           && request.resource.data.userId == request.auth.uid
           && request.resource.data.viewedAt is timestamp
