@@ -313,27 +313,8 @@ function EditProfile() {
       // Firestore Security Rules must still authorize this write.
       await setDoc(profileRef, profileData, { merge: true });
 
-      // Directory publication is opt-in. Opting out removes the public projection.
-      try {
-        if (memberDirectoryDiscoverable) {
-          await setDoc(doc(db, "memberDirectory", currentUser.uid), {
-            uid: currentUser.uid,
-            fullName: cleanedName,
-            fullNameLower: cleanedName.toLowerCase(),
-            photoURL: photoURL || "",
-            location: location.trim(),
-            category: typeof category === "string" ? category : "",
-            accountType: accountType || "individual",
-            bio: bio.trim(),
-            discoverable: true,
-            updatedAt: serverTimestamp(),
-          }, { merge: true });
-        } else {
-          await deleteDoc(doc(db, "memberDirectory", currentUser.uid));
-        }
-      } catch (directoryError) {
-        console.warn("Member directory sync failed:", directoryError);
-      }
+      // AuthContext is the single publisher for the opted-in member directory.
+      // The private profile write above triggers its profile listener.
 
       // Mentor accounts publish only the fields approved for the public directory.
       // Phone number, email and private accessibility preferences are never copied.

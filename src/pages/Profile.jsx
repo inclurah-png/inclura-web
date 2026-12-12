@@ -29,16 +29,12 @@ import {
   onSnapshot,
   query,
   where,
-  setDoc,
-  serverTimestamp,
-  deleteDoc,
 } from "firebase/firestore";
 
 function Profile() {
   const [profile, setProfile] = useState(null);
   const [postCount, setPostCount] = useState(0);
   const premiumNoticeHandled = useRef(null);
-  const memberDirectorySyncKey = useRef("");
 
   useEffect(() => {
     const user = auth.currentUser;
@@ -61,36 +57,9 @@ function Profile() {
         const data = snapshot.data() || {};
         setProfile(data);
 
-        // Only explicitly opted-in members receive a directory projection.
-        if (data.memberDirectoryDiscoverable !== true) {
-          memberDirectorySyncKey.current = "";
-          deleteDoc(doc(db, "memberDirectory", user.uid)).catch((error) => {
-            console.warn("Private member directory cleanup failed:", error);
-          });
-        } else {
-        const directoryProfile = {
-          uid: user.uid,
-          fullName: typeof data.fullName === "string" ? data.fullName : (typeof data.name === "string" ? data.name : (user.displayName || "")),
-          fullNameLower: (typeof data.fullName === "string" ? data.fullName : (typeof data.name === "string" ? data.name : (user.displayName || ""))).trim().toLowerCase(),
-          photoURL: data.profilePhoto || data.photoURL || user.photoURL || "",
-          location: typeof data.location === "string" ? data.location : "",
-          category: typeof data.category === "string" ? data.category : "",
-          accountType: typeof data.accountType === "string" ? data.accountType : "individual",
-          bio: typeof data.bio === "string" ? data.bio : "",
-        };
-        const directoryKey = JSON.stringify(directoryProfile);
-        if (directoryKey !== memberDirectorySyncKey.current) {
-          memberDirectorySyncKey.current = directoryKey;
-          setDoc(doc(db, "memberDirectory", user.uid), {
-            ...directoryProfile,
-            discoverable: true,
-            updatedAt: serverTimestamp(),
-          }, { merge: true }).catch((error) => {
-            memberDirectorySyncKey.current = "";
-            console.warn("Public member directory sync failed:", error);
-          });
-        }
-        }
+        // AuthContext owns the opted-in member-directory projection.
+        // Keep this page focused on displaying profile data; do not publish
+        // a second copy of the same directory record here.
 
         const expiryValue = data.premiumExpiryDate;
         const expiryDate = expiryValue && typeof expiryValue.toDate === "function"
