@@ -7,6 +7,7 @@ import {
 collection,
 addDoc,
 getDocs,
+getCountFromServer,
 query,
 where,
 serverTimestamp,
@@ -18,7 +19,6 @@ getDoc,
 import {
 db,
 auth,
-storage,
 } from "../firebase";
 
 
@@ -44,7 +44,7 @@ const ALLOWED_STORY_VIDEO_TYPES = new Set([
   "video/quicktime",
 ]);
 
-function CreateStory() {
+function CreateStory({ onPublished }) {
 const { t } = useTranslation();
 
 const [storyText, setStoryText] =
@@ -53,8 +53,8 @@ useState("");
 const [uploading, setUploading] =
 useState(false);
 
-const [uploadProgress, setUploadProgress] =
-useState(0);
+const [uploadProgress, setUploadProgress] = useState(0);
+const [uploadStage, setUploadStage] = useState("");
 
 const [highContrast, setHighContrast] =
 useState(false);
@@ -90,29 +90,21 @@ auth.currentUser;
     user.uid
   );
 
-  const userSnap =
-    await getDoc(userRef);
-
-  const profile =
-    userSnap.data();
-
+  setUploadStage("Saving text Story…");
   const storiesQuery = query(
     collection(db, "stories"),
-    where(
-      "userId",
-      "==",
-      user.uid
-    )
-  );
-
-  const activeStoriesSnapshot = await getDocs(query(
-    storiesQuery,
+    where("userId", "==", user.uid),
     where("expiresAt", ">", Timestamp.fromMillis(Date.now() + 5000))
-  ));
-  const activeStories = activeStoriesSnapshot.docs;
+  );
+  const [userSnap, activeStoriesSnapshot] = await Promise.all([
+    getDoc(userRef),
+    getCountFromServer(storiesQuery),
+  ]);
+  const profile = userSnap.data();
+  const activeStoryCount = activeStoriesSnapshot.data().count;
 
   if (
-    activeStories.length >=
+    activeStoryCount >=
     12
   ) {
     alert(
@@ -180,9 +172,8 @@ auth.currentUser;
 
   setStoryText("");
 
-  alert(
-    t("storyPosted")
-  );
+  setUploadStage("");
+  onPublished?.();
 } catch (error) {
   console.error(error);
 
@@ -221,31 +212,33 @@ async function submitMediaStory(file, mediaType) {
 
     setUploading(true);
     setUploadProgress(0);
+    setUploadStage("Checking your Story limit…");
     stage = "checking active Story limit";
 
     // Check the active-story limit before uploading so rejected posts do not
     // leave orphaned media files in Firebase Storage.
-    const userSnap = await getDoc(doc(db, "users", user.uid));
-    const profile = userSnap.data();
     const ownStoriesQuery = query(
       collection(db, "stories"),
-      where("userId", "==", user.uid)
-    );
-    const activeStoriesSnapshot = await getDocs(query(
-      ownStoriesQuery,
+      where("userId", "==", user.uid),
       where("expiresAt", ">", Timestamp.fromMillis(Date.now() + 5000))
-    ));
-    const activeStories = activeStoriesSnapshot.docs;
-    if (activeStories.length >= 12) {
+    );
+    const [userSnap, activeStoriesSnapshot] = await Promise.all([
+      getDoc(doc(db, "users", user.uid)),
+      getCountFromServer(ownStoriesQuery),
+    ]);
+    const profile = userSnap.data();
+    if (activeStoriesSnapshot.data().count >= 12) {
       alert(t("storyMaxActive"));
       return;
     }
 
     stage = "uploading media to Cloudinary";
+    setUploadStage("Uploading media…");
     const uploadedMedia = await uploadStoryMediaToCloudinary(file, setUploadProgress);
     const mediaUrl = uploadedMedia.secureUrl;
 
     stage = "saving Story details to Firestore";
+    setUploadStage("Finishing your Story…");
     await addDoc(collection(db, "stories"), {
       userId: user.uid,
       userName: profile?.fullName || user.displayName || "Inclura User",
@@ -271,7 +264,8 @@ async function submitMediaStory(file, mediaType) {
     });
 
     setStoryText("");
-    alert(t("storyPosted"));
+    setUploadStage("");
+    onPublished?.();
   } catch (error) {
     console.error("Media story upload failed:", { stage, code: error?.code, message: error?.message, error });
     const reason = error?.code || error?.message || "unknown error";
@@ -279,6 +273,7 @@ async function submitMediaStory(file, mediaType) {
   } finally {
     setUploading(false);
     setUploadProgress(0);
+    setUploadStage("");
   }
 }
 
@@ -411,12 +406,9 @@ fontSize: largeText ? "24px" : "18px",
     }}
   >
     <button
-      onClick={
-        submitTextStory
-      }
-      style={
-        buttonStyle
-      }
+      onClick={submitTextStory}
+      disabled={uploading}
+      style={{ ...buttonStyle, opacity: uploading ? 0.65 : 1 }}
     >
       <Icon name="fileText" size={17} /> {t("postStory")}
     </button>
@@ -424,9 +416,8 @@ fontSize: largeText ? "24px" : "18px",
     <button
       type="button"
       onClick={() => imageInputRef.current?.click()}
-      style={
-        buttonStyle
-      }
+      disabled={uploading}
+      style={{ ...buttonStyle, opacity: uploading ? 0.65 : 1 }}
     >
       <Icon name="image" size={17} /> {t("imageStory")}
     </button>
@@ -434,9 +425,8 @@ fontSize: largeText ? "24px" : "18px",
     <button
       type="button"
       onClick={() => videoInputRef.current?.click()}
-      style={
-        buttonStyle
-      }
+      disabled={uploading}
+      style={{ ...buttonStyle, opacity: uploading ? 0.65 : 1 }}
     >
       <Icon name="video" size={17} /> {t("videoStory")}
     </button>
@@ -459,15 +449,8 @@ fontSize: largeText ? "24px" : "18px",
   />
 
   {uploading && (
-    <p
-      style={{
-        marginTop:
-          "12px",
-        color:
-          "#38bdf8",
-      }}
-    >
-      {t("postingStory")} {uploadProgress > 0 ? uploadProgress + "%" : ""}
+    <p role="status" aria-live="polite" style={{ marginTop: "12px", color: "#38bdf8" }}>
+      {uploadStage || t("postingStory")} {uploadProgress > 0 ? `${uploadProgress}%` : ""}
     </p>
   )}
 </div>
