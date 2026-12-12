@@ -19,8 +19,8 @@ function DashboardStats({ profile }) {
 
   const cards = [
     { id: "posts", icon: "fileText", label: t("statsPosts"), value: profile?.postCount || 0 },
-    { id: "followers", icon: "users", label: t("statsFollowers"), value: profile?.followers?.length || 0 },
-    { id: "following", icon: "arrowRight", label: t("statsFollowing"), value: profile?.following?.length || 0 },
+    { id: "followers", icon: "users", label: t("statsFollowers"), value: profile?.followersCount ?? (Array.isArray(profile?.followers) ? profile.followers.length : 0) },
+    { id: "following", icon: "arrowRight", label: t("statsFollowing"), value: profile?.followingCount ?? (Array.isArray(profile?.following) ? profile.following.length : 0) },
     { id: "external-services", icon: "wallet", label: t("statsWallet"), value: t("statsExternalServicesValue") },
     { id: "verification", icon: "shield", label: t("statsVerification"), value: profile?.verified ? t("statsVerified") : t("statsNotVerified") },
     { id: "role", icon: "tag", label: t("statsRole"), value: profile?.role || profile?.accountType || t("statsUser") },
