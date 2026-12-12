@@ -25,31 +25,31 @@ router.get("/suggestions/mutual", requireFirebaseUser, requireRegisteredFirebase
       return res.status(200).json({ success: true, candidates: [] });
     }
 
-    // A candidate must follow the current member and also be followed by
-    // the current member. This query stays on the trusted server; private
-    // users/{uid} documents and following arrays are never sent to clients.
-    const followersSnapshot = await database.collection("users")
-      .where("following", "array-contains", uid)
+    // Find members who follow at least one person the current member follows.
+    // Firestore array-contains-any supports up to 30 values; the bounded query
+    // runs only on the trusted server and never exposes private following lists.
+    const sharedConnectionIds = following.slice(0, 30);
+    const candidatesSnapshot = await database.collection("users")
+      .where("following", "array-contains-any", sharedConnectionIds)
       .limit(100)
       .get();
 
-    const followingSet = new Set(following);
-    const mutualIds = followersSnapshot.docs
-      .map((document) => document.id)
-      .filter((candidateUid) => candidateUid !== uid && followingSet.has(candidateUid));
-
-    if (mutualIds.length === 0) {
+    const ownFollowingSet = new Set(following);
+    const candidateDocs = candidatesSnapshot.docs.filter((document) =>
+      document.id !== uid && !ownFollowingSet.has(document.id)
+    );
+    if (candidateDocs.length === 0) {
       return res.status(200).json({ success: true, candidates: [] });
     }
 
-    const directoryRefs = mutualIds.map((candidateUid) =>
-      database.collection("memberDirectory").doc(candidateUid)
+    const directoryRefs = candidateDocs.map((document) =>
+      database.collection("memberDirectory").doc(document.id)
     );
     const directorySnapshots = await database.getAll(...directoryRefs);
 
     const candidates = directorySnapshots
-      .filter((snapshot) => snapshot.exists)
-      .map((snapshot) => {
+      .map((snapshot, index) => {
+        if (!snapshot.exists) return null;
         const data = snapshot.data() || {};
         if (data.discoverable !== true) return null;
         const name = typeof data.fullName === "string" && data.fullName.trim()
@@ -58,16 +58,23 @@ router.get("/suggestions/mutual", requireFirebaseUser, requireRegisteredFirebase
         if (!name || ["user", "member", "inclura user", "inclura member", "friend"].includes(name.toLowerCase())) {
           return null;
         }
+        const candidateFollowing = Array.isArray(candidateDocs[index].data()?.following)
+          ? candidateDocs[index].data().following
+          : [];
+        const mutualCount = candidateFollowing.filter((id) => ownFollowingSet.has(id)).length;
+        if (mutualCount < 1) return null;
         return {
           uid: snapshot.id,
           name,
           photoURL: typeof data.photoURL === "string" ? data.photoURL : "",
           accountType: typeof data.accountType === "string" ? data.accountType : "",
           category: typeof data.category === "string" ? data.category : "",
+          mutualCount,
           relationship: "mutual",
         };
       })
       .filter(Boolean)
+      .sort((a, b) => b.mutualCount - a.mutualCount || a.uid.localeCompare(b.uid))
       .slice(0, MAX_MUTUAL_CANDIDATES);
 
     return res.status(200).json({ success: true, candidates });
