@@ -200,7 +200,7 @@ router.get("/feed", requireAdUser, async (req, res) => {
         endAt: asDate(ad.endAt).toISOString(),
         serverNow: new Date(responseServerNow).toISOString(),
       }));
-    return res.status(200).json({ success: true, advertisements: responseAds });
+    return res.status(200).json({ success: true, advertisements: responseAds, serverNow: new Date(responseServerNow).toISOString() });
   } catch (error) {
     console.error("Sponsored feed load failed:", error?.message || error);
     return res.status(500).json({ success: false, message: "Sponsored posts are temporarily unavailable." });
