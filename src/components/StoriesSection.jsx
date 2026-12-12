@@ -300,7 +300,7 @@ function StoriesSection() {
             style={{ width: "100%", maxWidth: "560px", maxHeight: "90dvh", overflowY: "auto", position: "relative" }}
           >
             <button type="button" onClick={() => setShowComposer(false)} aria-label={t("close")} style={{ position: "sticky", top: "8px", float: "right", zIndex: 2, width: "40px", height: "40px", border: 0, borderRadius: "50%", background: "#334155", color: "#fff", fontSize: "22px", cursor: "pointer" }}>×</button>
-            <CreateStory />
+            <CreateStory onPublished={() => setShowComposer(false)} />
           </div>
         </div>
       )}
