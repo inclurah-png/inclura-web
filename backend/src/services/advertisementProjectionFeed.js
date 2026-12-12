@@ -1,0 +1,198 @@
+import {
+  FEED_PAGE_SIZE,
+  FEED_SCAN_BATCH_SIZE,
+  asDate,
+  isEligibleCampaign,
+} from "./advertisementFeed.js";
+import { AD_DELIVERY_PARTITIONS } from "./advertisementDeliveryProjection.js";
+
+const PARTITIONS_PER_REQUEST = 4;
+
+function normalizeOffset(value) {
+  const parsed = Number(value);
+  return Number.isInteger(parsed) && parsed >= 0
+    ? parsed % AD_DELIVERY_PARTITIONS
+    : 0;
+}
+
+function selectRoundRobin(partitionCandidates, limit = FEED_PAGE_SIZE) {
+  const selected = [];
+  let index = 0;
+  while (selected.length < limit) {
+    let found = false;
+    for (const candidates of partitionCandidates) {
+      if (candidates[index]) {
+        selected.push(candidates[index]);
+        found = true;
+        if (selected.length >= limit) break;
+      }
+    }
+    if (!found) break;
+    index += 1;
+  }
+  return selected;
+}
+
+/**
+ * Read a bounded slice of the partitioned delivery projection.
+ *
+ * The canonical advertisements collection remains authoritative: each
+ * projection candidate is rechecked against its current campaign document
+ * before it can be returned. Four of 32 partitions are visited per request;
+ * each partition contributes at most FEED_SCAN_BATCH_SIZE candidates.
+ */
+export async function getPartitionedAdvertisementFeed({ db, uid, now = new Date() }) {
+  if (!db || !uid) throw new TypeError("Firestore and member ID are required");
+
+  const dayKey = now.toISOString().slice(0, 10);
+  const feedStateRef = db.collection("adUserPreferences").doc(uid)
+    .collection("feedState").doc("current");
+  const [feedStateSnapshot, memberSnapshot] = await Promise.all([
+    feedStateRef.get(),
+    db.collection("users").doc(uid).get(),
+  ]);
+  const feedState = feedStateSnapshot.exists ? feedStateSnapshot.data() || {} : {};
+  const member = memberSnapshot.exists ? memberSnapshot.data() || {} : {};
+  const offset = normalizeOffset(feedState.nextProjectionPartitionOffset);
+  const partitions = Array.from(
+    { length: PARTITIONS_PER_REQUEST },
+    (_, index) => (offset + index) % AD_DELIVERY_PARTITIONS
+  );
+  const storedCursors = feedState.projectionPartitionCursors &&
+    typeof feedState.projectionPartitionCursors === "object" &&
+    !Array.isArray(feedState.projectionPartitionCursors)
+    ? feedState.projectionPartitionCursors
+    : {};
+
+  const projectionCollection = db.collection("advertisementDeliveryProjections");
+  const partitionPages = await Promise.all(partitions.map(async (partition) => {
+    const cursorId = String(storedCursors[String(partition)] || "");
+    let cursorSnapshot = cursorId ? await projectionCollection.doc(cursorId).get() : null;
+    if (cursorSnapshot && !cursorSnapshot.exists) cursorSnapshot = null;
+
+    const pageQuery = projectionCollection
+      .where("partition", "==", partition)
+      .where("startAt", "<=", now)
+      .where("endAt", ">", now)
+      .orderBy("startAt", "asc")
+      .orderBy("endAt", "asc");
+    const queryWithCursor = cursorSnapshot
+      ? pageQuery.startAfter(cursorSnapshot)
+      : pageQuery;
+    const snapshot = await queryWithCursor.limit(FEED_SCAN_BATCH_SIZE).get();
+    return { partition, docs: snapshot.docs, oldCursorId: cursorId };
+  }));
+
+  const candidateIds = [...new Set(partitionPages.flatMap(({ docs }) =>
+    docs.map((item) => String(item.data()?.campaignId || item.id)).filter(Boolean)
+  ))];
+  const campaignRefs = candidateIds.map((id) => db.collection("advertisements").doc(id));
+  const hiddenCollection = db.collection("adUserPreferences").doc(uid).collection("hiddenAds");
+  const hiddenQueryChunks = [];
+  for (let index = 0; index < candidateIds.length; index += 30) {
+    hiddenQueryChunks.push(candidateIds.slice(index, index + 30));
+  }
+  const [campaignSnapshots, hiddenSnapshots] = candidateIds.length
+    ? await Promise.all([
+      db.getAll(...campaignRefs),
+      Promise.all(hiddenQueryChunks.map((ids) =>
+        hiddenCollection.where("adId", "in", ids).get()
+      )),
+    ])
+    : [[], []];
+
+  const campaignsById = new Map();
+  campaignSnapshots.forEach((snapshot, index) => {
+    if (snapshot.exists) {
+      const id = candidateIds[index];
+      campaignsById.set(id, { id, ...snapshot.data() });
+    }
+  });
+  const hidden = new Set(hiddenSnapshots.flatMap((snapshot) =>
+    snapshot.docs.map((item) => String(item.data()?.adId || item.id))
+  ));
+
+  const eligibleByPartition = partitionPages.map(({ partition, docs }) => {
+    const eligible = [];
+    for (const projectionDoc of docs) {
+      const projection = projectionDoc.data() || {};
+      const campaignId = String(projection.campaignId || projectionDoc.id);
+      const campaign = campaignsById.get(campaignId);
+      if (!campaign) continue;
+      if (!isEligibleCampaign(campaign, {
+        uid,
+        hidden,
+        now,
+        dayKey,
+        memberCountry: member.country,
+        memberState: member.state,
+      })) continue;
+      eligible.push({
+        partition,
+        projectionDoc,
+        campaign,
+      });
+    }
+    // Preserve the indexed query order so cursor advancement can never jump
+    // over an eligible campaign that was not selected for this response.
+    return eligible;
+  });
+
+  const selected = selectRoundRobin(eligibleByPartition);
+  const selectedIds = new Set(selected.map((item) => item.campaign.id));
+  const nextCursors = { ...storedCursors };
+
+  // Advance only through a contiguous safe prefix. An eligible campaign that
+  // was not selected must remain after the cursor so it cannot be skipped.
+  for (const page of partitionPages) {
+    if (!page.docs.length) {
+      nextCursors[String(page.partition)] = "";
+      continue;
+    }
+    const eligibleIds = new Set(
+      eligibleByPartition[partitions.indexOf(page.partition)].map((item) => item.campaign.id)
+    );
+    let safeCursor = null;
+    for (const projectionDoc of page.docs) {
+      const campaignId = String(projectionDoc.data()?.campaignId || projectionDoc.id);
+      if (eligibleIds.has(campaignId) && !selectedIds.has(campaignId)) break;
+      safeCursor = projectionDoc.id;
+    }
+    if (safeCursor) {
+      const reachedEnd = page.docs.length < FEED_SCAN_BATCH_SIZE &&
+        safeCursor === page.docs[page.docs.length - 1].id;
+      nextCursors[String(page.partition)] = reachedEnd ? "" : safeCursor;
+    }
+  }
+
+  await feedStateRef.set({
+    projectionPartitionCursors: nextCursors,
+    nextProjectionPartitionOffset: (offset + PARTITIONS_PER_REQUEST) % AD_DELIVERY_PARTITIONS,
+    updatedAt: now,
+  }, { merge: true });
+
+  const serverNow = Date.now();
+  const advertisements = selected.map(({ campaign }) => ({
+    id: campaign.id,
+    title: campaign.title,
+    description: campaign.description,
+    type: campaign.type,
+    creativeUrl: campaign.creativeUrl || "",
+    ctaLabel: campaign.ctaLabel || "Learn more",
+    ctaUrl: campaign.ctaUrl || "",
+    advertiserName: campaign.advertiserName || campaign.businessName || "Inclura advertiser",
+    endAt: asDate(campaign.endAt).toISOString(),
+    serverNow: new Date(serverNow).toISOString(),
+  }));
+
+  return {
+    success: true,
+    advertisements,
+    serverNow: new Date(serverNow).toISOString(),
+    deliverySource: "partitioned_projection",
+    partitionsScanned: partitions,
+    candidatesScanned: candidateIds.length,
+  };
+}
+
+export { selectRoundRobin };

@@ -1,6 +1,7 @@
 import express from "express";
 import { auth, firestore } from "../config/firebaseAdmin.js";
 import { FEED_PAGE_SIZE, FEED_SCAN_BATCH_SIZE, MAX_FEED_SCAN_BATCHES, campaignFairnessScore, isEligibleCampaign } from "../services/advertisementFeed.js";
+import { getPartitionedAdvertisementFeed } from "../services/advertisementProjectionFeed.js";
 import { getPaidPackageAdvertisementMetrics, recordPaidPackageAdvertisementEvent } from "../services/advertisementMetrics.js";
 
 const router = express.Router();
@@ -54,6 +55,14 @@ router.get("/feed", requireAdUser, async (req, res) => {
     const uid = req.adUser.uid;
     const now = new Date();
     const dayKey = now.toISOString().slice(0, 10);
+
+    // Enable only after projection indexes are deployed and the existing
+    // campaign inventory has been backfilled. If the projection query fails,
+    // fail the sponsored response closed; never fall back to a collection scan.
+    if (process.env.AD_DELIVERY_PROJECTION_ENABLED === "true") {
+      const projectedFeed = await getPartitionedAdvertisementFeed({ db, uid, now });
+      return res.status(200).json(projectedFeed);
+    }
     const feedStateRef = db.collection("adUserPreferences").doc(uid)
       .collection("feedState").doc("current");
     const feedStateSnapshot = await feedStateRef.get();
@@ -191,7 +200,7 @@ router.get("/feed", requireAdUser, async (req, res) => {
         endAt: asDate(ad.endAt).toISOString(),
         serverNow: new Date(responseServerNow).toISOString(),
       }));
-    return res.status(200).json({ success: true, advertisements: responseAds });
+    return res.status(200).json({ success: true, advertisements: responseAds, serverNow: new Date(responseServerNow).toISOString() });
   } catch (error) {
     console.error("Sponsored feed load failed:", error?.message || error);
     return res.status(500).json({ success: false, message: "Sponsored posts are temporarily unavailable." });

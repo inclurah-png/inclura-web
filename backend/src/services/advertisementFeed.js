@@ -38,7 +38,7 @@ export function campaignRotationOffset(uid, day, count) {
 }
 
 export function isEligibleCampaign(ad, { uid, hidden, now, dayKey, memberCountry, memberState }) {
-  if (ad.advertiserId === uid || hidden.has(ad.id)) return false;
+  if (ad.advertiserId === uid || hidden.has(ad.id) || ad.contentApproved === false) return false;
   if (!ad.title || !ad.description || !["image", "video", "text"].includes(ad.type)) return false;
   if (ad.type !== "text" && !String(ad.creativeUrl || "").startsWith("https://res.cloudinary.com/")) return false;
 

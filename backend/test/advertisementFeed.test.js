@@ -110,3 +110,18 @@ test("campaign fairness ordering is stable per member and day and varies by memb
   assert.notEqual(campaignFairnessScore("member-2", dayKey, "campaign-1"), score);
   assert.notEqual(campaignFairnessScore("member-1", "2026-12-08", "campaign-1"), score);
 });
+
+
+test("campaign eligibility rechecks canonical content approval", () => {
+  const packageCampaign = {
+    ...baseCampaign,
+    packageId: "small",
+    paymentStatus: "paid",
+    budget: undefined,
+    spentUsd: undefined,
+    dailyBudgetUsd: undefined,
+    maxImpressions: undefined,
+  };
+  assert.equal(isEligibleCampaign(packageCampaign, context), true);
+  assert.equal(isEligibleCampaign({ ...packageCampaign, contentApproved: false }, context), false);
+});
