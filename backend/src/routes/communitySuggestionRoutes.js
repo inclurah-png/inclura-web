@@ -61,7 +61,7 @@ router.get("/suggestions/mutual", requireFirebaseUser, requireRegisteredFirebase
         const candidateFollowing = Array.isArray(candidateDocs[index].data()?.following)
           ? candidateDocs[index].data().following
           : [];
-        const mutualCount = candidateFollowing.filter((id) => ownFollowingSet.has(id)).length;
+        const mutualCount = new Set(candidateFollowing.filter((id) => ownFollowingSet.has(id))).size;
         if (mutualCount < 1) return null;
         return {
           uid: snapshot.id,
