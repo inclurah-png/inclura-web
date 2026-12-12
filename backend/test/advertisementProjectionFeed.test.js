@@ -54,13 +54,16 @@ function makeDb({ projections, campaigns, member = {}, state = {}, hidden = [] }
           limit(count) { builder.count = count; return builder; },
           async get() {
             queries.push({ path, conditions, limit: builder.count });
-            let rows = Object.entries(projections).map(([id, value]) => makeSnapshot(id, value));
+            let rows = path.endsWith("/hiddenAds")
+              ? hidden.map((id) => makeSnapshot(id, { adId: id }))
+              : Object.entries(projections).map(([id, value]) => makeSnapshot(id, value));
             for (const condition of conditions) {
               rows = rows.filter((row) => {
                 const value = row.data()[condition.field];
                 if (condition.operator === "==") return value === condition.value;
                 if (condition.operator === "<=") return value <= condition.value;
                 if (condition.operator === ">") return value > condition.value;
+                if (condition.operator === "in") return Array.isArray(condition.value) && condition.value.includes(value);
                 return false;
               });
             }
