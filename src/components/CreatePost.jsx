@@ -249,17 +249,6 @@ function CreatePost() {
         return;
       }
 
-      // 2. Resolve the best-effort language result after profile loading.
-      operation = "language detection";
-      const detectionResult = await languageDetectionTask;
-      const detectedLanguage = typeof detectionResult === "string"
-        ? { ...defaultDetectedLanguage, code: detectionResult }
-        : { ...defaultDetectedLanguage, ...(detectionResult || {}) };
-
-      const originalLanguage = normalizeLanguageCode(
-        detectedLanguage?.code || "en"
-      );
-
       // 3. Upload media through the authenticated Inclura backend.
       // Cloudinary receives the file directly; Firebase Storage is not used.
       let imageUrl = "";
@@ -290,6 +279,17 @@ function CreatePost() {
         const uploadedCaptions = await uploadPostMedia(captionsFile, "post", user);
         captionsUrl = uploadedCaptions.secureUrl;
       }
+
+      // Resolve language detection after media uploads so it runs in parallel
+      // with the upload rather than holding the publishing flow at the start.
+      operation = "language detection";
+      const detectionResult = await languageDetectionTask;
+      const detectedLanguage = typeof detectionResult === "string"
+        ? { ...defaultDetectedLanguage, code: detectionResult }
+        : { ...defaultDetectedLanguage, ...(detectionResult || {}) };
+      const originalLanguage = normalizeLanguageCode(
+        detectedLanguage?.code || "en"
+      );
 
       // 4. Prepare the existing verification fields.
       operation = "post preparation";
