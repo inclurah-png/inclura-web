@@ -40,7 +40,7 @@ const TRENDING_STOP_WORDS = new Set([
 function getPostTopics(post) {
   const topics = new Set();
   const text = typeof post.text === "string" ? post.text : "";
-  const hashtags = text.match(/#[\\p{L}\\p{N}_]+/gu) || [];
+  const hashtags = text.match(/#[\p{L}\p{N}_]+/gu) || [];
 
   hashtags.forEach((tag) => {
     const normalized = tag.toLowerCase();
@@ -52,12 +52,12 @@ function getPostTopics(post) {
     : "";
 
   if (category && category.toLowerCase() !== "general") {
-    topics.add("#" + category.replace(/^#/, "").replace(/\\s+/g, "").toLowerCase());
+    topics.add("#" + category.replace(/^#/, "").replace(/\s+/g, "").toLowerCase());
   }
 
   // Ordinary posts often have no hashtag or category. Extract meaningful
   // words as topic candidates so active conversations are still represented.
-  const words = text.toLowerCase().match(/[\\p{L}\\p{N}]{3,}/gu) || [];
+  const words = text.toLowerCase().match(/[\p{L}\p{N}]{3,}/gu) || [];
   words.forEach((word) => {
     if (!TRENDING_STOP_WORDS.has(word)) topics.add("#" + word);
   });
