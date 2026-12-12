@@ -158,6 +158,7 @@ function CreatePost() {
   const [postText, setPostText] = useState("");
   const [category, setCategory] = useState("General");
   const [loading, setLoading] = useState(false);
+  const [publishingStage, setPublishingStage] = useState("");
 
   const [imageFile, setImageFile] = useState(null);
   const [imageAlt, setImageAlt] = useState("");
@@ -214,7 +215,22 @@ function CreatePost() {
         return;
       }
 
-      // 1. Load the author's existing profile.
+      // Start language detection alongside the profile read so a slow
+      // detector does not delay media selection or upload. Detection is
+      // best-effort and never blocks publishing when unavailable.
+      const defaultDetectedLanguage = {
+        code: "en",
+        language: "English",
+        confidence: 0,
+      };
+      const languageDetectionTask = cleanPostText
+        ? detectLanguage(cleanPostText).catch((languageError) => {
+            console.warn("Inclura Post Language Detection Warning:", languageError);
+            return defaultDetectedLanguage;
+          })
+        : Promise.resolve(defaultDetectedLanguage);
+
+      // 1. Load the author's existing profile while detection runs.
       operation = "profile read";
 
       const userRef = doc(db, "users", user.uid);
@@ -233,49 +249,6 @@ function CreatePost() {
         return;
       }
 
-      // 2. Detect the source language without preventing
-      //    post creation if the detector is temporarily unavailable.
-      let detectedLanguage = {
-        code: "en",
-        language: "English",
-        confidence: 0,
-      };
-
-      if (cleanPostText) {
-        operation = "language detection";
-
-        try {
-          const detectionResult =
-            await detectLanguage(cleanPostText);
-
-          if (
-            detectionResult &&
-            typeof detectionResult === "object"
-          ) {
-            detectedLanguage = {
-              ...detectedLanguage,
-              ...detectionResult,
-            };
-          } else if (
-            typeof detectionResult === "string"
-          ) {
-            detectedLanguage = {
-              ...detectedLanguage,
-              code: detectionResult,
-            };
-          }
-        } catch (languageError) {
-          console.warn(
-            "Inclura Post Language Detection Warning:",
-            languageError
-          );
-        }
-      }
-
-      const originalLanguage = normalizeLanguageCode(
-        detectedLanguage?.code || "en"
-      );
-
       // 3. Upload media through the authenticated Inclura backend.
       // Cloudinary receives the file directly; Firebase Storage is not used.
       let imageUrl = "";
@@ -286,6 +259,7 @@ function CreatePost() {
 
       if (imageFile) {
         operation = "image upload";
+        setPublishingStage("image");
         const uploadedImage = await uploadPostMedia(imageFile, "post", user);
         imageUrl = uploadedImage.secureUrl;
         imagePublicId = uploadedImage.publicId;
@@ -293,6 +267,7 @@ function CreatePost() {
 
       if (videoFile) {
         operation = "video upload";
+        setPublishingStage("video");
         const uploadedVideo = await uploadPostMedia(videoFile, "post", user);
         videoUrl = uploadedVideo.secureUrl;
         videoPublicId = uploadedVideo.publicId;
@@ -300,9 +275,21 @@ function CreatePost() {
 
       if (captionsFile) {
         operation = "captions upload";
+        setPublishingStage("captions");
         const uploadedCaptions = await uploadPostMedia(captionsFile, "post", user);
         captionsUrl = uploadedCaptions.secureUrl;
       }
+
+      // Resolve language detection after media uploads so it runs in parallel
+      // with the upload rather than holding the publishing flow at the start.
+      operation = "language detection";
+      const detectionResult = await languageDetectionTask;
+      const detectedLanguage = typeof detectionResult === "string"
+        ? { ...defaultDetectedLanguage, code: detectionResult }
+        : { ...defaultDetectedLanguage, ...(detectionResult || {}) };
+      const originalLanguage = normalizeLanguageCode(
+        detectedLanguage?.code || "en"
+      );
 
       // 4. Prepare the existing verification fields.
       operation = "post preparation";
@@ -311,6 +298,7 @@ function CreatePost() {
 
       // 5. Create the Firestore post.
       operation = "post creation";
+      setPublishingStage("saving");
 
       const createdPost = await addDoc(
         collection(db, "posts"),
@@ -420,6 +408,7 @@ function CreatePost() {
         captionsInputRef.current.value = "";
       }
 
+      setPublishingStage("");
       alert(t("postCreated"));
     } catch (error) {
       console.error(
@@ -443,6 +432,7 @@ function CreatePost() {
         );
       }
     } finally {
+      setPublishingStage("");
       setLoading(false);
     }
   }
@@ -777,6 +767,12 @@ function CreatePost() {
         disabled={loading || !videoFile}
         aria-label={t("postCaptionsChoose")}
       />
+
+      {loading && (
+        <p role="status" aria-live="polite" style={{ margin: "14px 0 0", color: "#bae6fd", fontSize: "14px" }}>
+          {t("postPosting")} {publishingStage === "image" ? t("postPhoto") : publishingStage === "video" ? t("postVideo") : publishingStage === "captions" ? t("feed.captions") : publishingStage === "saving" ? t("postPublish") : ""}
+        </p>
+      )}
 
       <button
         type="button"
