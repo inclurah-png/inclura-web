@@ -316,6 +316,27 @@ function EditProfile() {
       // AuthContext is the single publisher for the opted-in member directory.
       // The private profile write above triggers its profile listener.
 
+      // Mentor accounts publish only the fields approved for the public directory.
+      // Phone number, email and private accessibility preferences are never copied.
+      if (accountType === "Mentor") {
+        try {
+          await setDoc(doc(db, "mentorDirectory", currentUser.uid), {
+            uid: currentUser.uid,
+            fullName: cleanedName,
+            location: location.trim(),
+            bio: bio.trim(),
+            expertise: category.trim() || "Mentorship and community support",
+            photoURL: photoURL || "",
+            accessibilityNeeds: accessibilityNeedsPublic ? accessibilityNeeds : [],
+            verified,
+            updatedAt: serverTimestamp(),
+          }, { merge: true });
+        } catch (directoryError) {
+          // Keep the successful private profile save successful if directory sync is unavailable.
+          console.warn("Mentor directory sync failed:", directoryError);
+        }
+      }
+
       try {
         await updateProfile(currentUser, {
           displayName: cleanedName,
