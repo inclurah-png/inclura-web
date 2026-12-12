@@ -51,75 +51,80 @@ jobs:
       - name: Install backend dependencies
         run: npm ci --prefix backend
 
-      - name: Validate Firebase service account and export credentials securely
+      # Keep credentials in this process only; never write private keys to GITHUB_ENV.
+      - name: Run backfill with process-scoped Firebase credentials
         env:
           FIREBASE_SERVICE_ACCOUNT_JSON: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_INCLURA_PROD_90734 }}
-        run: |
-          node <<'NODE'
-          const fs = require("node:fs");
-          let account = JSON.parse(process.env.FIREBASE_SERVICE_ACCOUNT_JSON || "{}");
-          if (typeof account === "string") account = JSON.parse(account);
-          if (!account || typeof account !== "object" || Array.isArray(account)) {
-            throw new Error("Firebase service-account secret is not a JSON object.");
-          }
-          if (account.project_id !== "inclura-prod-90734") {
-            throw new Error("Firebase service-account project does not match Inclura production.");
-          }
-          if (!account.client_email || !account.private_key) {
-            throw new Error("Firebase service-account credentials are incomplete.");
-          }
-          const marker = "INCLURA_FIREBASE_PRIVATE_KEY_END";
-          fs.appendFileSync(process.env.GITHUB_ENV,
-            "FIREBASE_PROJECT_ID=" + account.project_id + "\n" +
-            "FIREBASE_CLIENT_EMAIL=" + account.client_email + "\n" +
-            "FIREBASE_PRIVATE_KEY<<" + marker + "\n" +
-            account.private_key + "\n" + marker + "\n"
-          );
-          console.log("Firebase credentials validated for the Inclura production project.");
-          NODE
-
-      - name: Run dry-run or explicitly confirmed bounded apply
-        env:
           MODE: ${{ inputs.mode }}
           LIMIT: ${{ inputs.limit }}
           AFTER: ${{ inputs.after }}
           CONFIRM_APPLY: ${{ inputs.confirm_apply }}
         run: |
-          set -euo pipefail
-          args=()
+          node <<'NODE'
+          (async () => {
+            let account = JSON.parse(process.env.FIREBASE_SERVICE_ACCOUNT_JSON || "{}");
+            if (typeof account === "string") account = JSON.parse(account);
+            if (!account || typeof account !== "object" || Array.isArray(account)) {
+              throw new Error("Firebase service-account secret is not a JSON object.");
+            }
+            if (account.project_id !== "inclura-prod-90734") {
+              throw new Error("Firebase service-account project does not match Inclura production.");
+            }
+            if (!account.client_email || !account.private_key) {
+              throw new Error("Firebase service-account credentials are incomplete.");
+            }
 
-          if [[ -n "$LIMIT" ]]; then
-            if ! [[ "$LIMIT" =~ ^[1-9][0-9]{0,5}$ ]]; then
-              echo "Limit must be a positive integer of at most six digits."
-              exit 1
-            fi
-            if [[ "$MODE" == "apply" ]] && (( LIMIT > 10000 )); then
-              echo "Apply mode is limited to 10000 campaigns per run."
-              exit 1
-            fi
-            args+=("--limit=$LIMIT")
-          elif [[ "$MODE" == "apply" ]]; then
-            echo "Apply mode requires a bounded limit of 10000 or fewer."
-            exit 1
-          fi
+            process.env.FIREBASE_PROJECT_ID = account.project_id;
+            process.env.FIREBASE_CLIENT_EMAIL = account.client_email;
+            process.env.FIREBASE_PRIVATE_KEY = account.private_key;
+            delete process.env.FIREBASE_SERVICE_ACCOUNT_JSON;
+            account = null;
 
-          if [[ -n "$AFTER" ]]; then
-            if ! [[ "$AFTER" =~ ^[A-Za-z0-9_-]{1,150}$ ]]; then
-              echo "The resume cursor is invalid."
-              exit 1
-            fi
-            args+=("--after=$AFTER")
-          fi
+            const mode = process.env.MODE || "dry-run";
+            const limit = (process.env.LIMIT || "").trim();
+            const after = (process.env.AFTER || "").trim();
+            const confirmApply = process.env.CONFIRM_APPLY === "true";
+            const args = [];
 
-          if [[ "$MODE" == "apply" ]]; then
-            if [[ "$CONFIRM_APPLY" != "true" ]]; then
-              echo "Apply mode requires confirm_apply=true after reviewing a dry-run."
-              exit 1
-            fi
-            args+=("--apply" "--confirm-advert-delivery-projection-backfill")
-          elif [[ "$CONFIRM_APPLY" == "true" ]]; then
-            echo "Do not set confirm_apply for dry-run mode."
-            exit 1
-          fi
+            if (limit) {
+              if (!/^[1-9][0-9]{0,5}$/.test(limit)) {
+                throw new Error("Limit must be a positive integer of at most six digits.");
+              }
+              if (mode === "apply" && Number(limit) > 10000) {
+                throw new Error("Apply mode is limited to 10000 campaigns per run.");
+              }
+              args.push(`--limit=${limit}`);
+            } else if (mode === "apply") {
+              throw new Error("Apply mode requires a bounded limit of 10000 or fewer.");
+            }
 
-          node backend/scripts/backfillAdvertisementDeliveryProjections.js "${args[@]}"
+            if (after) {
+              if (!/^[A-Za-z0-9_-]{1,150}$/.test(after)) {
+                throw new Error("The resume cursor is invalid.");
+              }
+              args.push(`--after=${after}`);
+            }
+
+            if (mode === "apply") {
+              if (!confirmApply) {
+                throw new Error("Apply mode requires confirm_apply=true after reviewing a dry-run.");
+              }
+              args.push("--apply", "--confirm-advert-delivery-projection-backfill");
+            } else if (mode !== "dry-run") {
+              throw new Error("Unsupported backfill mode.");
+            } else if (confirmApply) {
+              throw new Error("Do not set confirm_apply for dry-run mode.");
+            }
+
+            process.argv = [
+              process.argv[0],
+              "backend/scripts/backfillAdvertisementDeliveryProjections.js",
+              ...args,
+            ];
+            console.log("Firebase credentials validated for the Inclura production project.");
+            await import("./backend/scripts/backfillAdvertisementDeliveryProjections.js");
+          })().catch((error) => {
+            console.error("Backfill stopped:", error?.message || error);
+            process.exitCode = 1;
+          });
+          NODE
