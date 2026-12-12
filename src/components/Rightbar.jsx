@@ -26,12 +26,23 @@ function isUsableName(value) {
   ].includes(name.toLowerCase());
 }
 
+const TRENDING_STOP_WORDS = new Set([
+  "about", "after", "again", "also", "and", "are", "because", "been",
+  "before", "being", "but", "can", "could", "did", "does", "doing",
+  "for", "from", "had", "has", "have", "here", "how", "into", "its",
+  "just", "more", "most", "not", "our", "out", "over", "please", "same",
+  "some", "such", "than", "that", "the", "their", "them", "then",
+  "there", "these", "they", "this", "those", "through", "too", "under",
+  "very", "was", "were", "what", "when", "where", "which", "who",
+  "will", "with", "would", "you", "your",
+]);
+
 function getPostTopics(post) {
   const topics = new Set();
   const text = typeof post.text === "string" ? post.text : "";
-  const matches = text.match(/#[\p{L}\p{N}_]+/gu) || [];
+  const hashtags = text.match(/#[\\p{L}\\p{N}_]+/gu) || [];
 
-  matches.forEach((tag) => {
+  hashtags.forEach((tag) => {
     const normalized = tag.toLowerCase();
     if (normalized.length > 1) topics.add(normalized);
   });
@@ -41,8 +52,15 @@ function getPostTopics(post) {
     : "";
 
   if (category && category.toLowerCase() !== "general") {
-    topics.add("#" + category.replace(/^#/, "").replace(/\s+/g, ""));
+    topics.add("#" + category.replace(/^#/, "").replace(/\\s+/g, "").toLowerCase());
   }
+
+  // Ordinary posts often have no hashtag or category. Extract meaningful
+  // words as topic candidates so active conversations are still represented.
+  const words = text.toLowerCase().match(/[\\p{L}\\p{N}]{3,}/gu) || [];
+  words.forEach((word) => {
+    if (!TRENDING_STOP_WORDS.has(word)) topics.add("#" + word);
+  });
 
   return [...topics];
 }
