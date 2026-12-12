@@ -7,7 +7,6 @@ import {
   getDoc,
   getDocs,
   limit,
-  orderBy,
   query,
   where,
   startAfter,
@@ -61,12 +60,13 @@ function CommunityHighlights() {
         collection(db, "memberDirectory"),
         where("discoverable", "==", true)
       );
-      // Use the existing discoverable + fullNameLower composite index.
-      // Ordering by the normalized name avoids the unsupported UID-anchor
-      // pagination query while keeping every page bounded and deterministic.
+      // Rely on Firestore's implicit document-name ordering so discovery does
+      // not depend on a separately deployed composite index or fullNameLower
+      // being present on every opted-in directory record. Snapshot pagination
+      // remains deterministic and each request stays bounded.
       const pageQuery = reset || !cursor
-        ? query(directory, orderBy("fullNameLower"), limit(PAGE_SIZE))
-        : query(directory, orderBy("fullNameLower"), startAfter(cursor), limit(PAGE_SIZE));
+        ? query(directory, limit(PAGE_SIZE))
+        : query(directory, startAfter(cursor), limit(PAGE_SIZE));
 
       const snapshot = await getDocs(pageQuery);
       if (!snapshot.size) {
