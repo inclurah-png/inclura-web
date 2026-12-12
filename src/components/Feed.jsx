@@ -404,6 +404,7 @@ function Feed() {
 
     try {
       let snapshot;
+      let usedFallbackQuery = false;
 
       try {
         let q;
@@ -448,6 +449,7 @@ function Feed() {
             limit(50)
           )
         );
+        usedFallbackQuery = true;
 
         const fallbackDocs = [...fallbackSnapshot.docs];
 
@@ -485,14 +487,18 @@ function Feed() {
         })
       );
 
-      if (
-        snapshot.docs.length > 0 &&
-        !loadMore
-      ) {
-        setLastVisible(
-          snapshot.docs[snapshot.docs.length - 1]
-        );
+      // Advance the cursor after every successful ordered page.
+      // Keeping the first-page cursor here would repeatedly fetch page two.
+      if (!usedFallbackQuery && snapshot.docs.length > 0) {
+        setLastVisible(snapshot.docs[snapshot.docs.length - 1]);
       }
+
+      // A short page is the end of the collection. The unordered fallback
+      // is deliberately non-paginated until legacy records are normalized.
+      setHasMore(
+        !usedFallbackQuery &&
+        snapshot.docs.length === POSTS_PER_PAGE
+      );
 
       if (loadMore) {
         const mergeUnique = (previousPosts) => {
@@ -513,9 +519,6 @@ function Feed() {
       } else {
         setPosts(fetchedPosts);
         setFilteredPosts(fetchedPosts);
-        setHasMore(
-          snapshot.docs.length === POSTS_PER_PAGE
-        );
       }
     } catch (error) {
       console.error(
