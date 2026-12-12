@@ -165,10 +165,11 @@ function Rightbar() {
       ? currentProfile.category.trim().toLowerCase()
       : "";
 
-    // Stable tie-breaks prevent the list jumping on every render. Shared
-    // interests receive priority; all candidates have explicitly opted in.
-    const stableTieBreak = (uid) => {
-      const value = `${currentUid || ""}:${uid}`;
+    // Keep the order stable during the day, then rotate candidates daily.
+    // Shared interests receive priority; all candidates have explicitly opted in.
+    const utcDay = new Date().toISOString().slice(0, 10);
+    const dailyTieBreak = (uid) => {
+      const value = `${currentUid || ""}:${utcDay}:${uid}`;
       let hash = 0;
       for (let index = 0; index < value.length; index += 1) {
         hash = ((hash << 5) - hash + value.charCodeAt(index)) | 0;
@@ -192,7 +193,7 @@ function Rightbar() {
           name: member.fullName || member.name,
           photo: member.photoURL || "",
           role: member.accountType || member.category || "",
-          score: (sharedInterest ? 100 : 0) + stableTieBreak(member.uid) % 100,
+          score: (sharedInterest ? 1000000 : 0) + dailyTieBreak(member.uid),
         };
       })
       .sort((a, b) => b.score - a.score)
