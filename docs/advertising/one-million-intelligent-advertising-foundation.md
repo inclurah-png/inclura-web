@@ -1,10 +1,10 @@
-# Inclura intelligent advertising at one-million-campaign scale
+# Inclura intelligent advertising for 750,000–1,000,000 in-feed adverts
 
 Status: architecture plus isolated projection primitives. The new helper and tests are not wired into live campaign lifecycle or feed delivery; no migration, index deployment, or production behavior is enabled.
 
 ## Product objective
 
-Engineer the advertising platform to support 750,000 to 1,000,000 active campaigns, with a path to millions, while keeping the feed responsive, advertisers' purchased deliverables intact, and member wellbeing central.
+Engineer the advertising platform to hold and distribute 750,000 to 1,000,000 individual sponsored advertisements inside organic feed posts. This is an in-feed advert inventory/placement-volume target—not a count of advertiser accounts and not an assumption that there must be 750,000 to 1,000,000 separate campaigns. A campaign may contain one or more approved advert creatives; load tests must state both campaign count and individual advert-unit count. Keep the feed responsive, preserve every advertiser's purchased deliverables, and put member wellbeing first.
 
 Capacity claims must be backed by repeatable load tests. A campaign count alone is not a throughput or concurrency guarantee.
 
@@ -25,7 +25,7 @@ Capacity claims must be backed by repeatable load tests. A campaign count alone 
 - It queries approved campaigns with active start/end times and a composite Firestore index.
 - It stores a per-member campaign cursor and scans at most 10 batches of 20 candidates per request.
 - It has a compatibility fallback to an approved-campaign query if the active composite index is unavailable. This fallback is bounded per request but is not a scalable long-term operating mode.
-- Candidate order is primarily schedule order; fairness hashing is applied only to the small candidate set found during that scan. This does not prove equitable exposure across a million eligible campaigns.
+- Candidate order is primarily schedule order; fairness hashing is applied only to the small candidate set found during that scan. This does not prove equitable exposure across the complete 750k–1m in-feed advert inventory.
 - Paid fixed-price campaign events use 32 metric shards and idempotent event documents. This is a useful base, but concurrency, throughput, and cost at target scale have not been load-tested.
 - The frontend currently requests sponsored ads on mount, focus/visibility changes, and a 60-second interval. A scale upgrade must avoid unnecessary repeated feed reads and must preserve the organic feed if sponsored delivery is unavailable.
 
@@ -76,12 +76,12 @@ Use bounded queries, caching only where invalidation is safe, backpressure for a
 3. **Candidate service:** add partition-aware keyset queries and bounded selection. Prove no full-collection fallback, no duplicate starvation, targeting correctness, and backward-compatible response behavior.
 4. **Pacing and fairness:** add delivery pacing and frequency controls with tests proving paid deliverables are not silently capped or lost.
 5. **Event pipeline:** test duplicate, concurrent, retry, and reconciliation behavior; preserve accurate impression/click reporting.
-6. **Load and soak tests:** seed synthetic datasets at 100k, 750k, and 1m active campaigns. Test representative geographies, sparse/dense targeting, expired campaigns, high ineligible ratios, and concurrent feed traffic. Report p50/p95/p99 latency, query reads, write amplification, error rate, fairness/starvation, event loss/duplication, and cost.
+6. **Load and soak tests:** seed synthetic datasets containing 100k, 750k, and 1m individual in-feed advert units. Separately vary the number of campaigns, advertisers, creatives per campaign, geographies, sparse/dense targeting, expired adverts, and ineligible ratios. Run representative concurrent feed traffic. Report p50/p95/p99 latency, query reads, write amplification, error rate, placement fairness/starvation, event loss/duplication, and cost.
 7. **Canary and rollback:** only after explicit approval, enable for a small controlled cohort, compare against current feed, monitor, and retain a one-step rollback to the existing delivery path.
 
 ## Release gates
 
-Do not claim million-campaign readiness until all of the following are demonstrated:
+Do not claim readiness for the 750k–1m in-feed advert inventory until all of the following are demonstrated:
 
 - No full campaign collection scans in the serving path.
 - Every serving query is bounded and uses deployed indexes.
@@ -91,7 +91,7 @@ Do not claim million-campaign readiness until all of the following are demonstra
 - Impression/click events are idempotent under concurrency and reconciled.
 - Ordinary feed latency and availability remain within agreed budgets.
 - Login, sign-up, dashboards, translations, Arabic RTL, accessibility, SOS, and payment regression suites pass.
-- Load and soak reports demonstrate the 750k and 1m target datasets under an agreed concurrent traffic profile.
+- Load and soak reports demonstrate 750k and 1m individual in-feed advert units under an agreed concurrent traffic profile, with campaign and advertiser counts reported separately.
 - Production rollout is separately approved.
 
 ## Explicitly out of scope for this foundation
@@ -99,7 +99,7 @@ Do not claim million-campaign readiness until all of the following are demonstra
 - Any live database migration or index deployment.
 - Any change to Firebase rules, authentication, payment, pricing, Flutterwave, Render, Cloudflare, or secrets.
 - Any change to the feed UI, translation files, accessibility behavior, or user settings.
-- Any claim that current production already supports one million campaigns.
+- Any claim that current production already supports 750,000 to 1,000,000 individual in-feed advert units.
 
 
 ## Mandatory advertiser payment, receipt, and fulfilment workstream
