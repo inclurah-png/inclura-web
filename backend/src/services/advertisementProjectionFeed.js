@@ -2,7 +2,6 @@ import {
   FEED_PAGE_SIZE,
   FEED_SCAN_BATCH_SIZE,
   asDate,
-  campaignFairnessScore,
   isEligibleCampaign,
 } from "./advertisementFeed.js";
 import { AD_DELIVERY_PARTITIONS } from "./advertisementDeliveryProjection.js";
@@ -59,7 +58,11 @@ export async function getPartitionedAdvertisementFeed({ db, uid, now = new Date(
     { length: PARTITIONS_PER_REQUEST },
     (_, index) => (offset + index) % AD_DELIVERY_PARTITIONS
   );
-  const storedCursors = feedState.projectionPartitionCursors || {};
+  const storedCursors = feedState.projectionPartitionCursors &&
+    typeof feedState.projectionPartitionCursors === "object" &&
+    !Array.isArray(feedState.projectionPartitionCursors)
+    ? feedState.projectionPartitionCursors
+    : {};
 
   const projectionCollection = db.collection("advertisementDeliveryProjections");
   const partitionPages = await Promise.all(partitions.map(async (partition) => {
@@ -128,10 +131,10 @@ export async function getPartitionedAdvertisementFeed({ db, uid, now = new Date(
         partition,
         projectionDoc,
         campaign,
-        score: campaignFairnessScore(uid, dayKey, campaignId),
       });
     }
-    eligible.sort((a, b) => a.score - b.score);
+    // Preserve the indexed query order so cursor advancement can never jump
+    // over an eligible campaign that was not selected for this response.
     return eligible;
   });
 
