@@ -19,6 +19,7 @@ import textbeeWebhookRoutes from "./src/routes/textbeeWebhookRoutes.js";
 import paymentRoutes from "./src/routes/paymentRoutes.js";
 import adminVerificationRoutes from "./src/routes/adminVerificationRoutes.js";
 import ownerBootstrapRoutes from "./src/routes/ownerBootstrapRoutes.js";
+import communitySuggestionRoutes from "./src/routes/communitySuggestionRoutes.js";
 
 import {
   startSOSNotificationSweeper,
@@ -284,6 +285,7 @@ app.use(
 app.use("/api/payments", paymentRoutes);
 app.use("/api/admin/bootstrap", ownerBootstrapRoutes);
 app.use("/api/admin", adminVerificationRoutes);
+app.use("/api/community", communitySuggestionRoutes);
 
 // =======================================================
 // Emergency SOS Notification Routes

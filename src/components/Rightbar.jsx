@@ -15,6 +15,8 @@ import { auth, db } from "../firebase";
 import FollowButton from "./FollowButton";
 import Icon from "./Icon";
 
+const IFSE_API_URL = import.meta.env.VITE_IFSE_API_URL || "https://inclura-ifse-backend.onrender.com";
+
 function isUsableName(value) {
   if (typeof value !== "string") return false;
   const name = value.trim();
@@ -71,6 +73,7 @@ function Rightbar() {
   const [posts, setPosts] = useState([]);
   const [following, setFollowing] = useState([]);
   const [members, setMembers] = useState([]);
+  const [mutualMembers, setMutualMembers] = useState([]);
   const [postsLoading, setPostsLoading] = useState(true);
   const [membersLoading, setMembersLoading] = useState(true);
   const [postsError, setPostsError] = useState(false);
@@ -135,7 +138,22 @@ function Rightbar() {
         console.error("Following/profile loading failed:", error);
       });
 
-      await Promise.all([postsTask, membersTask, profileTask]);
+      const mutualTask = user.getIdToken().then((token) =>
+        fetch(`${IFSE_API_URL}/api/community/suggestions/mutual`, {
+          headers: { Authorization: `Bearer ${token}` },
+        })
+      ).then(async (response) => {
+        if (!response.ok) throw new Error(`Mutual suggestions request failed (${response.status})`);
+        const payload = await response.json();
+        if (active && payload.success && Array.isArray(payload.candidates)) {
+          setMutualMembers(payload.candidates);
+        }
+      }).catch((error) => {
+        // Keep ordinary opted-in discovery available if the mutual service is unavailable.
+        console.warn("Mutual connection suggestions are unavailable:", error);
+      });
+
+      await Promise.all([postsTask, membersTask, profileTask, mutualTask]);
     }
 
     loadCommunityPanels();
@@ -165,8 +183,17 @@ function Rightbar() {
       ? currentProfile.category.trim().toLowerCase()
       : "";
 
-    // Keep the order stable during the day, then rotate candidates daily.
-    // Shared interests receive priority; all candidates have explicitly opted in.
+    // Mutual candidates come from the trusted IFSE endpoint. Ordinary
+    // candidates remain limited to the opted-in public directory pool.
+    const candidateMap = new Map();
+    [...mutualMembers, ...members].forEach((member) => {
+      if (!member?.uid || excluded.has(member.uid)) return;
+      const prior = candidateMap.get(member.uid);
+      candidateMap.set(member.uid, prior
+        ? { ...prior, ...member, mutualCount: Math.max(prior.mutualCount || 0, member.mutualCount || 0) }
+        : member);
+    });
+
     const utcDay = new Date().toISOString().slice(0, 10);
     const dailyTieBreak = (uid) => {
       const value = `${currentUid || ""}:${utcDay}:${uid}`;
@@ -177,11 +204,10 @@ function Rightbar() {
       return Math.abs(hash);
     };
 
-    return members
+    return [...candidateMap.values()]
       .filter((member) => {
-        const name = member.fullName || member.name || "";
-        return member.uid && !excluded.has(member.uid) &&
-          member.discoverable === true && isUsableName(name);
+        const name = member.name || member.fullName || "";
+        return member.discoverable !== false && isUsableName(name);
       })
       .map((member) => {
         const category = typeof member.category === "string"
@@ -190,15 +216,16 @@ function Rightbar() {
         const sharedInterest = Boolean(ownCategory && category && ownCategory === category);
         return {
           uid: member.uid,
-          name: member.fullName || member.name,
+          name: member.name || member.fullName,
           photo: member.photoURL || "",
           role: member.accountType || member.category || "",
-          score: (sharedInterest ? 1000000 : 0) + dailyTieBreak(member.uid),
+          score: (member.mutualCount ? 2000000 + member.mutualCount * 100000 : 0) +
+            (sharedInterest ? 1000000 : 0) + dailyTieBreak(member.uid),
         };
       })
       .sort((a, b) => b.score - a.score)
       .slice(0, 3);
-  }, [members, following, currentProfile]);
+  }, [members, mutualMembers, following, currentProfile]);
 
   const panel = {
     background: "#0f172a",
