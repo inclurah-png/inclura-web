@@ -132,8 +132,11 @@ test("partitioned feed queries four bounded partitions and returns only currentl
   assert.equal(result.success, true);
   assert.equal(result.deliverySource, "partitioned_projection");
   assert.deepEqual(result.partitionsScanned, [0, 1, 2, 3]);
-  assert.equal(queries.length, 4);
-  assert.ok(queries.every((query) => query.limit === 20));
+  const partitionQueries = queries.filter((query) => query.path === "advertisementDeliveryProjections");
+  const hiddenQueries = queries.filter((query) => query.path.endsWith("/hiddenAds"));
+  assert.equal(partitionQueries.length, 4);
+  assert.equal(hiddenQueries.length, 1);
+  assert.ok(partitionQueries.every((query) => query.limit === 20));
   assert.ok(result.advertisements.length <= 5);
   assert.ok(result.advertisements.every((ad) => ad.id !== "unpaid"));
   assert.ok(result.advertisements.every((ad) => ad.id !== "c"));
