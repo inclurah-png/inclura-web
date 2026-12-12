@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { useTranslation } from "react-i18next";
 
 import {
 doc,
@@ -19,6 +20,7 @@ import { sendNotification } from "../utils/notificationHelper";
 function FollowButton({
 targetUserId,
 }) {
+const { t } = useTranslation();
 const [isFollowing, setIsFollowing] =
 useState(false);
 
@@ -177,10 +179,10 @@ fontSize: "14px",
 }}
 >
 {loading
-? "Loading..."
+? t("loading", { defaultValue: "Loading..." })
 : isFollowing
-? "Following"
-: "Follow"}
+? t("following", { defaultValue: "Connected" })
+: t("follow", { defaultValue: "Connect" })}
 </button>
 );
 }
