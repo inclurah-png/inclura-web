@@ -79,7 +79,7 @@ function StoriesSection() {
               where("expiresAt", ">", Timestamp.fromMillis(Date.now() + 5000))
             ),
           ];
-          expiryQueries.forEach((storiesQuery) => {
+          expiryQueries.forEach((storiesQuery, expiryIndex) => {
             const unsubscribe = onSnapshot(
               storiesQuery,
               (snapshot) => {
