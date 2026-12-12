@@ -4,8 +4,9 @@ import { useTranslation } from "react-i18next";
 import {
   collection,
   doc,
+  getDoc,
+  getDocs,
   limit,
-  onSnapshot,
   orderBy,
   query,
   where,
@@ -70,71 +71,76 @@ function Rightbar() {
   const [posts, setPosts] = useState([]);
   const [following, setFollowing] = useState([]);
   const [members, setMembers] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [loadError, setLoadError] = useState(false);
+  const [postsLoading, setPostsLoading] = useState(true);
+  const [membersLoading, setMembersLoading] = useState(true);
+  const [postsError, setPostsError] = useState(false);
+  const [membersError, setMembersError] = useState(false);
+  const [currentProfile, setCurrentProfile] = useState({});
 
   useEffect(() => {
+    let active = true;
     const user = auth.currentUser;
+
     if (!user) {
-      setLoading(false);
+      setPostsLoading(false);
+      setMembersLoading(false);
       return undefined;
     }
 
-    const stopPosts = onSnapshot(
-      query(
+    // One bounded read per dataset avoids keeping three live Firestore
+    // listeners mounted throughout the social feed.
+    async function loadCommunityPanels() {
+      const postsTask = getDocs(query(
         collection(db, "posts"),
         orderBy("createdAt", "desc"),
         limit(100)
-      ),
-      (snapshot) => {
+      )).then((snapshot) => {
+        if (!active) return;
         setPosts(snapshot.docs.map((postDoc) => ({
           id: postDoc.id,
           ...postDoc.data(),
         })));
-        setLoading(false);
-        setLoadError(false);
-      },
-      (error) => {
+        setPostsError(false);
+      }).catch((error) => {
         console.error("Community activity loading failed:", error);
-        setLoadError(true);
-        setLoading(false);
-      }
-    );
+        if (active) setPostsError(true);
+      }).finally(() => {
+        if (active) setPostsLoading(false);
+      });
 
-    const stopMembers = onSnapshot(
-      query(
+      const membersTask = getDocs(query(
         collection(db, "memberDirectory"),
         where("discoverable", "==", true),
-        orderBy("updatedAt", "desc"),
-        limit(100)
-      ),
-      (snapshot) => {
+        limit(60)
+      )).then((snapshot) => {
+        if (!active) return;
         setMembers(snapshot.docs.map((memberDoc) => ({
           uid: memberDoc.id,
           ...memberDoc.data(),
         })));
-      },
-      (error) => {
+        setMembersError(false);
+      }).catch((error) => {
         console.error("Member directory loading failed:", error);
-        setLoadError(true);
-      }
-    );
+        if (active) setMembersError(true);
+      }).finally(() => {
+        if (active) setMembersLoading(false);
+      });
 
-    const stopProfile = onSnapshot(
-      doc(db, "users", user.uid),
-      (snapshot) => {
+      const profileTask = getDoc(doc(db, "users", user.uid)).then((snapshot) => {
+        if (!active) return;
         const data = snapshot.exists() ? snapshot.data() : {};
+        setCurrentProfile(data);
         setFollowing(Array.isArray(data.following) ? data.following : []);
-      },
-      (error) => {
-        console.error("Following list loading failed:", error);
-      }
-    );
+      }).catch((error) => {
+        console.error("Following/profile loading failed:", error);
+      });
 
+      await Promise.all([postsTask, membersTask, profileTask]);
+    }
+
+    loadCommunityPanels();
     return () => {
-      stopPosts();
-      stopMembers();
-      stopProfile();
+      active = false;
     };
   }, []);
 
@@ -155,20 +161,43 @@ function Rightbar() {
   const suggestedPeople = useMemo(() => {
     const currentUid = auth.currentUser?.uid;
     const excluded = new Set([currentUid, ...following]);
+    const ownCategory = typeof currentProfile.category === "string"
+      ? currentProfile.category.trim().toLowerCase()
+      : "";
+
+    // Stable tie-breaks prevent the list jumping on every render. Shared
+    // interests receive priority; all candidates have explicitly opted in.
+    const stableTieBreak = (uid) => {
+      const value = `${currentUid || ""}:${uid}`;
+      let hash = 0;
+      for (let index = 0; index < value.length; index += 1) {
+        hash = ((hash << 5) - hash + value.charCodeAt(index)) | 0;
+      }
+      return Math.abs(hash);
+    };
 
     return members
       .filter((member) => {
         const name = member.fullName || member.name || "";
-        return member.uid && !excluded.has(member.uid) && isUsableName(name);
+        return member.uid && !excluded.has(member.uid) &&
+          member.discoverable === true && isUsableName(name);
       })
-      .slice(0, 3)
-      .map((member) => ({
-        uid: member.uid,
-        name: member.fullName || member.name,
-        photo: member.photoURL || "",
-        role: member.accountType || member.category || "",
-      }));
-  }, [members, following]);
+      .map((member) => {
+        const category = typeof member.category === "string"
+          ? member.category.trim().toLowerCase()
+          : "";
+        const sharedInterest = Boolean(ownCategory && category && ownCategory === category);
+        return {
+          uid: member.uid,
+          name: member.fullName || member.name,
+          photo: member.photoURL || "",
+          role: member.accountType || member.category || "",
+          score: (sharedInterest ? 100 : 0) + stableTieBreak(member.uid) % 100,
+        };
+      })
+      .sort((a, b) => b.score - a.score)
+      .slice(0, 3);
+  }, [members, following, currentProfile]);
 
   const panel = {
     background: "#0f172a",
@@ -195,7 +224,7 @@ function Rightbar() {
         <h3 id="trending-heading" style={{ marginTop: 0, marginBottom: "14px" }}>
           <Icon name="chart" size={19} /> <span>{t("communityTrending")}</span>
         </h3>
-        {loading ? (
+        {postsLoading ? (
           <p role="status">{t("loading")}</p>
         ) : trendingTopics.length > 0 ? (
           <ul aria-label={t("communityTrending")} style={listStyle}>
@@ -208,7 +237,7 @@ function Rightbar() {
           </ul>
         ) : (
           <p style={mutedStyle}>
-            {loadError ? t("error") : t("noResults")}
+            {postsError ? t("error") : t("noResults")}
           </p>
         )}
       </section>
@@ -220,7 +249,7 @@ function Rightbar() {
         <h3 id="suggested-connections-heading" style={{ marginTop: 0, marginBottom: "14px" }}>
           <Icon name="handshake" size={19} /> <span>{t("communitySuggestedConnections")}</span>
         </h3>
-        {loading ? (
+        {membersLoading ? (
           <p role="status">{t("loading")}</p>
         ) : suggestedPeople.length > 0 ? (
           <ul aria-label={t("communitySuggestedConnections")} style={listStyle}>
@@ -254,7 +283,7 @@ function Rightbar() {
           </ul>
         ) : (
           <p style={mutedStyle}>
-            {loadError ? t("error") : t("noResults")}
+            {membersError ? t("error") : t("noResults")}
           </p>
         )}
       </section>
