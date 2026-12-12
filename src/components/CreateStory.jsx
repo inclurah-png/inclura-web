@@ -105,13 +105,11 @@ auth.currentUser;
     )
   );
 
-  const [timestampStories, legacyNumericStories] = await Promise.all([
-    getDocs(query(storiesQuery, where("expiresAt", ">", Timestamp.now()))),
-    getDocs(query(storiesQuery, where("expiresAt", ">", Date.now()))),
-  ]);
-  const activeStories = Array.from(new Map(
-    [...timestampStories.docs, ...legacyNumericStories.docs].map((item) => [item.id, item])
-  ).values());
+  const activeStoriesSnapshot = await getDocs(query(
+    storiesQuery,
+    where("expiresAt", ">", Timestamp.fromMillis(Date.now() + 5000))
+  ));
+  const activeStories = activeStoriesSnapshot.docs;
 
   if (
     activeStories.length >=
@@ -233,13 +231,11 @@ async function submitMediaStory(file, mediaType) {
       collection(db, "stories"),
       where("userId", "==", user.uid)
     );
-    const [timestampStories, legacyNumericStories] = await Promise.all([
-      getDocs(query(ownStoriesQuery, where("expiresAt", ">", Timestamp.now()))),
-      getDocs(query(ownStoriesQuery, where("expiresAt", ">", Date.now()))),
-    ]);
-    const activeStories = Array.from(new Map(
-      [...timestampStories.docs, ...legacyNumericStories.docs].map((item) => [item.id, item])
-    ).values());
+    const activeStoriesSnapshot = await getDocs(query(
+      ownStoriesQuery,
+      where("expiresAt", ">", Timestamp.fromMillis(Date.now() + 5000))
+    ));
+    const activeStories = activeStoriesSnapshot.docs;
     if (activeStories.length >= 12) {
       alert(t("storyMaxActive"));
       return;
