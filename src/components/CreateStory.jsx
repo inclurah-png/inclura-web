@@ -6,7 +6,6 @@ import Icon from "./Icon";
 import {
 collection,
 addDoc,
-getDocs,
 getCountFromServer,
 query,
 where,
@@ -182,6 +181,7 @@ auth.currentUser;
   );
 } finally {
   setUploading(false);
+  setUploadStage("");
 }
 
 }
