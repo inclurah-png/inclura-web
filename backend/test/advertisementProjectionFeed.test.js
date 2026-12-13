@@ -154,7 +154,7 @@ test("partitioned feed does not advance past an eligible campaign that was not s
     projections[id] = { campaignId: id, partition: index >= 4 ? 0 : index, startAt: date, endAt: end };
     campaigns[id] = {
       status: "approved", paymentStatus: "paid", packageId: "small",
-      title: id, description: "Advert", type: "text", advertiserId: "other",
+      title: id, description: "Advert", type: "text", advertiserId: "advertiser-" + id,
       startAt: date, endAt: end,
     };
   }
