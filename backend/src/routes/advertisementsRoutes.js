@@ -4,20 +4,25 @@ import { FEED_PAGE_SIZE, FEED_SCAN_BATCH_SIZE, MAX_FEED_SCAN_BATCHES, campaignFa
 import { getPartitionedAdvertisementFeed } from "../services/advertisementProjectionFeed.js";
 import { getPaidPackageAdvertisementMetrics, recordPaidPackageAdvertisementEvent } from "../services/advertisementMetrics.js";
 
+export function createAdvertisementsRouter({
+  authProvider = auth,
+  firestoreProvider = firestore,
+  projectedFeedProvider = getPartitionedAdvertisementFeed,
+} = {}) {
 const router = express.Router();
 
 function requireAdUser(req, res, next) {
   const header = String(req.headers.authorization || "");
   const token = header.toLowerCase().startsWith("bearer ") ? header.slice(7).trim() : "";
   if (!token) return res.status(401).json({ success: false, message: "Sign in to view sponsored posts." });
-  auth().verifyIdToken(token, true)
+  authProvider().verifyIdToken(token, true)
     .then(async (decoded) => {
       if (decoded.email_verified !== true || decoded.firebase?.sign_in_provider === "anonymous") {
         return res.status(403).json({ success: false, message: "A verified Inclura account is required." });
       }
-      const account = await auth().getUser(decoded.uid);
+      const account = await authProvider().getUser(decoded.uid);
       if (account.disabled) return res.status(403).json({ success: false, message: "This account is disabled." });
-      const profile = await firestore().collection("users").doc(decoded.uid).get();
+      const profile = await firestoreProvider().collection("users").doc(decoded.uid).get();
       if (profile.exists && (profile.data()?.status || "active") !== "active") {
         return res.status(403).json({ success: false, message: "This Inclura account is not active." });
       }
@@ -51,7 +56,7 @@ function campaignRotationOffset(uid, day, count) {
 
 router.get("/feed", requireAdUser, async (req, res) => {
   try {
-    const db = firestore();
+    const db = firestoreProvider();
     const uid = req.adUser.uid;
     const now = new Date();
     const dayKey = now.toISOString().slice(0, 10);
@@ -60,7 +65,7 @@ router.get("/feed", requireAdUser, async (req, res) => {
     // campaign inventory has been backfilled. If the projection query fails,
     // fail the sponsored response closed; never fall back to a collection scan.
     if (process.env.AD_DELIVERY_PROJECTION_ENABLED === "true") {
-      const projectedFeed = await getPartitionedAdvertisementFeed({ db, uid, now });
+      const projectedFeed = await projectedFeedProvider({ db, uid, now });
       return res.status(200).json(projectedFeed);
     }
     const feedStateRef = db.collection("adUserPreferences").doc(uid)
@@ -214,7 +219,7 @@ router.post("/:adId/events", requireAdUser, async (req, res) => {
     if (!/^[A-Za-z0-9_-]{1,150}$/.test(adId) || !["impression", "click"].includes(eventType)) {
       return res.status(400).json({ success: false, message: "Invalid sponsored-post event." });
     }
-    const db = firestore();
+    const db = firestoreProvider();
     const uid = req.adUser.uid;
     const now = new Date();
     const day = now.toISOString().slice(0, 10);
@@ -275,7 +280,7 @@ router.get("/:adId/metrics", requireAdUser, async (req, res) => {
     if (!/^[A-Za-z0-9_-]{1,150}$/.test(adId)) {
       return res.status(400).json({ success: false, message: "Invalid campaign." });
     }
-    const db = firestore();
+    const db = firestoreProvider();
     const campaignSnapshot = await db.collection("advertisements").doc(adId).get();
     if (!campaignSnapshot.exists) return res.status(404).json({ success: false, message: "Campaign not found." });
     const campaign = campaignSnapshot.data() || {};
@@ -298,7 +303,7 @@ router.post("/:adId/hide", requireAdUser, async (req, res) => {
   try {
     const adId = String(req.params.adId || "");
     if (!/^[A-Za-z0-9_-]{1,150}$/.test(adId)) return res.status(400).json({ success: false });
-    await firestore().collection("adUserPreferences").doc(req.adUser.uid)
+    await firestoreProvider().collection("adUserPreferences").doc(req.adUser.uid)
       .collection("hiddenAds").doc(adId).set({ adId, hiddenAt: new Date() });
     return res.status(200).json({ success: true });
   } catch (error) {
@@ -314,10 +319,10 @@ router.post("/:adId/report", requireAdUser, async (req, res) => {
     if (!/^[A-Za-z0-9_-]{1,150}$/.test(adId) || !reason) {
       return res.status(400).json({ success: false, message: "Choose a reason before reporting this sponsored post." });
     }
-    const adRef = firestore().collection("advertisements").doc(adId);
+    const adRef = firestoreProvider().collection("advertisements").doc(adId);
     const ad = await adRef.get();
     if (!ad.exists || ad.data()?.status !== "approved") return res.status(404).json({ success: false, message: "This sponsored post is no longer available." });
-    await firestore().collection("adReports").add({
+    await firestoreProvider().collection("adReports").add({
       adId,
       advertiserId: ad.data()?.advertiserId || "",
       reporterId: req.adUser.uid,
@@ -332,4 +337,8 @@ router.post("/:adId/report", requireAdUser, async (req, res) => {
   }
 });
 
+return router;
+}
+
+const router = createAdvertisementsRouter();
 export default router;
