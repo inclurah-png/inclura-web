@@ -49,6 +49,8 @@ jobs:
         run: npm ci --ignore-scripts --no-audit --no-fund
       - name: Verify supported locale bundles and Arabic RTL
         run: npm run test:locales
+      - name: Test sponsored advert impression viewability
+        run: node --test src/utils/sponsoredAdImpression.test.js
       - name: Build production frontend
         run: npm run build
 
