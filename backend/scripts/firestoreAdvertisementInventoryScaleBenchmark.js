@@ -1,0 +1,121 @@
+import { performance } from "node:perf_hooks";
+import { randomUUID } from "node:crypto";
+import { initializeApp } from "firebase-admin/app";
+import { getFirestore } from "firebase-admin/firestore";
+import { campaignDeliveryPartition, AD_DELIVERY_PARTITIONS } from "../src/services/advertisementDeliveryProjection.js";
+
+const inventory = Number(process.env.AD_SCALE_INVENTORY || 100_000);
+const requestCount = Number(process.env.AD_SCALE_REQUESTS || 200);
+const concurrency = Number(process.env.AD_SCALE_CONCURRENCY || 8);
+const batchSize = 400;
+const pageSize = 20;
+const partitionsPerRequest = 4;
+
+if (!process.env.FIRESTORE_EMULATOR_HOST) throw new Error("Refusing to run: FIRESTORE_EMULATOR_HOST is required.");
+const projectId = process.env.GCLOUD_PROJECT || "";
+if (!projectId.startsWith("demo-")) throw new Error("Refusing to run: GCLOUD_PROJECT must be an isolated demo-* project.");
+if (![100_000, 750_000, 1_000_000].includes(inventory)) throw new Error("AD_SCALE_INVENTORY must be 100000, 750000, or 1000000.");
+if (!Number.isInteger(requestCount) || requestCount < 1 || requestCount > 10_000) throw new Error("AD_SCALE_REQUESTS must be between 1 and 10000.");
+if (!Number.isInteger(concurrency) || concurrency < 1 || concurrency > 64) throw new Error("AD_SCALE_CONCURRENCY must be between 1 and 64.");
+
+const app = initializeApp({ projectId }, `advert-inventory-scale-${randomUUID()}`);
+const db = getFirestore(app);
+const runId = randomUUID();
+const now = new Date();
+const startAt = new Date(now.getTime() - 60_000);
+const endAt = new Date(now.getTime() + 86_400_000);
+const counts = Array(AD_DELIVERY_PARTITIONS).fill(0);
+let seeded = 0;
+const seedStarted = performance.now();
+
+try {
+  while (seeded < inventory) {
+    const batch = db.batch();
+    const count = Math.min(batchSize, inventory - seeded);
+    for (let offset = 0; offset < count; offset += 1) {
+      const index = seeded + offset;
+      const campaignId = `scale-${runId}-${index}`;
+      const partition = campaignDeliveryPartition(campaignId);
+      counts[partition] += 1;
+      batch.set(db.collection("advertisementDeliveryProjections").doc(campaignId), {
+        campaignId, partition, packageId: "small",
+        advertiserId: `scale-advertiser-${index % 50_000}`,
+        status: "active", paymentStatus: "paid",
+        targeting: { country: "", states: [], scope: "global" },
+        startAt, endAt, projectionVersion: 1, projectedAt: now, benchmarkRunId: runId,
+      });
+    }
+    await batch.commit();
+    seeded += count;
+    if (seeded % 20_000 === 0 || seeded === inventory) process.stdout.write(`SEEDED ${seeded}/${inventory}\n`);
+  }
+  const seedElapsedMs = performance.now() - seedStarted;
+  const durations = [];
+  let errors = 0;
+  let returnedDocuments = 0;
+  let nextRequest = 0;
+  const queryStarted = performance.now();
+
+  async function runOneRequest(requestIndex) {
+    const started = performance.now();
+    try {
+      const offset = (requestIndex * partitionsPerRequest) % AD_DELIVERY_PARTITIONS;
+      const partitions = Array.from({ length: partitionsPerRequest }, (_, i) => (offset + i) % AD_DELIVERY_PARTITIONS);
+      const pages = await Promise.all(partitions.map(partition =>
+        db.collection("advertisementDeliveryProjections")
+          .where("partition", "==", partition)
+          .where("startAt", "<=", now)
+          .where("endAt", ">", now)
+          .orderBy("startAt", "asc")
+          .orderBy("endAt", "asc")
+          .limit(pageSize).get()
+      ));
+      returnedDocuments += pages.reduce((sum, page) => sum + page.size, 0);
+    } catch (error) {
+      errors += 1;
+      process.stderr.write(`QUERY_ERROR ${error?.message || error}\n`);
+    } finally {
+      durations.push(performance.now() - started);
+    }
+  }
+
+  const workers = Array.from({ length: Math.min(concurrency, requestCount) }, async () => {
+    while (true) {
+      const requestIndex = nextRequest++;
+      if (requestIndex >= requestCount) break;
+      await runOneRequest(requestIndex);
+    }
+  });
+  await Promise.all(workers);
+  const queryElapsedMs = performance.now() - queryStarted;
+  const sorted = durations.sort((a, b) => a - b);
+  const percentile = p => sorted[Math.min(sorted.length - 1, Math.ceil(sorted.length * p) - 1)] || 0;
+  const average = counts.reduce((sum, value) => sum + value, 0) / counts.length;
+  const report = {
+    success: errors === 0 && seeded === inventory,
+    scope: "Firestore Emulator projection-only inventory/query benchmark; not production Firestore, billed reads, full canonical campaign validation, end-to-end feed HTTP, or production capacity evidence",
+    projectId, inventoryAdvertUnits: inventory, projectionDocumentsSeeded: seeded,
+    advertiserAccounts: 50_000, partitions: AD_DELIVERY_PARTITIONS,
+    partitionDistribution: {
+      min: Math.min(...counts), max: Math.max(...counts),
+      average: Number(average.toFixed(2)),
+      maxMinSkewPercent: Number((average ? ((Math.max(...counts) - Math.min(...counts)) / average) * 100 : 0).toFixed(2)),
+    },
+    seedElapsedMs: Number(seedElapsedMs.toFixed(1)),
+    query: {
+      requests: requestCount, concurrency, partitionsPerRequest,
+      maxCandidatesPerPartition: pageSize,
+      theoreticalMaxDocumentsPerRequest: partitionsPerRequest * pageSize,
+      returnedDocuments,
+      p50Ms: Number(percentile(0.50).toFixed(1)),
+      p95Ms: Number(percentile(0.95).toFixed(1)),
+      p99Ms: Number(percentile(0.99).toFixed(1)),
+      totalElapsedMs: Number(queryElapsedMs.toFixed(1)), errors,
+    },
+  };
+  process.stdout.write("FIRESTORE_ADVERT_INVENTORY_SCALE_REPORT\n");
+  process.stdout.write(JSON.stringify(report, null, 2) + "\n");
+  if (!report.success) process.exitCode = 1;
+} finally {
+  await app.delete();
+}

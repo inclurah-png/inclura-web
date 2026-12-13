@@ -1,0 +1,65 @@
+name: Firestore advert inventory scale benchmark
+
+on:
+  workflow_dispatch:
+    inputs:
+      inventory:
+        description: "Individual advert projection documents to seed in the isolated emulator"
+        required: true
+        type: choice
+        options:
+          - "100000"
+          - "750000"
+          - "1000000"
+        default: "100000"
+      requests:
+        description: "Number of bounded query requests"
+        required: true
+        type: choice
+        options:
+          - "200"
+          - "1000"
+        default: "200"
+      concurrency:
+        description: "Concurrent query workers"
+        required: true
+        type: choice
+        options:
+          - "8"
+          - "16"
+          - "32"
+        default: "8"
+
+permissions:
+  contents: read
+
+jobs:
+  firestore-inventory-scale:
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+      - name: Install locked backend dependencies
+        run: npm ci --prefix backend
+      - name: Set up Java for Firestore Emulator
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 21
+      - name: Seed and query selected advert inventory in isolated emulator
+        env:
+          AD_SCALE_INVENTORY: ${{ inputs.inventory }}
+          AD_SCALE_REQUESTS: ${{ inputs.requests }}
+          AD_SCALE_CONCURRENCY: ${{ inputs.concurrency }}
+        run: >-
+          npx --yes firebase-tools@latest emulators:exec
+          --only firestore
+          --project demo-inclura-advert-inventory-scale
+          "cd backend && GCLOUD_PROJECT=demo-inclura-advert-inventory-scale FIRESTORE_EMULATOR_HOST=127.0.0.1:8080 AD_SCALE_INVENTORY=$AD_SCALE_INVENTORY AD_SCALE_REQUESTS=$AD_SCALE_REQUESTS AD_SCALE_CONCURRENCY=$AD_SCALE_CONCURRENCY node scripts/firestoreAdvertisementInventoryScaleBenchmark.js"
