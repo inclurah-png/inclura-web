@@ -86,18 +86,23 @@ test("Firestore emulator: eight concurrent sponsored-feed HTTP requests reserve 
   const address = server.address();
   const endpoint = `http://127.0.0.1:${address.port}/api/advertisements/feed`;
   const startedAt = performance.now();
-  const responses = await Promise.all(Array.from({ length: 8 }, () =>
-    fetch(endpoint, { headers: { authorization: "Bearer emulator-integration-token" } })
-  ));
-  const elapsedMs = performance.now() - startedAt;
-  const payloads = await Promise.all(responses.map(async (response) => {
-    assert.equal(response.status, 200, `Unexpected HTTP status: ${response.status}`);
+  const requestResults = await Promise.all(Array.from({ length: 8 }, async () => {
+    const requestStartedAt = performance.now();
+    const response = await fetch(endpoint, {
+      headers: { authorization: "Bearer emulator-integration-token" },
+    });
     const payload = await response.json();
+    return { response, payload, durationMs: performance.now() - requestStartedAt };
+  }));
+  const elapsedMs = performance.now() - startedAt;
+  const responses = requestResults.map((item) => item.response);
+  const payloads = requestResults.map(({ response, payload }) => {
+    assert.equal(response.status, 200, `Unexpected HTTP status: ${response.status}`);
     assert.equal(payload.success, true, JSON.stringify(payload));
     assert.equal(payload.deliverySource, "partitioned_projection");
     assert.equal(payload.advertisements.length, 4);
     return payload;
-  }));
+  });
 
   const returnedIds = payloads.flatMap((payload) => payload.advertisements.map((ad) => ad.id));
   const scannedPartitions = payloads.flatMap((payload) => payload.partitionsScanned);
@@ -109,14 +114,15 @@ test("Firestore emulator: eight concurrent sponsored-feed HTTP requests reserve 
   assert.equal(finalState.nextProjectionPartitionOffset, 0, "Eight reservations must advance the 32-partition ring exactly once");
   assert.equal(Object.keys(finalState.projectionPartitionCursors || {}).length, 32, "Cursor writes from concurrent requests must merge without losing partitions");
 
-  const sortedTimes = payloads.map((payload) => Date.parse(payload.serverNow)).sort((a, b) => a - b);
+  const sortedDurations = requestResults.map((item) => item.durationMs).sort((a, b) => a - b);
+  const percentile = (values, quantile) => values[Math.min(values.length - 1, Math.ceil(values.length * quantile) - 1)];
   const latency = {
     requests: responses.length,
     uniqueCampaigns: new Set(returnedIds).size,
     uniquePartitions: new Set(scannedPartitions).size,
     totalElapsedMs: Number(elapsedMs.toFixed(1)),
-    requestTimeP50Ms: Number((sortedTimes[Math.floor(sortedTimes.length * 0.5)] - sortedTimes[0]).toFixed(1)),
-    requestTimeP95Ms: Number((sortedTimes[Math.min(sortedTimes.length - 1, Math.ceil(sortedTimes.length * 0.95) - 1)] - sortedTimes[0]).toFixed(1)),
+    requestTimeP50Ms: Number(percentile(sortedDurations, 0.50).toFixed(1)),
+    requestTimeP95Ms: Number(percentile(sortedDurations, 0.95).toFixed(1)),
     httpErrors: 0,
   };
   console.log("FIRESTORE_EMULATOR_HTTP_CONCURRENCY_METRICS", JSON.stringify(latency));
