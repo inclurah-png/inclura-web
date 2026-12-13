@@ -65,29 +65,78 @@ try {
   const durations = [];
   let errors = 0;
   let returnedDocuments = 0;
+  let retryCount = 0;
   let nextRequest = 0;
+  let activeQueries = 0;
+  const queryQueue = [];
+  const queryConcurrency = concurrency;
+  const queryErrorSamples = [];
   const queryStarted = performance.now();
+
+  // Bound Firestore RPCs globally. Each logical feed request still reads four
+  // partitions, but eight request workers must not fan out into 32 simultaneous
+  // emulator RPCs. This avoids emulator overload while preserving request-level
+  // concurrency and the production query shape.
+  async function withQuerySlot(task) {
+    if (activeQueries >= queryConcurrency) {
+      await new Promise(resolve => queryQueue.push(resolve));
+    }
+    activeQueries += 1;
+    try {
+      return await task();
+    } finally {
+      activeQueries -= 1;
+      queryQueue.shift()?.();
+    }
+  }
+
+  async function readPartition(partition) {
+    let lastError;
+    for (let attempt = 0; attempt < 3; attempt += 1) {
+      try {
+        return await withQuerySlot(() =>
+          db.collection("advertisementDeliveryProjections")
+            .where("partition", "==", partition)
+            .where("startAt", "<=", now)
+            .where("endAt", ">", now)
+            .orderBy("startAt", "asc")
+            .orderBy("endAt", "asc")
+            .limit(pageSize).get()
+        );
+      } catch (error) {
+        lastError = error;
+        const code = Number(error?.code);
+        const transient = [2, 4, 8, 10, 13, 14].includes(code) ||
+          /unavailable|deadline|resource exhausted|unknown/i.test(String(error?.message || ""));
+        if (!transient || attempt === 2) break;
+        retryCount += 1;
+        await new Promise(resolve => setTimeout(resolve, 200 * (2 ** attempt)));
+      }
+    }
+    throw lastError;
+  }
 
   async function runOneRequest(requestIndex) {
     const started = performance.now();
     try {
       const offset = (requestIndex * partitionsPerRequest) % AD_DELIVERY_PARTITIONS;
       const partitions = Array.from({ length: partitionsPerRequest }, (_, i) => (offset + i) % AD_DELIVERY_PARTITIONS);
-      const pages = await Promise.all(partitions.map(partition =>
-        db.collection("advertisementDeliveryProjections")
-          .where("partition", "==", partition)
-          .where("startAt", "<=", now)
-          .where("endAt", ">", now)
-          .orderBy("startAt", "asc")
-          .orderBy("endAt", "asc")
-          .limit(pageSize).get()
-      ));
+      const pages = await Promise.all(partitions.map(readPartition));
       returnedDocuments += pages.reduce((sum, page) => sum + page.size, 0);
     } catch (error) {
       errors += 1;
-      process.stderr.write(`QUERY_ERROR ${error?.message || error}\n`);
+      if (queryErrorSamples.length < 10) {
+        queryErrorSamples.push({
+          code: error?.code ?? null,
+          message: String(error?.message || error).slice(0, 500),
+        });
+      }
+      process.stderr.write(`QUERY_ERROR code=${error?.code ?? "unknown"} message=${String(error?.message || error).slice(0, 500)}\n`);
     } finally {
       durations.push(performance.now() - started);
+      if (durations.length % 25 === 0 || durations.length === requestCount) {
+        process.stdout.write(`QUERIED ${durations.length}/${requestCount}; ERRORS ${errors}; RETRIES ${retryCount}\n`);
+      }
     }
   }
 
@@ -120,6 +169,9 @@ try {
       maxCandidatesPerPartition: pageSize,
       theoreticalMaxDocumentsPerRequest: partitionsPerRequest * pageSize,
       returnedDocuments,
+      queryRpcConcurrencyCap: queryConcurrency,
+      retries: retryCount,
+      errorSamples: queryErrorSamples,
       p50Ms: Number(percentile(0.50).toFixed(1)),
       p95Ms: Number(percentile(0.95).toFixed(1)),
       p99Ms: Number(percentile(0.99).toFixed(1)),
