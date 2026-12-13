@@ -16,20 +16,48 @@ function normalizeOffset(value) {
 }
 
 function selectRoundRobin(partitionCandidates, limit = FEED_PAGE_SIZE) {
+  const queues = partitionCandidates.map((items) => [...items]);
   const selected = [];
-  let index = 0;
+
+  // Within each round, give each advertiser at most one slot across all
+  // scanned partitions. A later round may use another campaign from that
+  // advertiser when fewer distinct advertisers are eligible.
   while (selected.length < limit) {
-    let found = false;
-    for (const candidates of partitionCandidates) {
-      if (candidates[index]) {
-        selected.push(candidates[index]);
-        found = true;
-        if (selected.length >= limit) break;
-      }
+    const advertisersThisRound = new Set();
+    let selectedThisRound = 0;
+
+    for (const candidates of queues) {
+      if (selected.length >= limit) break;
+      const candidateIndex = candidates.findIndex((item) => {
+        const advertiserId = String(
+          item.campaign?.advertiserId ||
+          item.advertiserId ||
+          item.campaign?.id ||
+          item.campaign ||
+          item.id ||
+          ""
+        );
+        return advertiserId && !advertisersThisRound.has(advertiserId);
+      });
+      if (candidateIndex < 0) continue;
+
+      const [candidate] = candidates.splice(candidateIndex, 1);
+      const advertiserId = String(
+        candidate.campaign?.advertiserId ||
+        candidate.advertiserId ||
+        candidate.campaign?.id ||
+        candidate.campaign ||
+        candidate.id ||
+        ""
+      );
+      advertisersThisRound.add(advertiserId);
+      selected.push(candidate);
+      selectedThisRound += 1;
     }
-    if (!found) break;
-    index += 1;
+
+    if (!selectedThisRound) break;
   }
+
   return selected;
 }
 
