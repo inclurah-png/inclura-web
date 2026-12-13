@@ -9,6 +9,7 @@ import { createAdvertisementsRouter } from "../src/routes/advertisementsRoutes.j
 
 test("Firestore emulator: eight concurrent sponsored-feed HTTP requests reserve all 32 partitions without duplicate windows", async (t) => {
   assert.ok(process.env.FIRESTORE_EMULATOR_HOST, "Refusing to run without the Firestore emulator host");
+  process.env.AD_DELIVERY_PROJECTION_ENABLED = "true";
   const projectId = process.env.GCLOUD_PROJECT || "demo-inclura-advertising-load";
   assert.match(projectId, /^demo-/, "Integration test must use an isolated demo project ID");
 
