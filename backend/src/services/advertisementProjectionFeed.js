@@ -77,13 +77,30 @@ export async function getPartitionedAdvertisementFeed({ db, uid, now = new Date(
   const dayKey = now.toISOString().slice(0, 10);
   const feedStateRef = db.collection("adUserPreferences").doc(uid)
     .collection("feedState").doc("current");
-  const [feedStateSnapshot, memberSnapshot] = await Promise.all([
-    feedStateRef.get(),
-    db.collection("users").doc(uid).get(),
-  ]);
-  const feedState = feedStateSnapshot.exists ? feedStateSnapshot.data() || {} : {};
+  // Reserve a distinct four-partition window transactionally before querying.
+  // Parallel HTTP requests must not all read and overwrite the same offset.
+  let feedState = {};
+  let offset = 0;
+  if (typeof db.runTransaction === "function") {
+    const reservation = await db.runTransaction(async (tx) => {
+      const snapshot = await tx.get(feedStateRef);
+      const current = snapshot.exists ? snapshot.data() || {} : {};
+      const reservedOffset = normalizeOffset(current.nextProjectionPartitionOffset);
+      tx.set(feedStateRef, {
+        nextProjectionPartitionOffset: (reservedOffset + PARTITIONS_PER_REQUEST) % AD_DELIVERY_PARTITIONS,
+        updatedAt: now,
+      }, { merge: true });
+      return { state: current, offset: reservedOffset };
+    });
+    feedState = reservation.state;
+    offset = reservation.offset;
+  } else {
+    const snapshot = await feedStateRef.get();
+    feedState = snapshot.exists ? snapshot.data() || {} : {};
+    offset = normalizeOffset(feedState.nextProjectionPartitionOffset);
+  }
+  const memberSnapshot = await db.collection("users").doc(uid).get();
   const member = memberSnapshot.exists ? memberSnapshot.data() || {} : {};
-  const offset = normalizeOffset(feedState.nextProjectionPartitionOffset);
   const partitions = Array.from(
     { length: PARTITIONS_PER_REQUEST },
     (_, index) => (offset + index) % AD_DELIVERY_PARTITIONS
@@ -195,11 +212,21 @@ export async function getPartitionedAdvertisementFeed({ db, uid, now = new Date(
     }
   }
 
-  await feedStateRef.set({
-    projectionPartitionCursors: nextCursors,
-    nextProjectionPartitionOffset: (offset + PARTITIONS_PER_REQUEST) % AD_DELIVERY_PARTITIONS,
-    updatedAt: now,
-  }, { merge: true });
+  if (typeof db.runTransaction === "function") {
+    await db.runTransaction(async (tx) => {
+      const latestSnapshot = await tx.get(feedStateRef);
+      const latest = latestSnapshot.exists ? latestSnapshot.data() || {} : {};
+      tx.set(feedStateRef, {
+        projectionPartitionCursors: {
+          ...(latest.projectionPartitionCursors || {}),
+          ...nextCursors,
+        },
+        updatedAt: now,
+      }, { merge: true });
+    });
+  } else {
+    await feedStateRef.set({ projectionPartitionCursors: nextCursors, updatedAt: now }, { merge: true });
+  }
 
   const serverNow = Date.now();
   const advertisements = selected.map(({ campaign }) => ({
