@@ -11,7 +11,8 @@
     "backfill:member-directory-search": "node scripts/backfillMemberDirectorySearch.js",
     "backfill:story-expiry": "node scripts/backfillStoryExpiry.js",
     "backfill:advert-delivery-projections": "node scripts/backfillAdvertisementDeliveryProjections.js",
-    "test:advertising-scale-preflight": "node scripts/syntheticAdvertisementProjectionLoad.js"
+    "test:advertising-scale-preflight": "node scripts/syntheticAdvertisementProjectionLoad.js",
+    "test:advertising-firestore-http": "node --test test/advertisementProjectionFirestore.integration.test.js"
   },
   "keywords": [
     "inclura",
