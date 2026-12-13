@@ -3,11 +3,20 @@ name: Firestore advert inventory scale benchmark
 on:
   workflow_dispatch:
     inputs:
+      mode:
+        description: "Separate large inventory seeding from the bounded query smoke test"
+        required: true
+        type: choice
+        options:
+          - "seed-only"
+          - "query-smoke"
+        default: "seed-only"
       inventory:
         description: "Individual advert projection documents to seed in the isolated emulator"
         required: true
         type: choice
         options:
+          - "1000"
           - "100000"
           - "750000"
           - "1000000"
@@ -55,6 +64,7 @@ jobs:
           java-version: 21
       - name: Seed and query selected advert inventory in isolated emulator
         env:
+          AD_SCALE_MODE: ${{ inputs.mode }}
           AD_SCALE_INVENTORY: ${{ inputs.inventory }}
           AD_SCALE_REQUESTS: ${{ inputs.requests }}
           AD_SCALE_CONCURRENCY: ${{ inputs.concurrency }}
@@ -62,4 +72,4 @@ jobs:
           npx --yes firebase-tools@latest emulators:exec
           --only firestore
           --project demo-inclura-advert-inventory-scale
-          "cd backend && GCLOUD_PROJECT=demo-inclura-advert-inventory-scale FIRESTORE_EMULATOR_HOST=127.0.0.1:8080 AD_SCALE_INVENTORY=$AD_SCALE_INVENTORY AD_SCALE_REQUESTS=$AD_SCALE_REQUESTS AD_SCALE_CONCURRENCY=$AD_SCALE_CONCURRENCY node scripts/firestoreAdvertisementInventoryScaleBenchmark.js"
+          "cd backend && GCLOUD_PROJECT=demo-inclura-advert-inventory-scale FIRESTORE_EMULATOR_HOST=127.0.0.1:8080 AD_SCALE_MODE=$AD_SCALE_MODE AD_SCALE_INVENTORY=$AD_SCALE_INVENTORY AD_SCALE_REQUESTS=$AD_SCALE_REQUESTS AD_SCALE_CONCURRENCY=$AD_SCALE_CONCURRENCY node scripts/firestoreAdvertisementInventoryScaleBenchmark.js"

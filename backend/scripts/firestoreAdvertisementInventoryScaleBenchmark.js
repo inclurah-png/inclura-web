@@ -4,6 +4,7 @@ import { initializeApp } from "firebase-admin/app";
 import { getFirestore } from "firebase-admin/firestore";
 import { campaignDeliveryPartition, AD_DELIVERY_PARTITIONS } from "../src/services/advertisementDeliveryProjection.js";
 
+const mode = process.env.AD_SCALE_MODE || "full";
 const inventory = Number(process.env.AD_SCALE_INVENTORY || 100_000);
 const requestCount = Number(process.env.AD_SCALE_REQUESTS || 200);
 const concurrency = Number(process.env.AD_SCALE_CONCURRENCY || 8);
@@ -12,10 +13,12 @@ const progressInterval = 10_000;
 const pageSize = 20;
 const partitionsPerRequest = 4;
 
+if (!["seed-only", "query-smoke", "full"].includes(mode)) throw new Error("AD_SCALE_MODE must be seed-only, query-smoke, or full.");
+if (mode === "query-smoke" && (inventory > 10_000 || requestCount > 200 || concurrency > 8)) throw new Error("query-smoke is bounded to <=10000 documents, <=200 requests, and <=8 workers.");
 if (!process.env.FIRESTORE_EMULATOR_HOST) throw new Error("Refusing to run: FIRESTORE_EMULATOR_HOST is required.");
 const projectId = process.env.GCLOUD_PROJECT || "";
 if (!projectId.startsWith("demo-")) throw new Error("Refusing to run: GCLOUD_PROJECT must be an isolated demo-* project.");
-if (![100_000, 750_000, 1_000_000].includes(inventory)) throw new Error("AD_SCALE_INVENTORY must be 100000, 750000, or 1000000.");
+if (![1_000, 100_000, 750_000, 1_000_000].includes(inventory)) throw new Error("AD_SCALE_INVENTORY must be 1000, 100000, 750000, or 1000000.");
 if (!Number.isInteger(requestCount) || requestCount < 1 || requestCount > 10_000) throw new Error("AD_SCALE_REQUESTS must be between 1 and 10000.");
 if (!Number.isInteger(concurrency) || concurrency < 1 || concurrency > 64) throw new Error("AD_SCALE_CONCURRENCY must be between 1 and 64.");
 
@@ -62,6 +65,21 @@ try {
   await writer.close();
 
   const seedElapsedMs = performance.now() - seedStarted;
+  if (mode === "seed-only") {
+    const average = counts.reduce((sum, value) => sum + value, 0) / counts.length;
+    const report = {
+      success: seeded === inventory,
+      mode,
+      scope: "Isolated Firestore Emulator seed-only benchmark. Confirms projection-document write throughput only; not query performance, production Firestore, billed reads, full feed behavior, or production capacity.",
+      projectId, inventoryAdvertUnits: inventory, projectionDocumentsSeeded: seeded,
+      partitions: AD_DELIVERY_PARTITIONS,
+      partitionDistribution: { min: Math.min(...counts), max: Math.max(...counts), average: Number(average.toFixed(2)), maxMinSkewPercent: Number((average ? ((Math.max(...counts) - Math.min(...counts)) / average) * 100 : 0).toFixed(2)) },
+      seedElapsedMs: Number(seedElapsedMs.toFixed(1)),
+      seedDocumentsPerSecond: Number((seeded / (seedElapsedMs / 1000)).toFixed(1)),
+    };
+    process.stdout.write("FIRESTORE_ADVERT_INVENTORY_SCALE_REPORT\n" + JSON.stringify(report, null, 2) + "\n");
+    if (!report.success) process.exitCode = 1;
+  } else {
   const durations = [];
   let errors = 0;
   let returnedDocuments = 0;
@@ -90,11 +108,12 @@ try {
     }
   }
 
+  let completedPartitionQueries = 0;
   async function readPartition(partition) {
     let lastError;
     for (let attempt = 0; attempt < 3; attempt += 1) {
       try {
-        return await withQuerySlot(() =>
+        const page = await withQuerySlot(() =>
           db.collection("advertisementDeliveryProjections")
             .where("partition", "==", partition)
             .where("startAt", "<=", now)
@@ -103,6 +122,11 @@ try {
             .orderBy("endAt", "asc")
             .limit(pageSize).get()
         );
+        completedPartitionQueries += 1;
+        if (completedPartitionQueries % 10 === 0 || completedPartitionQueries === requestCount * partitionsPerRequest) {
+          process.stdout.write("PARTITION_QUERIES " + completedPartitionQueries + "/" + (requestCount * partitionsPerRequest) + "; RETRIES " + retryCount + "\n");
+        }
+        return page;
       } catch (error) {
         lastError = error;
         const code = Number(error?.code);
@@ -154,6 +178,7 @@ try {
   const average = counts.reduce((sum, value) => sum + value, 0) / counts.length;
   const report = {
     success: errors === 0 && seeded === inventory,
+    mode,
     scope: "Firestore Emulator projection-only inventory/query benchmark; not production Firestore, billed reads, full canonical campaign validation, end-to-end feed HTTP, or production capacity evidence",
     projectId, inventoryAdvertUnits: inventory, projectionDocumentsSeeded: seeded,
     advertiserAccounts: 50_000, partitions: AD_DELIVERY_PARTITIONS,
