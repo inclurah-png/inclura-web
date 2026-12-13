@@ -91,3 +91,87 @@ test("transactional sync writes or removes only the delivery projection", async 
   assert.deepEqual(removed, { projected: false, reason: "not_deliverable" });
   assert.equal(documents.has("advertisementDeliveryProjections/a1"), false);
 });
+
+
+test("campaign edits refresh the canonical delivery projection without changing its campaign identity", async () => {
+  const documents = new Map([["advertisements/editable", structuredClone(base)]]);
+  const db = {
+    collection(name) {
+      return { doc(id) { return { path: `${name}/${id}` }; } };
+    },
+    async runTransaction(callback) {
+      const writes = [];
+      const tx = {
+        async get(ref) {
+          const value = documents.get(ref.path);
+          return { exists: value !== undefined, data: () => structuredClone(value) };
+        },
+        set(ref, value) { writes.push(["set", ref.path, value]); },
+        delete(ref) { writes.push(["delete", ref.path]); },
+      };
+      const result = await callback(tx);
+      for (const [type, path, value] of writes) {
+        if (type === "set") documents.set(path, value);
+        else documents.delete(path);
+      }
+      return result;
+    },
+  };
+
+  await syncCampaignDeliveryProjection({ db, campaignId: "editable", now });
+  const editedCampaign = {
+    ...base,
+    title: "Updated campaign creative",
+    advertiserId: "advertiser-2",
+    targeting: { country: "Nigeria", states: ["Oyo State"] },
+    endAt: new Date("2026-12-20T00:00:00.000Z"),
+    updatedAt: new Date("2026-12-11T09:00:00.000Z"),
+  };
+  documents.set("advertisements/editable", editedCampaign);
+
+  const result = await syncCampaignDeliveryProjection({ db, campaignId: "editable", now });
+  const projection = documents.get("advertisementDeliveryProjections/editable");
+  assert.equal(result.projected, true);
+  assert.equal(projection.campaignId, "editable");
+  assert.equal(projection.advertiserId, "advertiser-2");
+  assert.equal(projection.targeting.country, "nigeria");
+  assert.deepEqual(projection.targeting.states, ["oyo"]);
+  assert.equal(projection.endAt.toISOString(), "2026-12-20T00:00:00.000Z");
+  assert.equal(projection.sourceUpdatedAt.toISOString(), "2026-12-11T09:00:00.000Z");
+  assert.equal(documents.get("advertisements/editable").title, "Updated campaign creative");
+});
+
+test("campaign expiry removes an existing delivery projection at the expiry boundary", async () => {
+  const documents = new Map([
+    ["advertisements/expired", structuredClone(base)],
+    ["advertisementDeliveryProjections/expired", { campaignId: "expired", status: "active" }],
+  ]);
+  const db = {
+    collection(name) {
+      return { doc(id) { return { path: `${name}/${id}` }; } };
+    },
+    async runTransaction(callback) {
+      const writes = [];
+      const tx = {
+        async get(ref) {
+          const value = documents.get(ref.path);
+          return { exists: value !== undefined, data: () => structuredClone(value) };
+        },
+        set(ref, value) { writes.push(["set", ref.path, value]); },
+        delete(ref) { writes.push(["delete", ref.path]); },
+      };
+      const result = await callback(tx);
+      for (const [type, path, value] of writes) {
+        if (type === "set") documents.set(path, value);
+        else documents.delete(path);
+      }
+      return result;
+    },
+  };
+
+  const expiryTime = new Date(base.endAt);
+  const result = await syncCampaignDeliveryProjection({ db, campaignId: "expired", now: expiryTime });
+  assert.deepEqual(result, { projected: false, reason: "not_deliverable" });
+  assert.equal(documents.has("advertisementDeliveryProjections/expired"), false);
+  assert.equal(documents.has("advertisements/expired"), true);
+});
