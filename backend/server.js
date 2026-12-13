@@ -25,6 +25,7 @@ import {
   startSOSNotificationSweeper,
 } from "./src/services/sosNotificationSweeper.js";
 import { startPremiumExpirySweeper } from "./src/services/premiumExpirySweeper.js";
+import { startAdvertisementProjectionExpirySweeper } from "./src/services/advertisementProjectionExpirySweeper.js";
 import { generatePlatformAnalytics } from "./src/services/platformAnalytics.js";
 
 
@@ -401,6 +402,7 @@ app.listen(
     // any administrator being online.
     startSOSNotificationSweeper();
     startPremiumExpirySweeper();
+    startAdvertisementProjectionExpirySweeper();
 
   }
 );
