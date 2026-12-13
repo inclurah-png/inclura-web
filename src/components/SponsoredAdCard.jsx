@@ -3,6 +3,7 @@ import { auth } from "../firebase";
 import {
   SPONSORED_AD_MINIMUM_VIEW_DURATION_MS,
   SPONSORED_AD_MINIMUM_VIEW_RATIO,
+  isSponsoredAdEventAccepted,
 } from "../utils/sponsoredAdImpression";
 
 let ifseApiBasePromise;
@@ -50,7 +51,7 @@ function SponsoredAdCard({ ad, onHidden, fontScale = 1, highContrast = false }) 
         body: JSON.stringify({ eventType }),
       });
       const result = await response.json().catch(() => ({}));
-      if (!response.ok || result?.success !== true) {
+      if (!isSponsoredAdEventAccepted({ httpOk: response.ok, payload: result })) {
         throw new Error(result?.message || "Sponsored post event request failed.");
       }
       return true;
