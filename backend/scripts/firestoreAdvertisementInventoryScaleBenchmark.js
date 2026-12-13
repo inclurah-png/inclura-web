@@ -18,7 +18,7 @@ if (mode === "query-smoke" && (inventory > 10_000 || requestCount > 200 || concu
 if (!process.env.FIRESTORE_EMULATOR_HOST) throw new Error("Refusing to run: FIRESTORE_EMULATOR_HOST is required.");
 const projectId = process.env.GCLOUD_PROJECT || "";
 if (!projectId.startsWith("demo-")) throw new Error("Refusing to run: GCLOUD_PROJECT must be an isolated demo-* project.");
-if (![1_000, 100_000, 750_000, 1_000_000].includes(inventory)) throw new Error("AD_SCALE_INVENTORY must be 100000, 750000, or 1000000.");
+if (![1_000, 100_000, 750_000, 1_000_000].includes(inventory)) throw new Error("AD_SCALE_INVENTORY must be 1000, 100000, 750000, or 1000000.");
 if (!Number.isInteger(requestCount) || requestCount < 1 || requestCount > 10_000) throw new Error("AD_SCALE_REQUESTS must be between 1 and 10000.");
 if (!Number.isInteger(concurrency) || concurrency < 1 || concurrency > 64) throw new Error("AD_SCALE_CONCURRENCY must be between 1 and 64.");
 
@@ -77,7 +77,7 @@ try {
       seedElapsedMs: Number(seedElapsedMs.toFixed(1)),
       seedDocumentsPerSecond: Number((seeded / (seedElapsedMs / 1000)).toFixed(1)),
     };
-    process.stdout.write("FIRESTORE_ADVERT_INVENTORY_SCALE_REPORT\\n" + JSON.stringify(report, null, 2) + "\\n");
+    process.stdout.write("FIRESTORE_ADVERT_INVENTORY_SCALE_REPORT\n" + JSON.stringify(report, null, 2) + "\n");
     if (!report.success) process.exitCode = 1;
   } else {
   const durations = [];
