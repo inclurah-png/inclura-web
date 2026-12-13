@@ -29,26 +29,40 @@ let seeded = 0;
 const seedStarted = performance.now();
 
 try {
-  while (seeded < inventory) {
-    const batch = db.batch();
-    const count = Math.min(batchSize, inventory - seeded);
-    for (let offset = 0; offset < count; offset += 1) {
-      const index = seeded + offset;
-      const campaignId = `scale-${runId}-${index}`;
-      const partition = campaignDeliveryPartition(campaignId);
-      counts[partition] += 1;
-      batch.set(db.collection("advertisementDeliveryProjections").doc(campaignId), {
-        campaignId, partition, packageId: "small",
-        advertiserId: `scale-advertiser-${index % 50_000}`,
-        status: "active", paymentStatus: "paid",
-        targeting: { country: "", states: [], scope: "global" },
-        startAt, endAt, projectionVersion: 1, projectedAt: now, benchmarkRunId: runId,
-      });
+  // Commit independent batches concurrently. The previous serial loop waited for
+  // every 400-document commit before creating the next batch, severely limiting
+  // emulator throughput at 750k–1m documents.
+  let nextSeedIndex = 0;
+  async function seedWorker() {
+    while (true) {
+      const batchStart = nextSeedIndex;
+      if (batchStart >= inventory) return;
+      const count = Math.min(batchSize, inventory - batchStart);
+      nextSeedIndex += count;
+      const batch = db.batch();
+      for (let offset = 0; offset < count; offset += 1) {
+        const index = batchStart + offset;
+        const campaignId = `scale-${runId}-${index}`;
+        const partition = campaignDeliveryPartition(campaignId);
+        counts[partition] += 1;
+        batch.set(db.collection("advertisementDeliveryProjections").doc(campaignId), {
+          campaignId, partition, packageId: "small",
+          advertiserId: `scale-advertiser-${index % 50_000}`,
+          status: "active", paymentStatus: "paid",
+          targeting: { country: "", states: [], scope: "global" },
+          startAt, endAt, projectionVersion: 1, projectedAt: now, benchmarkRunId: runId,
+        });
+      }
+      await batch.commit();
+      seeded += count;
+      if (seeded % 20_000 < batchSize || seeded === inventory) {
+        process.stdout.write(`SEEDED ${seeded}/${inventory}\n`);
+      }
     }
-    await batch.commit();
-    seeded += count;
-    if (seeded % 20_000 === 0 || seeded === inventory) process.stdout.write(`SEEDED ${seeded}/${inventory}\n`);
   }
+  const seedWorkers = Math.min(concurrency, Math.ceil(inventory / batchSize));
+  process.stdout.write(`SEED_WORKERS ${seedWorkers}; BATCH_SIZE ${batchSize}\n`);
+  await Promise.all(Array.from({ length: seedWorkers }, () => seedWorker()));
   const seedElapsedMs = performance.now() - seedStarted;
   const durations = [];
   let errors = 0;
