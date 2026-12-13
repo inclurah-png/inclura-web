@@ -39,6 +39,7 @@ function runScenario({ advertUnits, campaigns }) {
   const requestsStartedAt = performance.now();
   let totalSelected = 0;
   let totalCandidatesPresented = 0;
+  let observedMaxCandidatesPerRequest = 0;
   let minDistinctAdvertisers = FEED_PAGE_SIZE;
   let maxSelected = 0;
 
@@ -49,7 +50,9 @@ function runScenario({ advertUnits, campaigns }) {
     );
     const selected = selectRoundRobin(groups, FEED_PAGE_SIZE);
     const distinctAdvertisers = new Set(selected.map((item) => item.campaign.advertiserId)).size;
-    totalCandidatesPresented += groups.reduce((sum, group) => sum + group.length, 0);
+    const candidatesThisRequest = groups.reduce((sum, group) => sum + group.length, 0);
+    totalCandidatesPresented += candidatesThisRequest;
+    observedMaxCandidatesPerRequest = Math.max(observedMaxCandidatesPerRequest, candidatesThisRequest);
     totalSelected += selected.length;
     minDistinctAdvertisers = Math.min(minDistinctAdvertisers, distinctAdvertisers);
     maxSelected = Math.max(maxSelected, selected.length);
@@ -78,8 +81,8 @@ function runScenario({ advertUnits, campaigns }) {
       maxMinSkewPercent: Number(partitionSkewPercent.toFixed(2)),
     },
     simulatedRequests: SYNTHETIC_REQUESTS,
-    maxCandidatesPerRequest: PARTITIONS_PER_REQUEST * CANDIDATES_PER_PARTITION,
-    observedMaxCandidatesPerRequest: (PARTITIONS_PER_REQUEST * CANDIDATES_PER_PARTITION),
+    configuredCandidateBound: PARTITIONS_PER_REQUEST * CANDIDATES_PER_PARTITION,
+    observedMaxCandidatesPerRequest,
     maxSelectedPerRequest: maxSelected,
     averageSelectedPerRequest: Number((totalSelected / SYNTHETIC_REQUESTS).toFixed(2)),
     minimumDistinctAdvertisersInSelection: minDistinctAdvertisers,
@@ -91,7 +94,7 @@ function runScenario({ advertUnits, campaigns }) {
 
 const results = scenarios.map(runScenario);
 for (const result of results) {
-  if (result.maxCandidatesPerRequest > 80 || result.maxSelectedPerRequest > FEED_PAGE_SIZE) {
+  if (result.configuredCandidateBound > 80 || result.observedMaxCandidatesPerRequest > 80 || result.maxSelectedPerRequest > FEED_PAGE_SIZE) {
     throw new Error("Bounded selection invariant failed");
   }
 }
