@@ -64,7 +64,8 @@ jobs:
           java-version: 21
       - name: Seed and query selected advert inventory in isolated emulator
         env:
-          AD_SCALE_MODE: ${{ inputs.mode }}\n          AD_SCALE_INVENTORY: ${{ inputs.inventory }}
+          AD_SCALE_MODE: ${{ inputs.mode }}
+          AD_SCALE_INVENTORY: ${{ inputs.inventory }}
           AD_SCALE_REQUESTS: ${{ inputs.requests }}
           AD_SCALE_CONCURRENCY: ${{ inputs.concurrency }}
         run: >-
