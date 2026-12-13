@@ -71,6 +71,7 @@ test("Firestore emulator: eight concurrent sponsored-feed HTTP requests reserve 
   });
 
   const serverApp = express();
+  serverApp.use(express.json());
   serverApp.use("/api/advertisements", createAdvertisementsRouter({
     authProvider,
     firestoreProvider: () => db,
