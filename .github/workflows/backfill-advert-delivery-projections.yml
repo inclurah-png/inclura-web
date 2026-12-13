@@ -62,6 +62,13 @@ jobs:
               throw new Error("Firebase service-account secret is not a JSON object.");
             }
             if (account.project_id !== "inclura-prod-90734") {
+              // Safe diagnostic only: project ID is not a credential. Never log email or key material.
+              console.error("Firebase credential diagnostic:", JSON.stringify({
+                parsedAs: typeof account,
+                projectId: typeof account.project_id === "string" ? account.project_id : null,
+                hasClientEmail: Boolean(account.client_email),
+                hasPrivateKey: Boolean(account.private_key),
+              }));
               throw new Error("Firebase service-account project does not match Inclura production.");
             }
             if (!account.client_email || !account.private_key) {
