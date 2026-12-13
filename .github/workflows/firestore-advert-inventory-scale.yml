@@ -3,11 +3,20 @@ name: Firestore advert inventory scale benchmark
 on:
   workflow_dispatch:
     inputs:
+      mode:
+        description: "Separate large inventory seeding from the bounded query smoke test"
+        required: true
+        type: choice
+        options:
+          - "seed-only"
+          - "query-smoke"
+        default: "seed-only"
       inventory:
         description: "Individual advert projection documents to seed in the isolated emulator"
         required: true
         type: choice
         options:
+          - "1000"
           - "100000"
           - "750000"
           - "1000000"
