@@ -225,7 +225,7 @@ export async function getPartitionedAdvertisementFeed({ db, uid, now = new Date(
       }, { merge: true });
     });
   } else {
-    await feedStateRef.set({ projectionPartitionCursors: nextCursors, updatedAt: now }, { merge: true });
+    await feedStateRef.set({ projectionPartitionCursors: nextCursors, nextProjectionPartitionOffset: (offset + PARTITIONS_PER_REQUEST) % AD_DELIVERY_PARTITIONS, updatedAt: now }, { merge: true });
   }
 
   const serverNow = Date.now();
