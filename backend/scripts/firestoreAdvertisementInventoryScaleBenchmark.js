@@ -7,7 +7,8 @@ import { campaignDeliveryPartition, AD_DELIVERY_PARTITIONS } from "../src/servic
 const inventory = Number(process.env.AD_SCALE_INVENTORY || 100_000);
 const requestCount = Number(process.env.AD_SCALE_REQUESTS || 200);
 const concurrency = Number(process.env.AD_SCALE_CONCURRENCY || 8);
-const batchSize = 400;
+const writeChunkSize = 5_000;
+const progressInterval = 10_000;
 const pageSize = 20;
 const partitionsPerRequest = 4;
 
@@ -29,40 +30,37 @@ let seeded = 0;
 const seedStarted = performance.now();
 
 try {
-  // Commit independent batches concurrently. The previous serial loop waited for
-  // every 400-document commit before creating the next batch, severely limiting
-  // emulator throughput at 750k–1m documents.
-  let nextSeedIndex = 0;
-  async function seedWorker() {
-    while (true) {
-      const batchStart = nextSeedIndex;
-      if (batchStart >= inventory) return;
-      const count = Math.min(batchSize, inventory - batchStart);
-      nextSeedIndex += count;
-      const batch = db.batch();
-      for (let offset = 0; offset < count; offset += 1) {
-        const index = batchStart + offset;
-        const campaignId = `scale-${runId}-${index}`;
-        const partition = campaignDeliveryPartition(campaignId);
-        counts[partition] += 1;
-        batch.set(db.collection("advertisementDeliveryProjections").doc(campaignId), {
-          campaignId, partition, packageId: "small",
-          advertiserId: `scale-advertiser-${index % 50_000}`,
-          status: "active", paymentStatus: "paid",
-          targeting: { country: "", states: [], scope: "global" },
-          startAt, endAt, projectionVersion: 1, projectedAt: now, benchmarkRunId: runId,
-        });
-      }
-      await batch.commit();
-      seeded += count;
-      if (seeded % 20_000 < batchSize || seeded === inventory) {
-        process.stdout.write(`SEEDED ${seeded}/${inventory}\n`);
-      }
+  // BulkWriter pipelines independent document writes instead of serially waiting
+  // for each 400-document batch commit. Bound queued promises to keep memory stable.
+  const writer = db.bulkWriter({ throttling: false });
+  const totalChunks = Math.ceil(inventory / writeChunkSize);
+  process.stdout.write(`SEED_MODE bulkWriter; WRITE_CHUNK_SIZE ${writeChunkSize}; CHUNKS ${totalChunks}\n`);
+
+  for (let chunkStart = 0; chunkStart < inventory; chunkStart += writeChunkSize) {
+    const chunkEnd = Math.min(chunkStart + writeChunkSize, inventory);
+    const pending = [];
+    for (let index = chunkStart; index < chunkEnd; index += 1) {
+      const campaignId = `scale-${runId}-${index}`;
+      const partition = campaignDeliveryPartition(campaignId);
+      counts[partition] += 1;
+      pending.push(writer.set(db.collection("advertisementDeliveryProjections").doc(campaignId), {
+        campaignId, partition, packageId: "small",
+        advertiserId: `scale-advertiser-${index % 50_000}`,
+        status: "active", paymentStatus: "paid",
+        targeting: { country: "", states: [], scope: "global" },
+        startAt, endAt, projectionVersion: 1, projectedAt: now, benchmarkRunId: runId,
+      }));
+    }
+    await Promise.all(pending);
+    seeded = chunkEnd;
+    if (seeded % progressInterval === 0 || seeded === inventory) {
+      const elapsedMs = performance.now() - seedStarted;
+      const rate = elapsedMs > 0 ? Math.round(seeded / (elapsedMs / 1000)) : 0;
+      process.stdout.write(`SEEDED ${seeded}/${inventory}; ELAPSED_MS ${Math.round(elapsedMs)}; DOCS_PER_SEC ${rate}\n`);
     }
   }
-  const seedWorkers = Math.min(concurrency, Math.ceil(inventory / batchSize));
-  process.stdout.write(`SEED_WORKERS ${seedWorkers}; BATCH_SIZE ${batchSize}\n`);
-  await Promise.all(Array.from({ length: seedWorkers }, () => seedWorker()));
+  await writer.close();
+
   const seedElapsedMs = performance.now() - seedStarted;
   const durations = [];
   let errors = 0;
@@ -116,6 +114,7 @@ try {
       maxMinSkewPercent: Number((average ? ((Math.max(...counts) - Math.min(...counts)) / average) * 100 : 0).toFixed(2)),
     },
     seedElapsedMs: Number(seedElapsedMs.toFixed(1)),
+    seedDocumentsPerSecond: Number((seeded / (seedElapsedMs / 1000)).toFixed(1)),
     query: {
       requests: requestCount, concurrency, partitionsPerRequest,
       maxCandidatesPerPartition: pageSize,
