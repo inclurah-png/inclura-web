@@ -126,4 +126,51 @@ test("Firestore emulator: eight concurrent sponsored-feed HTTP requests reserve 
     httpErrors: 0,
   };
   console.log("FIRESTORE_EMULATOR_HTTP_CONCURRENCY_METRICS", JSON.stringify(latency));
+
+  // Exercise the actual member event HTTP route and advertiser metrics route
+  // against the same isolated Firestore Emulator campaign used by the feed.
+  const measuredCampaignId = returnedIds[0];
+  await db.collection("advertisements").doc(measuredCampaignId).update({ advertiserId: uid });
+  const eventEndpoint = `http://127.0.0.1:${address.port}/api/advertisements/${measuredCampaignId}/events`;
+  const eventHeaders = {
+    authorization: "Bearer emulator-integration-token",
+    "content-type": "application/json",
+  };
+  const firstImpressionResponse = await fetch(eventEndpoint, {
+    method: "POST",
+    headers: eventHeaders,
+    body: JSON.stringify({ eventType: "impression" }),
+  });
+  assert.equal(firstImpressionResponse.status, 200);
+  const firstImpression = await firstImpressionResponse.json();
+  assert.equal(firstImpression.recorded, true, "A qualified impression event must be recorded once");
+
+  const duplicateImpressionResponse = await fetch(eventEndpoint, {
+    method: "POST",
+    headers: eventHeaders,
+    body: JSON.stringify({ eventType: "impression" }),
+  });
+  assert.equal(duplicateImpressionResponse.status, 200);
+  const duplicateImpression = await duplicateImpressionResponse.json();
+  assert.equal(duplicateImpression.recorded, false);
+  assert.equal(duplicateImpression.reason, "duplicate", "Duplicate member/campaign/day impressions must be idempotent");
+
+  const metricsResponse = await fetch(
+    `http://127.0.0.1:${address.port}/api/advertisements/${measuredCampaignId}/metrics`,
+    { headers: { authorization: "Bearer emulator-integration-token" } }
+  );
+  assert.equal(metricsResponse.status, 200);
+  const metricsPayload = await metricsResponse.json();
+  assert.equal(metricsPayload.success, true);
+  assert.equal(metricsPayload.metrics.lifetime.impressions, 1);
+  assert.equal(metricsPayload.metrics.today.impressions, 1);
+  assert.equal(metricsPayload.metrics.lifetime.clicks, 0);
+  assert.equal(metricsPayload.metrics.today.clicks, 0);
+  console.log("FIRESTORE_EMULATOR_IMPRESSION_HTTP_METRICS", JSON.stringify({
+    campaignId: measuredCampaignId,
+    firstEventRecorded: firstImpression.recorded,
+    duplicateRejected: duplicateImpression.reason === "duplicate",
+    reportedLifetimeImpressions: metricsPayload.metrics.lifetime.impressions,
+    reportedTodayImpressions: metricsPayload.metrics.today.impressions,
+  }));
 });
