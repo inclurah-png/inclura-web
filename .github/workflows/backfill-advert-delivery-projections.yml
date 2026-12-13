@@ -49,7 +49,7 @@ jobs:
       # Keep credentials in this process only; never write private keys to GITHUB_ENV.
       - name: Run backfill with process-scoped Firebase credentials
         env:
-          FIREBASE_SERVICE_ACCOUNT_JSON: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_JSON }}
+          FIREBASE_SERVICE_ACCOUNT_JSON: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_INCLURA_PROD_90734 }}
           MODE: ${{ inputs.mode }}
           LIMIT: ${{ inputs.limit }}
           AFTER: ${{ inputs.after }}
