@@ -56,7 +56,11 @@ jobs:
         run: |
           node <<'NODE'
           (async () => {
-            let account = JSON.parse(process.env.FIREBASE_SERVICE_ACCOUNT_JSON || "{}");
+            const rawServiceAccount = process.env.FIREBASE_SERVICE_ACCOUNT_JSON;
+            if (!rawServiceAccount || !rawServiceAccount.trim()) {
+              throw new Error("FIREBASE_SERVICE_ACCOUNT_JSON was not provided to this job. Check that it is configured as a repository or organization Actions secret, not only as an environment secret.");
+            }
+            let account = JSON.parse(rawServiceAccount);
             if (typeof account === "string") account = JSON.parse(account);
             if (!account || typeof account !== "object" || Array.isArray(account)) {
               throw new Error("Firebase service-account secret is not a JSON object.");
