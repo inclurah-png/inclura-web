@@ -187,7 +187,7 @@ export async function getPartitionedAdvertisementFeed({ db, uid, now = new Date(
 
   const selected = selectRoundRobin(eligibleByPartition);
   const selectedIds = new Set(selected.map((item) => item.campaign.id));
-  const nextCursors = { ...storedCursors };
+  const nextCursors = {};
 
   // Advance only through a contiguous safe prefix. An eligible campaign that
   // was not selected must remain after the cursor so it cannot be skipped.
