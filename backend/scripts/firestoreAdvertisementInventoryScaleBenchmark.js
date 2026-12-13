@@ -113,7 +113,7 @@ try {
     let lastError;
     for (let attempt = 0; attempt < 3; attempt += 1) {
       try {
-        return await withQuerySlot(() =>
+        const page = await withQuerySlot(() =>
           db.collection("advertisementDeliveryProjections")
             .where("partition", "==", partition)
             .where("startAt", "<=", now)
@@ -122,6 +122,11 @@ try {
             .orderBy("endAt", "asc")
             .limit(pageSize).get()
         );
+        completedPartitionQueries += 1;
+        if (completedPartitionQueries % 10 === 0 || completedPartitionQueries === requestCount * partitionsPerRequest) {
+          process.stdout.write("PARTITION_QUERIES " + completedPartitionQueries + "/" + (requestCount * partitionsPerRequest) + "; RETRIES " + retryCount + "\n");
+        }
+        return page;
       } catch (error) {
         lastError = error;
         const code = Number(error?.code);
@@ -173,6 +178,7 @@ try {
   const average = counts.reduce((sum, value) => sum + value, 0) / counts.length;
   const report = {
     success: errors === 0 && seeded === inventory,
+    mode,
     scope: "Firestore Emulator projection-only inventory/query benchmark; not production Firestore, billed reads, full canonical campaign validation, end-to-end feed HTTP, or production capacity evidence",
     projectId, inventoryAdvertUnits: inventory, projectionDocumentsSeeded: seeded,
     advertiserAccounts: 50_000, partitions: AD_DELIVERY_PARTITIONS,
