@@ -1,0 +1,46 @@
+name: Advertising projection Firestore and HTTP concurrency
+
+on:
+  pull_request:
+    paths:
+      - "backend/**"
+      - ".github/workflows/advertising-projection-emulator.yml"
+      - "firebase.json"
+      - "firestore.indexes.json"
+  push:
+    branches:
+      - main
+    paths:
+      - "backend/**"
+      - ".github/workflows/advertising-projection-emulator.yml"
+      - "firebase.json"
+      - "firestore.indexes.json"
+
+permissions:
+  contents: read
+
+jobs:
+  firestore-http-concurrency:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+      - name: Install locked backend dependencies
+        run: npm ci --prefix backend
+      - name: Set up Java for Firestore Emulator
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 21
+      - name: Run isolated Firestore-backed HTTP concurrency test
+        run: >-
+          npx --yes firebase-tools@latest emulators:exec
+          --only firestore
+          --project demo-inclura-advertising-load
+          "cd backend && GCLOUD_PROJECT=demo-inclura-advertising-load FIRESTORE_EMULATOR_HOST=127.0.0.1:8080 node --test test/advertisementProjectionFirestore.integration.test.js"
