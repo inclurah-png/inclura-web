@@ -1,5 +1,9 @@
 import { useEffect, useRef, useState } from "react";
 import { auth } from "../firebase";
+import {
+  SPONSORED_AD_MINIMUM_VIEW_DURATION_MS,
+  SPONSORED_AD_MINIMUM_VIEW_RATIO,
+} from "../utils/sponsoredAdImpression";
 
 let ifseApiBasePromise;
 
@@ -23,7 +27,7 @@ async function getIFSEApiBaseUrl() {
 
 function SponsoredAdCard({ ad, onHidden, fontScale = 1, highContrast = false }) {
   const cardRef = useRef(null);
-  const impressionSent = useRef(false);
+  const impressionSent = useRef("");
   const [reportOpen, setReportOpen] = useState(false);
   const [reportReason, setReportReason] = useState("Misleading or deceptive");
   const [message, setMessage] = useState("");
@@ -50,25 +54,76 @@ function SponsoredAdCard({ ad, onHidden, fontScale = 1, highContrast = false }) 
   }
 
   useEffect(() => {
-    if (!cardRef.current || impressionSent.current) return undefined;
+    if (!cardRef.current || impressionSent.current === ad?.id) return undefined;
     let observer;
-    const record = () => {
-      if (impressionSent.current) return;
-      impressionSent.current = true;
-      void sendEvent("impression");
+    let dwellTimer = null;
+    let visibleSince = null;
+    let isIntersecting = false;
+
+    const cancelDwell = () => {
+      if (dwellTimer !== null) {
+        window.clearTimeout(dwellTimer);
+        dwellTimer = null;
+      }
+      visibleSince = null;
     };
+
+    const scheduleQualifiedImpression = () => {
+      if (
+        !isIntersecting
+        || document.visibilityState !== "visible"
+        || impressionSent.current === ad?.id
+        || dwellTimer !== null
+      ) return;
+
+      visibleSince = performance.now();
+      dwellTimer = window.setTimeout(() => {
+        dwellTimer = null;
+        const elapsedMs = visibleSince === null ? 0 : performance.now() - visibleSince;
+        visibleSince = null;
+        if (
+          !isIntersecting
+          || document.visibilityState !== "visible"
+          || elapsedMs < SPONSORED_AD_MINIMUM_VIEW_DURATION_MS
+          || impressionSent.current === ad?.id
+        ) return;
+
+        impressionSent.current = ad?.id || "";
+        void sendEvent("impression");
+      }, SPONSORED_AD_MINIMUM_VIEW_DURATION_MS);
+    };
+
+    const handleVisibilityChange = () => {
+      if (document.visibilityState !== "visible") {
+        cancelDwell();
+        return;
+      }
+      scheduleQualifiedImpression();
+    };
+
     if ("IntersectionObserver" in window) {
       observer = new IntersectionObserver((entries) => {
-        if (entries.some((entry) => entry.isIntersecting && entry.intersectionRatio >= 0.5)) {
-          record();
-          observer?.disconnect();
-        }
-      }, { threshold: [0.5] });
+        const entry = entries.find((item) => item.target === cardRef.current);
+        if (!entry) return;
+        isIntersecting = entry.isIntersecting
+          && entry.intersectionRatio >= SPONSORED_AD_MINIMUM_VIEW_RATIO;
+        if (isIntersecting) scheduleQualifiedImpression();
+        else cancelDwell();
+      }, { threshold: [SPONSORED_AD_MINIMUM_VIEW_RATIO] });
       observer.observe(cardRef.current);
     } else {
-      record();
+      // Older browsers cannot report element visibility; still require the tab
+      // to remain foregrounded for the full dwell interval.
+      isIntersecting = true;
+      scheduleQualifiedImpression();
     }
-    return () => observer?.disconnect();
+
+    document.addEventListener("visibilitychange", handleVisibilityChange);
+    return () => {
+      cancelDwell();
+      observer?.disconnect();
+      document.removeEventListener("visibilitychange", handleVisibilityChange);
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ad?.id]);
 
