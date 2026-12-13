@@ -15,12 +15,41 @@ function normalizeOffset(value) {
     : 0;
 }
 
+function getAdvertiserKey(item) {
+  return String(
+    item.campaign?.advertiserId ||
+    item.advertiserId ||
+    item.campaign?.id ||
+    item.campaign ||
+    item.id ||
+    ""
+  );
+}
+
 function selectRoundRobin(partitionCandidates, limit = FEED_PAGE_SIZE) {
+  const queues = partitionCandidates.map((items) => [...items]);
   const selected = [];
+  const advertisersSelected = new Set();
+
+  // First pass: take only each partition's head candidate, and prefer
+  // distinct advertisers. Never skip ahead within a partition: cursor
+  // advancement depends on selected candidates forming a contiguous prefix.
+  for (const candidates of queues) {
+    if (selected.length >= limit || !candidates.length) continue;
+    const advertiserId = getAdvertiserKey(candidates[0]);
+    if (advertiserId && advertisersSelected.has(advertiserId)) continue;
+    const candidate = candidates.shift();
+    selected.push(candidate);
+    if (advertiserId) advertisersSelected.add(advertiserId);
+  }
+
+  // Fill remaining slots in partition order. This second pass preserves
+  // purchased campaign availability when the eligible advertiser pool is
+  // smaller than the feed limit, while still advancing only through prefixes.
   let index = 0;
   while (selected.length < limit) {
     let found = false;
-    for (const candidates of partitionCandidates) {
+    for (const candidates of queues) {
       if (candidates[index]) {
         selected.push(candidates[index]);
         found = true;
@@ -30,6 +59,7 @@ function selectRoundRobin(partitionCandidates, limit = FEED_PAGE_SIZE) {
     if (!found) break;
     index += 1;
   }
+
   return selected;
 }
 

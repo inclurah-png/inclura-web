@@ -154,7 +154,7 @@ test("partitioned feed does not advance past an eligible campaign that was not s
     projections[id] = { campaignId: id, partition: index >= 4 ? 0 : index, startAt: date, endAt: end };
     campaigns[id] = {
       status: "approved", paymentStatus: "paid", packageId: "small",
-      title: id, description: "Advert", type: "text", advertiserId: "other",
+      title: id, description: "Advert", type: "text", advertiserId: "advertiser-" + id,
       startAt: date, endAt: end,
     };
   }
@@ -162,4 +162,27 @@ test("partitioned feed does not advance past an eligible campaign that was not s
   await getPartitionedAdvertisementFeed({ db, uid: "user-1", now });
   const state = docs.get("adUserPreferences/user-1/feedState/current");
   assert.ok(state.projectionPartitionCursors["0"]);
+});
+
+test("projected selection prioritizes distinct partition-head advertisers without skipping queue prefixes", () => {
+  const groups = [
+    [
+      { campaign: { id: "a1", advertiserId: "advertiser-a" } },
+      { campaign: { id: "a2", advertiserId: "advertiser-a" } },
+    ],
+    [
+      { campaign: { id: "a3", advertiserId: "advertiser-a" } },
+      { campaign: { id: "b1", advertiserId: "advertiser-b" } },
+    ],
+    [
+      { campaign: { id: "c1", advertiserId: "advertiser-c" } },
+    ],
+  ];
+
+  const selected = selectRoundRobin(groups, 5);
+  assert.deepEqual(
+    selected.map((item) => item.campaign.id),
+    ["a1", "c1", "a2", "a3", "b1"]
+  );
+  assert.equal(new Set(selected.slice(0, 2).map((item) => item.campaign.advertiserId)).size, 2);
 });
