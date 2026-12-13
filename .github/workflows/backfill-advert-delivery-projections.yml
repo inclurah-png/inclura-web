@@ -4,12 +4,12 @@ on:
   workflow_dispatch:
     inputs:
       mode:
-        description: "Dry-run reads only. Apply writes projection documents."
+        description: "Choose dry-run to inspect only, or apply-confirmed to write delivery projection documents."
         required: true
         type: choice
         options:
           - dry-run
-          - apply
+          - apply-confirmed
         default: dry-run
       limit:
         description: "Maximum campaigns in this run (default 10000; blank means full scan for dry-run only)."
@@ -20,11 +20,6 @@ on:
         description: "Optional campaign document ID from a previous run's nextCursorId."
         required: false
         type: string
-      confirm_apply:
-        description: "Required for apply mode. Check only after reviewing the dry-run."
-        required: false
-        type: boolean
-        default: false
 
 permissions:
   contents: read
@@ -54,11 +49,10 @@ jobs:
       # Keep credentials in this process only; never write private keys to GITHUB_ENV.
       - name: Run backfill with process-scoped Firebase credentials
         env:
-          FIREBASE_SERVICE_ACCOUNT_JSON: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_INCLURA_PROD_90734 }}
+          FIREBASE_SERVICE_ACCOUNT_JSON: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_JSON }}
           MODE: ${{ inputs.mode }}
           LIMIT: ${{ inputs.limit }}
           AFTER: ${{ inputs.after }}
-          CONFIRM_APPLY: ${{ inputs.confirm_apply }}
         run: |
           node <<'NODE'
           (async () => {
@@ -83,18 +77,18 @@ jobs:
             const mode = process.env.MODE || "dry-run";
             const limit = (process.env.LIMIT || "").trim();
             const after = (process.env.AFTER || "").trim();
-            const confirmApply = process.env.CONFIRM_APPLY === "true";
+            const applyConfirmed = mode === "apply-confirmed";
             const args = [];
 
             if (limit) {
               if (!/^[1-9][0-9]{0,5}$/.test(limit)) {
                 throw new Error("Limit must be a positive integer of at most six digits.");
               }
-              if (mode === "apply" && Number(limit) > 10000) {
+              if (applyConfirmed && Number(limit) > 10000) {
                 throw new Error("Apply mode is limited to 10000 campaigns per run.");
               }
               args.push(`--limit=${limit}`);
-            } else if (mode === "apply") {
+            } else if (applyConfirmed) {
               throw new Error("Apply mode requires a bounded limit of 10000 or fewer.");
             }
 
@@ -105,15 +99,10 @@ jobs:
               args.push(`--after=${after}`);
             }
 
-            if (mode === "apply") {
-              if (!confirmApply) {
-                throw new Error("Apply mode requires confirm_apply=true after reviewing a dry-run.");
-              }
+            if (applyConfirmed) {
               args.push("--apply", "--confirm-advert-delivery-projection-backfill");
             } else if (mode !== "dry-run") {
               throw new Error("Unsupported backfill mode.");
-            } else if (confirmApply) {
-              throw new Error("Do not set confirm_apply for dry-run mode.");
             }
 
             process.argv = [
