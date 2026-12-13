@@ -55,11 +55,11 @@ jobs:
           java-version: 21
       - name: Seed and query selected advert inventory in isolated emulator
         env:
-          AD_SCALE_INVENTORY: ${{ inputs.inventory }}
+          AD_SCALE_MODE: ${{ inputs.mode }}\n          AD_SCALE_INVENTORY: ${{ inputs.inventory }}
           AD_SCALE_REQUESTS: ${{ inputs.requests }}
           AD_SCALE_CONCURRENCY: ${{ inputs.concurrency }}
         run: >-
           npx --yes firebase-tools@latest emulators:exec
           --only firestore
           --project demo-inclura-advert-inventory-scale
-          "cd backend && GCLOUD_PROJECT=demo-inclura-advert-inventory-scale FIRESTORE_EMULATOR_HOST=127.0.0.1:8080 AD_SCALE_INVENTORY=$AD_SCALE_INVENTORY AD_SCALE_REQUESTS=$AD_SCALE_REQUESTS AD_SCALE_CONCURRENCY=$AD_SCALE_CONCURRENCY node scripts/firestoreAdvertisementInventoryScaleBenchmark.js"
+          "cd backend && GCLOUD_PROJECT=demo-inclura-advert-inventory-scale FIRESTORE_EMULATOR_HOST=127.0.0.1:8080 AD_SCALE_MODE=$AD_SCALE_MODE AD_SCALE_INVENTORY=$AD_SCALE_INVENTORY AD_SCALE_REQUESTS=$AD_SCALE_REQUESTS AD_SCALE_CONCURRENCY=$AD_SCALE_CONCURRENCY node scripts/firestoreAdvertisementInventoryScaleBenchmark.js"
