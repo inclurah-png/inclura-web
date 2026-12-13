@@ -28,6 +28,7 @@ async function getIFSEApiBaseUrl() {
 function SponsoredAdCard({ ad, onHidden, fontScale = 1, highContrast = false }) {
   const cardRef = useRef(null);
   const impressionSent = useRef("");
+  const impressionInFlight = useRef(false);
   const [reportOpen, setReportOpen] = useState(false);
   const [reportReason, setReportReason] = useState("Misleading or deceptive");
   const [message, setMessage] = useState("");
@@ -40,16 +41,22 @@ function SponsoredAdCard({ ad, onHidden, fontScale = 1, highContrast = false }) 
 
   async function sendEvent(eventType) {
     const user = auth.currentUser;
-    if (!user || !ad?.id || !isAdWithinSchedule()) return;
+    if (!user || !ad?.id || !isAdWithinSchedule()) return false;
     try {
       const token = await user.getIdToken();
-      await fetch((await getIFSEApiBaseUrl()) + "/api/advertisements/" + encodeURIComponent(ad.id) + "/events", {
+      const response = await fetch((await getIFSEApiBaseUrl()) + "/api/advertisements/" + encodeURIComponent(ad.id) + "/events", {
         method: "POST",
         headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" },
         body: JSON.stringify({ eventType }),
       });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok || result?.success !== true) {
+        throw new Error(result?.message || "Sponsored post event request failed.");
+      }
+      return true;
     } catch (error) {
       console.warn("Sponsored post event was not recorded:", error?.message || error);
+      return false;
     }
   }
 
@@ -88,8 +95,13 @@ function SponsoredAdCard({ ad, onHidden, fontScale = 1, highContrast = false }) 
           || impressionSent.current === ad?.id
         ) return;
 
-        impressionSent.current = ad?.id || "";
-        void sendEvent("impression");
+        if (impressionInFlight.current) return;
+        impressionInFlight.current = true;
+        void sendEvent("impression").then((accepted) => {
+          if (accepted) impressionSent.current = ad?.id || "";
+        }).finally(() => {
+          impressionInFlight.current = false;
+        });
       }, SPONSORED_AD_MINIMUM_VIEW_DURATION_MS);
     };
 
