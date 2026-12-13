@@ -10,7 +10,8 @@
     "test": "node --test test/advertisementProjectionFeed.test.js test/platformAnalytics.test.js test/advertisementDeliveryProjection.test.js test/advertisementFeed.test.js test/advertisementMetrics.test.js test/advertisingLocation.test.js test/advertisingPackageCheckoutLock.test.js test/notificationConfig.test.js test/notificationProviders.test.js test/textbeeWebhookSecurity.test.js test/advertisingPackageReceipt.test.js test/advertisingPackageRecovery.test.js test/advertisingPackageRoutes.integration.test.js test/adminAdvertisementModerationRoutes.test.js",
     "backfill:member-directory-search": "node scripts/backfillMemberDirectorySearch.js",
     "backfill:story-expiry": "node scripts/backfillStoryExpiry.js",
-    "backfill:advert-delivery-projections": "node scripts/backfillAdvertisementDeliveryProjections.js"
+    "backfill:advert-delivery-projections": "node scripts/backfillAdvertisementDeliveryProjections.js",
+    "test:advertising-scale-preflight": "node scripts/syntheticAdvertisementProjectionLoad.js"
   },
   "keywords": [
     "inclura",
