@@ -8,12 +8,12 @@ const FEED_PAGE_SIZE = 5;
 const SYNTHETIC_REQUESTS = 1000;
 const ADVERTISER_COUNT = 50000;
 
-// Each projection represents one campaign. advertUnits is reported separately
-// so campaign capacity is never confused with individual in-feed advert units.
+// The current feed projection represents one campaign/creative as one in-feed
+// advert unit. Keep both counts explicit; do not equate advertiser accounts with inventory.
 const scenarios = [
   { advertUnits: 100000, campaigns: 100000 },
-  { advertUnits: 750000, campaigns: 250000 },
-  { advertUnits: 1000000, campaigns: 250000 },
+  { advertUnits: 750000, campaigns: 750000 },
+  { advertUnits: 1000000, campaigns: 1000000 },
 ];
 
 function runScenario({ advertUnits, campaigns }) {
