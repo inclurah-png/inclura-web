@@ -12,3 +12,7 @@ export function isSponsoredImpressionQualified({
     && Number.isFinite(elapsedMs)
     && elapsedMs >= SPONSORED_AD_MINIMUM_VIEW_DURATION_MS;
 }
+
+export function isSponsoredAdEventAccepted({ httpOk, payload }) {
+  return httpOk === true && payload?.success === true;
+}
