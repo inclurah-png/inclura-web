@@ -163,3 +163,26 @@ test("partitioned feed does not advance past an eligible campaign that was not s
   const state = docs.get("adUserPreferences/user-1/feedState/current");
   assert.ok(state.projectionPartitionCursors["0"]);
 });
+
+test("projected selection gives distinct advertisers a slot before repeating an advertiser", () => {
+  const groups = [
+    [
+      { campaign: { id: "a1", advertiserId: "advertiser-a" } },
+      { campaign: { id: "a2", advertiserId: "advertiser-a" } },
+    ],
+    [
+      { campaign: { id: "a3", advertiserId: "advertiser-a" } },
+      { campaign: { id: "b1", advertiserId: "advertiser-b" } },
+    ],
+    [
+      { campaign: { id: "c1", advertiserId: "advertiser-c" } },
+    ],
+  ];
+
+  const selected = selectRoundRobin(groups, 5);
+  assert.deepEqual(
+    selected.map((item) => item.campaign.id),
+    ["a1", "b1", "c1", "a2", "a3"]
+  );
+  assert.equal(new Set(selected.slice(0, 3).map((item) => item.campaign.advertiserId)).size, 3);
+});
