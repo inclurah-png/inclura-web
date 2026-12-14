@@ -7,7 +7,7 @@ import DashboardLayout from "../components/DashboardLayout";
 import { auth, db } from "../firebase";
 import { uploadAdvertisementMediaToCloudinary } from "../services/cloudinaryUpload";
 import advertising from "../config/pricing/advertising";
-import { initializeAdvertisingPackagePayment, verifyAdvertisingPackagePayment, recoverAdvertisingPackagePayment, getAdvertisingPackageReceipt, getAdvertisingBankTransferQuote, initializeAdvertisingBankTransfer, verifyAdvertisingBankTransferReference } from "../services/advertisingPackagePayment";
+import { initializeAdvertisingPackagePayment, verifyAdvertisingPackagePayment, recoverAdvertisingPackagePayment, getAdvertisingPackageReceipt, getAdvertisingBankTransferQuote, initializeAdvertisingBankTransfer, verifyAdvertisingBankTransferReference, getPendingAdvertisingBankTransfer } from "../services/advertisingPackagePayment";
 
 // Resolve reporting through the same Cloudflare runtime configuration as checkout
 // and receipts. Production remains pinned to the canonical live IFSE service by
@@ -226,6 +226,17 @@ function NigerianBankTransferPayment({ campaign, onComplete }) {
   const [transfer, setTransfer] = useState(null);
   const [txRef, setTxRef] = useState("");
   const selected = advertising.find((item) => item.id === campaign.packageId && Number(item.usd) > 0);
+
+  useEffect(() => {
+    let active = true;
+    getPendingAdvertisingBankTransfer(campaign.id).then((result) => {
+      if (active && result.pending) {
+        setTransfer(result);
+        setTxRef(result.txRef);
+      }
+    }).catch((error) => console.warn("Pending advertiser bank transfer could not be restored:", error));
+    return () => { active = false; };
+  }, [campaign.id]);
 
   async function requestQuote() {
     if (!selected || !auth.currentUser || busy) return;
