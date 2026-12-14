@@ -26,20 +26,39 @@ function asDate(value) {
 }
 
 /**
+ * Return a safe, non-identifying reason why a canonical campaign cannot be
+ * projected. Keep this predicate aligned with buildCampaignDeliveryProjection.
+ */
+export function getCampaignDeliveryProjectionIneligibilityReason({ campaignId, campaign, now = new Date() }) {
+  if (!campaignId) return "missing_campaign_id";
+  if (!campaign || typeof campaign !== "object") return "invalid_campaign";
+  if (campaign.status !== "approved") return "status_not_approved";
+  if (campaign.contentApproved === false) return "content_not_approved";
+
+  const startAt = asDate(campaign.startAt);
+  if (!startAt) return "invalid_or_missing_start_at";
+  const endAt = asDate(campaign.endAt);
+  if (!endAt) return "invalid_or_missing_end_at";
+  if (endAt <= now) return "campaign_expired";
+
+  const packageId = String(campaign.packageId || "");
+  if (PAID_PACKAGES.has(packageId) && campaign.paymentStatus !== "paid") {
+    return "fixed_package_not_paid";
+  }
+  return null;
+}
+
+/**
  * Build a denormalized, query-oriented projection from the canonical campaign.
  * This is deliberately a pure function; lifecycle wiring and backfill are
  * separate reviewed steps. Canonical payment/moderation/schedule state wins.
  */
 export function buildCampaignDeliveryProjection({ campaignId, campaign, now = new Date() }) {
-  if (!campaignId || !campaign || typeof campaign !== "object") return null;
-  if (campaign.status !== "approved" || campaign.contentApproved === false) return null;
+  if (getCampaignDeliveryProjectionIneligibilityReason({ campaignId, campaign, now })) return null;
 
   const startAt = asDate(campaign.startAt);
   const endAt = asDate(campaign.endAt);
-  if (!startAt || !endAt || endAt <= now) return null;
-
   const packageId = String(campaign.packageId || "");
-  if (PAID_PACKAGES.has(packageId) && campaign.paymentStatus !== "paid") return null;
 
   const country = normalizeAdvertisingLocation(campaign.targeting?.country);
   const states = Array.isArray(campaign.targeting?.states)
