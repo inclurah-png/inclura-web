@@ -116,31 +116,22 @@ test("unpaid fixed-price approval waits for payment and never creates a delivery
   });
 });
 
-test("paid approval creates projection; pause and rejection remove it", async () => {
-  const { records, router } = fixture(campaign({ paymentStatus: "paid", status: "awaiting_payment" }));
+test("paid approved campaign is protected from arbitrary pause and rejection", async () => {
+  const { records, router } = fixture(campaign({
+    paymentStatus: "paid", contentApproved: true, status: "approved",
+  }));
   await withServer(router, async (url) => {
     const send = (status) => fetch(url, {
       method: "POST",
       headers: { "content-type": "application/json", authorization: "Bearer admin-token" },
       body: JSON.stringify({ campaignId, status }),
     });
-    let response = await send("approved");
-    assert.equal(response.status, 200);
-    assert.equal((await response.json()).projected, true);
-    assert.ok(records.has(`advertisementDeliveryProjections/${campaignId}`));
-
-    response = await send("paused");
-    assert.equal(response.status, 200);
-    assert.equal((await response.json()).projected, false);
-    assert.equal(records.has(`advertisementDeliveryProjections/${campaignId}`), false);
-
-    response = await send("approved");
-    assert.equal(response.status, 200);
-    assert.equal((await response.json()).projected, true);
-
-    response = await send("rejected");
-    assert.equal(response.status, 200);
-    assert.equal((await response.json()).projected, false);
-    assert.equal(records.has(`advertisementDeliveryProjections/${campaignId}`), false);
+    for (const status of ["paused", "rejected"]) {
+      const response = await send(status);
+      assert.equal(response.status, 409);
+      assert.equal((await response.json()).code, "PAID_APPROVED_CAMPAIGN_PROTECTED");
+      assert.equal(records.get(`advertisements/${campaignId}`).status, "approved");
+      assert.ok(records.has(`advertisementDeliveryProjections/${campaignId}`) === false);
+    }
   });
 });
