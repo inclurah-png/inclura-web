@@ -1033,6 +1033,19 @@ service cloud.firestore {
       allow read, write: if false;
     }
 
+
+    // Advertisers can read only their own appeal records; administrators can
+    // review the queue. Creation and status transitions remain server/admin-only.
+    match /advertisementAppeals/{appealId} {
+      allow get, list: if isActiveAccount()
+        && (resource.data.advertiserId == request.auth.uid || isVerifiedAdmin());
+      allow update: if isVerifiedAdmin()
+        && request.resource.data.diff(resource.data).affectedKeys()
+          .hasOnly(['status','reviewedBy','reviewedAt'])
+        && request.resource.data.status in ['reviewed','actioned','dismissed'];
+      allow create, delete: if false;
+    }
+
     match /adReports/{reportId} {
       allow get, list: if isVerifiedAdmin();
       allow update: if isVerifiedAdmin()
