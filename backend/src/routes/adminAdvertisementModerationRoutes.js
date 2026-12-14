@@ -4,6 +4,7 @@ import { syncCampaignDeliveryProjection } from "../services/advertisementDeliver
 
 const PACKAGE_IDS = new Set(["small", "local", "regional"]);
 const STATUSES = new Set(["approved", "rejected", "paused"]);
+const PAID_CAMPAIGN_EXCEPTION_TYPES = new Set(["safety_violation", "legal_order", "fraud", "payment_reversal"]);
 
 export function createAdminAdvertisementModerationRouter({
   authProvider = auth,
@@ -51,6 +52,18 @@ export function createAdminAdvertisementModerationRouter({
       const cpcUsd = Number(req.body?.cpcUsd || 0);
       const dailyBudgetUsd = Number(req.body?.dailyBudgetUsd || 0);
       const maxImpressions = Number(req.body?.maxImpressions || 0);
+      const exceptionType = String(req.body?.exceptionType || "");
+      const exceptionReason = String(req.body?.exceptionReason || "").trim();
+      const isProtectedPaidCampaign = ad.status === "approved" && ad.paymentStatus === "paid" && ad.contentApproved === true;
+      const isRestrictiveDecision = requestedStatus === "rejected" || requestedStatus === "paused";
+      if (isProtectedPaidCampaign && isRestrictiveDecision &&
+          (!PAID_CAMPAIGN_EXCEPTION_TYPES.has(exceptionType) || exceptionReason.length < 20 || exceptionReason.length > 2000)) {
+        return res.status(409).json({
+          success: false,
+          code: "PAID_APPROVED_CAMPAIGN_PROTECTED",
+          message: "A paid and approved campaign cannot be arbitrarily paused or rejected. A documented safety, legal, fraud, or payment-reversal exception with a 20–2,000 character reason is required."
+        });
+      }
 
       if (requestedStatus === "approved") {
         const start = ad.startAt?.toDate ? ad.startAt.toDate() : new Date(ad.startAt);
@@ -77,12 +90,28 @@ export function createAdminAdvertisementModerationRouter({
         if (!current.exists) throw new Error("Campaign not found.");
         const latest = current.data() || {};
         if (latest.advertiserId !== ad.advertiserId) throw new Error("Campaign changed during moderation. Refresh and retry.");
+        const latestIsProtected = latest.status === "approved" && latest.paymentStatus === "paid" && latest.contentApproved === true;
+        if (latestIsProtected && (requestedStatus === "rejected" || requestedStatus === "paused") &&
+            (!PAID_CAMPAIGN_EXCEPTION_TYPES.has(exceptionType) || exceptionReason.length < 20 || exceptionReason.length > 2000)) {
+          throw new Error("Paid and approved campaign protection applies. Refresh and provide a valid documented exception.");
+        }
+        if (latestIsProtected && (requestedStatus === "rejected" || requestedStatus === "paused")) {
+          const auditRef = db.collection("advertisementModerationAudit").doc();
+          tx.create(auditRef, {
+            campaignId, advertiserId: latest.advertiserId || "",
+            administratorId: decoded.uid, decision: requestedStatus,
+            exceptionType, reason: exceptionReason,
+            paymentStatus: latest.paymentStatus, priorStatus: latest.status,
+            createdAt: now,
+          });
+        }
         tx.update(campaignRef, {
           status: nextStatus,
           pausedBy: requestedStatus === "paused" ? "admin" : null,
           ...(packageCampaign && requestedStatus === "approved" ? { contentApproved: true } : {}),
           reviewedBy: decoded.uid,
           reviewedAt: now,
+          ...(isProtectedPaidCampaign && isRestrictiveDecision ? { moderationException: { type: exceptionType, reason: exceptionReason, administratorId: decoded.uid, recordedAt: now } } : {}),
           ...(!packageCampaign && requestedStatus === "approved" ? { approvedAt: now } : {}),
           cpmUsd: packageCampaign ? 0 : Math.max(0, cpmUsd),
           cpcUsd: packageCampaign ? 0 : Math.max(0, cpcUsd),
@@ -105,7 +134,7 @@ export function createAdminAdvertisementModerationRouter({
       console.error("Administrator advertisement moderation failed:", error?.message || error);
       const message = String(error?.message || "");
       if (message === "Campaign not found.") return res.status(404).json({ success: false, message });
-      if (message.includes("changed during moderation")) return res.status(409).json({ success: false, message });
+      if (message.includes("changed during moderation") || message.includes("Paid and approved campaign protection")) return res.status(409).json({ success: false, message });
       return res.status(503).json({ success: false, message: "The moderation decision or delivery-index synchronization could not be completed. Refresh before retrying." });
     }
   });
