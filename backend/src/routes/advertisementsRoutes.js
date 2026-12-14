@@ -340,7 +340,7 @@ router.post("/:adId/control", requireAdUser, async (req, res) => {
         throw new Error("Only an active campaign can be paused.");
       }
       if (action === "resume") {
-        if (campaign.status !== "paused") throw new Error("Only a paused campaign can be resumed.");
+        if (campaign.status !== "paused" || campaign.pausedBy !== "advertiser") throw new Error("Only a campaign paused by you can be resumed. Administrator pauses require administrator review.");
         if (campaign.contentApproved === false) throw new Error("This campaign needs administrator review before it can resume.");
         const start = asDate(campaign.startAt);
         const end = asDate(campaign.endAt);
@@ -354,7 +354,7 @@ router.post("/:adId/control", requireAdUser, async (req, res) => {
           if (!Number.isFinite(budget) || budget <= spent) throw new Error("The campaign budget has been exhausted.");
         }
       }
-      tx.update(campaignRef, { status: nextStatus, advertiserStatusUpdatedAt: now, updatedAt: now });
+      tx.update(campaignRef, { status: nextStatus, pausedBy: action === "pause" ? "advertiser" : null, advertiserStatusUpdatedAt: now, updatedAt: now });
     });
     const projection = await syncCampaignDeliveryProjection({ db, campaignId: adId, now });
     return res.status(200).json({
