@@ -1,6 +1,9 @@
 name: End-to-end advert inventory scale trial
 
 on:
+  push:
+    branches:
+      - test/end-to-end-advert-inventory-scale
   workflow_dispatch:
     inputs:
       inventory:
@@ -37,7 +40,7 @@ jobs:
           java-version: 21
       - name: Seed canonical campaigns and projections, then exercise real HTTP feed
         env:
-          AD_E2E_INVENTORY: ${{ inputs.inventory }}
+          AD_E2E_INVENTORY: ${{ inputs.inventory || '750000' }}
           AD_E2E_REQUESTS: "8"
           AD_E2E_CONCURRENCY: "8"
         run: >-
