@@ -56,3 +56,15 @@ export async function getAdvertisingPackageReceipt(campaignId) {
   }
   return result.receipt;
 }
+
+export function getAdvertisingBankTransferQuote(payload) {
+  return request("transfer-quote", payload);
+}
+
+export function initializeAdvertisingBankTransfer(payload) {
+  return request("bank-transfer/initialize", payload);
+}
+
+export function verifyAdvertisingBankTransferReference(payload) {
+  return request("bank-transfer/verify-reference", payload);
+}
