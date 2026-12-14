@@ -162,8 +162,7 @@ function createFixture() {
         }),
       };
     }
-    const transactionPath = address.split("/").pop();
-    if (transactionPath === "123456789") {
+    if (address.includes("/transactions/123456789/verify")) {
       return {
         ok: true,
         json: async () => ({
