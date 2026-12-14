@@ -216,7 +216,7 @@ router.post("/flutterwave/webhook", async (req, res) => {
           status: "approved", contentApproved: true, approvedAt: now,
           startAt: deliveryStart, endAt: deliveryEnd,
           paymentStatus: "paid", paymentId: transactionId, paymentReference: reference,
-          packagePriceUsd: Number(checkout.amount), paymentCurrency: String(payment.currency).toUpperCase(),
+          packagePriceUsd: Number(checkout.amount), pendingBankTransferTxRef: null, paymentCurrency: String(payment.currency).toUpperCase(),
           paymentAmount: Number(payment.amount), paymentMethod: checkout.paymentMethod || "card",
           paymentFxRate: checkout.fxRate || null, paymentBaseAmountNgn: checkout.gatewayCurrency === "NGN" ? Number(checkout.gatewayAmount) : null,
           paymentProviderFeeNgn: checkout.providerFeeNgn || 0, paymentTotalNgn: checkout.totalAmountNgn || null,
