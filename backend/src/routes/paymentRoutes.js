@@ -169,6 +169,7 @@ router.post("/flutterwave/webhook", async (req, res) => {
         payment.tx_ref === reference &&
         String(payment.currency || "").toUpperCase() === String(checkout.gatewayCurrency || checkout.currency || "").toUpperCase() &&
         Number.isFinite(Number(payment.amount)) && Math.abs(Number(payment.amount) - Number(checkout.gatewayAmount ?? checkout.amount)) <= 0.01 &&
+        (checkout.gatewayCurrency !== "NGN" || Math.abs(Number(payment.charged_amount ?? payment.amount) - Number(checkout.totalAmountNgn)) <= 1) &&
         String(payment.customer?.email || "").trim().toLowerCase() === String(checkout.customerEmail || "").trim().toLowerCase();
       if (!matches || checkout.gateway !== "flutterwave") {
         return res.status(409).json({ received: false, message: "Advertising payment did not match its server-created checkout." });
