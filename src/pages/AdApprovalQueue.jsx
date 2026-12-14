@@ -14,6 +14,8 @@ function AdApprovalQueue() {
   const [reports, setReports] = useState([]);
   const [loading, setLoading] = useState(false);
   const [rates, setRates] = useState({});
+  const [savingAdId, setSavingAdId] = useState("");
+  const [actionFeedback, setActionFeedback] = useState({});
 
   async function loadAds() {
     setLoading(true);
@@ -84,6 +86,10 @@ function AdApprovalQueue() {
   }
 
   async function setStatus(ad, status) {
+    if (savingAdId) return;
+    setSavingAdId(ad.id);
+    setActionFeedback((previous) => ({ ...previous, [ad.id]: status === "rejected" ? "Sending rejection…" : "Saving moderation decision…" }));
+    setError("");
     const current = rates[ad.id] || {};
     const cpmUsd = Number(current.cpmUsd || 0);
     const cpcUsd = Number(current.cpcUsd || 0);
@@ -95,18 +101,26 @@ function AdApprovalQueue() {
       const end = ad.endAt?.toDate?.();
       if (ad.type !== "text" && !String(ad.creativeUrl || "").startsWith("https://res.cloudinary.com/")) {
         setError("This campaign has no valid Cloudinary creative. Ask the advertiser to submit it again.");
+        setSavingAdId("");
+        setActionFeedback((previous) => ({ ...previous, [ad.id]: "" }));
         return;
       }
       if (!start || !end || end <= start || (!packageCampaign && end <= new Date())) {
         setError("A valid campaign schedule is required before approval.");
+        setSavingAdId("");
+        setActionFeedback((previous) => ({ ...previous, [ad.id]: "" }));
         return;
       }
       if (!packageCampaign && cpmUsd <= 0 && cpcUsd <= 0) {
         setError("Set a positive CPM or CPC rate in USD before approving this legacy budget-based campaign.");
+        setSavingAdId("");
+        setActionFeedback((previous) => ({ ...previous, [ad.id]: "" }));
         return;
       }
       if (!packageCampaign && (dailyBudgetUsd < 0 || dailyBudgetUsd > Number(ad.budget || 0))) {
         setError("The daily budget cap cannot be negative or exceed the total campaign budget.");
+        setSavingAdId("");
+        setActionFeedback((previous) => ({ ...previous, [ad.id]: "" }));
         return;
       }
     }
@@ -133,11 +147,15 @@ function AdApprovalQueue() {
       if (!response.ok || result.success !== true || result.deliveryProjectionSynced !== true) {
         throw new Error(result.message || "The moderation decision and delivery index could not be synchronized.");
       }
-      setError("");
+      setActionFeedback((previous) => ({ ...previous, [ad.id]: `Saved: ${result.status || status}.` }));
       await loadAds();
     } catch (saveError) {
       console.error("Advertisement moderation update failed:", saveError);
-      setError("The moderation decision could not be saved.");
+      const message = saveError?.message || "The moderation decision could not be saved.";
+      setActionFeedback((previous) => ({ ...previous, [ad.id]: `Not saved: ${message}` }));
+      setError(`Moderation failed: ${message}`);
+    } finally {
+      setSavingAdId("");
     }
   }
 
@@ -224,12 +242,13 @@ function AdApprovalQueue() {
                     </label>
                   </div>
                   )}
+                  {actionFeedback[ad.id] && <p role="status" aria-live="polite" style={{ color: actionFeedback[ad.id].startsWith("Not saved:") ? "#fecaca" : "#99f6e4", fontWeight: 600 }}>{actionFeedback[ad.id]}</p>}
                   <div style={{ display: "flex", gap: "10px", flexWrap: "wrap", marginTop: "14px" }}>
                     <button type="button" onClick={() => setStatus(ad, "approved")} disabled={Boolean(ad.packageId && ["awaiting_payment", "approved"].includes(ad.status))} style={{ ...approve, opacity: ad.packageId && ["awaiting_payment", "approved"].includes(ad.status) ? 0.55 : 1 }}>
                       {ad.packageId ? (ad.status === "awaiting_payment" ? "Awaiting advertiser payment" : ad.status === "approved" ? "Campaign activated" : "Clear for advertiser payment") : "Approve campaign"}
                     </button>
-                    <button type="button" onClick={() => setStatus(ad, "rejected")} style={reject}>Reject</button>
-                    <button type="button" onClick={() => setStatus(ad, "paused")} style={pause}>Pause</button>
+                    <button type="button" onClick={() => setStatus(ad, "rejected")} disabled={Boolean(savingAdId)} style={{ ...reject, opacity: savingAdId ? 0.6 : 1 }}>{savingAdId === ad.id ? "Saving…" : "Reject"}</button>
+                    <button type="button" onClick={() => setStatus(ad, "paused")} disabled={Boolean(savingAdId)} style={{ ...pause, opacity: savingAdId ? 0.6 : 1 }}>Pause</button>
                   </div>
                 </article>
               );
