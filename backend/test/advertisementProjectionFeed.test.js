@@ -116,6 +116,7 @@ test("partitioned feed queries four bounded partitions and returns only currentl
       c: active("c", 2),
       d: active("d", 3),
       unpaid: active("unpaid", 0),
+      stalePaused: active("stalePaused", 1),
     },
     campaigns: {
       a: campaign("a"),
@@ -123,6 +124,7 @@ test("partitioned feed queries four bounded partitions and returns only currentl
       c: campaign("c"),
       d: campaign("d"),
       unpaid: campaign("unpaid", { paymentStatus: "pending" }),
+      stalePaused: campaign("stalePaused", { status: "paused" }),
     },
     member: { country: "nigeria", state: "oyo" },
     hidden: ["c"],
@@ -140,6 +142,7 @@ test("partitioned feed queries four bounded partitions and returns only currentl
   assert.ok(result.advertisements.length <= 5);
   assert.ok(result.advertisements.every((ad) => ad.id !== "unpaid"));
   assert.ok(result.advertisements.every((ad) => ad.id !== "c"));
+  assert.ok(result.advertisements.every((ad) => ad.id !== "stalePaused"));
   assert.equal(docs.get("adUserPreferences/user-1/feedState/current").nextProjectionPartitionOffset, 4);
 });
 
