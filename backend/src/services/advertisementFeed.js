@@ -38,6 +38,9 @@ export function campaignRotationOffset(uid, day, count) {
 }
 
 export function isEligibleCampaign(ad, { uid, hidden, now, dayKey, memberCountry, memberState }) {
+  // Recheck canonical moderation state on every feed read. A stale projection
+  // must never make a paused, rejected, or pending campaign deliverable.
+  if (ad.status !== "approved") return false;
   if (ad.advertiserId === uid || hidden.has(ad.id) || ad.contentApproved === false) return false;
   if (!ad.title || !ad.description || !["image", "video", "text"].includes(ad.type)) return false;
   if (ad.type !== "text" && !String(ad.creativeUrl || "").startsWith("https://res.cloudinary.com/")) return false;
