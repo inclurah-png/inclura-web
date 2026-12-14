@@ -247,6 +247,7 @@ router.post("/bank-transfer/initialize", limitPaymentVerification, async (req, r
       expiresAt: authorization.account_expiration || null,
     };
     await checkoutRef.set({ transfer, transferInitializedAt: new Date() }, { merge: true });
+    await campaignRef.set({ pendingBankTransferTxRef: txRef, updatedAt: new Date() }, { merge: true });
     return res.status(200).json({
       success: true, txRef, campaignId, packageId,
       packagePriceUsd: checkout.packagePriceUsd, fxRate: checkout.fxRate,
@@ -257,6 +258,39 @@ router.post("/bank-transfer/initialize", limitPaymentVerification, async (req, r
     const status = Number.isInteger(error.status) ? error.status : 500;
     if (status === 500) console.error("Advertising bank-transfer initialization failed:", error);
     return fail(res, status, status === 500 ? "Bank-transfer details could not be generated." : error.message);
+  }
+});
+
+
+router.get("/bank-transfer/pending/:campaignId", limitPaymentVerification, async (req, res) => {
+  try {
+    const { decoded } = await verifiedUser(req);
+    const campaignId = String(req.params?.campaignId || "");
+    if (!/^[A-Za-z0-9_-]{10,150}$/.test(campaignId)) return fail(res, 400, "A valid campaign reference is required.");
+    const db = firestoreProvider();
+    const campaignSnapshot = await db.collection("advertisements").doc(campaignId).get();
+    if (!campaignSnapshot.exists) return fail(res, 404, "Advertising campaign not found.");
+    const campaign = campaignSnapshot.data() || {};
+    if (campaign.advertiserId !== decoded.uid) return fail(res, 403, "This campaign belongs to another advertiser.");
+    const txRef = String(campaign.pendingBankTransferTxRef || "");
+    if (!txRef) return res.status(200).json({ success: true, pending: false });
+    const checkoutSnapshot = await db.collection("advertisingPackageCheckouts").doc(txRef).get();
+    if (!checkoutSnapshot.exists) return res.status(200).json({ success: true, pending: false });
+    const checkout = checkoutSnapshot.data() || {};
+    if (checkout.userId !== decoded.uid || checkout.campaignId !== campaignId ||
+        checkout.paymentMethod !== "bank_transfer" || checkout.paymentStatus !== "pending" || !checkout.transfer) {
+      return res.status(200).json({ success: true, pending: false });
+    }
+    return res.status(200).json({
+      success: true, pending: true, txRef, campaignId, packageId: checkout.packageId,
+      packagePriceUsd: checkout.packagePriceUsd, fxRate: checkout.fxRate,
+      baseAmountNgn: checkout.gatewayAmount, providerFeeNgn: checkout.providerFeeNgn,
+      totalAmountNgn: checkout.totalAmountNgn, currency: "NGN", transfer: checkout.transfer,
+    });
+  } catch (error) {
+    const status = Number.isInteger(error.status) ? error.status : 500;
+    if (status === 500) console.error("Pending advertising bank-transfer lookup failed:", error);
+    return fail(res, status, status === 500 ? "The pending transfer could not be retrieved." : error.message);
   }
 });
 
@@ -614,7 +648,7 @@ router.post("/verify", limitPaymentVerification, async (req, res) => {
         status: "approved", contentApproved: true, approvedAt: now,
         startAt: deliveryStart, endAt: deliveryEnd,
         paymentStatus: "paid", paymentId: transactionId, paymentReference: txRef,
-        packagePriceUsd: Number(selected.usd),
+        packagePriceUsd: Number(selected.usd), pendingBankTransferTxRef: null,
         paymentCurrency: String(payment.currency || "USD").toUpperCase(),
         paymentAmount: Number(payment.amount), paymentMethod: checkout.paymentMethod || "card",
         paymentFxRate: checkout.fxRate || null, paymentBaseAmountNgn: checkout.gatewayCurrency === "NGN" ? Number(checkout.gatewayAmount) : null,
