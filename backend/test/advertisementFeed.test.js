@@ -5,6 +5,8 @@ import { asDate, campaignFairnessScore, campaignRotationOffset, FEED_PAGE_SIZE, 
 const now = new Date("2026-12-07T14:00:00.000Z");
 const dayKey = "2026-12-07";
 const baseCampaign = {
+  // The production feed now requires current canonical moderation approval.
+  status: "approved",
   id: "campaign-1",
   advertiserId: "advertiser-1",
   title: "Campaign",
