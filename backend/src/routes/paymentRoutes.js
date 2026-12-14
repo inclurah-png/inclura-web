@@ -3,6 +3,7 @@ import { timingSafeEqual } from "node:crypto";
 import { limitPaymentVerification } from "../middleware/passkeyRateLimit.js";
 import { auth, firestore } from "../config/firebaseAdmin.js";
 import { assertAdvertisingCheckoutLock } from "../services/advertisingPackageCheckoutLock.js";
+import { syncCampaignDeliveryProjection } from "../services/advertisementDeliveryProjection.js";
 import creator from "../../../src/config/pricing/creator.js";
 import group from "../../../src/config/pricing/group.js";
 import organization from "../../../src/config/pricing/organization.js";
@@ -231,7 +232,13 @@ router.post("/flutterwave/webhook", async (req, res) => {
           userId: checkout.userId, paymentStatus: "paid", transactionId, paidAt: now, updatedAt: now,
         }, { merge: true });
       });
-      return res.status(200).json({ received: true, verified: true, advertisingPackage: true });
+      try {
+        await syncCampaignDeliveryProjection({ db: database, campaignId: checkout.campaignId, now });
+      } catch (projectionError) {
+        console.error("Webhook advertising delivery projection sync failed:", projectionError?.message || projectionError);
+        return res.status(503).json({ received: true, verified: true, projectionSynced: false });
+      }
+      return res.status(200).json({ received: true, verified: true, advertisingPackage: true, projectionSynced: true });
     }
 
     const pendingRef = database.collection("flutterwavePendingPayments").doc(reference);
