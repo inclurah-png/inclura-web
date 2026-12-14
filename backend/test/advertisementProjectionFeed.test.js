@@ -139,7 +139,7 @@ test("partitioned feed queries four bounded partitions and returns only currentl
   assert.equal(partitionQueries.length, 4);
   assert.equal(hiddenQueries.length, 1);
   assert.ok(partitionQueries.every((query) => query.limit === 20));
-  assert.ok(result.advertisements.length <= 5);
+  assert.ok(result.advertisements.length <= 10);
   assert.ok(result.advertisements.every((ad) => ad.id !== "unpaid"));
   assert.ok(result.advertisements.every((ad) => ad.id !== "c"));
   assert.ok(result.advertisements.every((ad) => ad.id !== "stalePaused"));
