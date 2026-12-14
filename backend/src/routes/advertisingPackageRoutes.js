@@ -176,8 +176,9 @@ router.post("/bank-transfer/initialize", limitPaymentVerification, async (req, r
     if (!quoteSnapshot.exists) return fail(res, 404, "The bank-transfer quote was not found. Request a new quote.");
     const quote = quoteSnapshot.data() || {};
     const now = new Date();
+    const quoteExpiry = quote.expiresAt?.toDate ? quote.expiresAt.toDate() : new Date(quote.expiresAt);
     if (quote.userId !== decoded.uid || quote.campaignId !== campaignId || quote.packageId !== packageId ||
-        quote.status !== "quoted" || !quote.expiresAt || new Date(quote.expiresAt).getTime() <= now.getTime() ||
+        quote.status !== "quoted" || !quote.expiresAt || !Number.isFinite(quoteExpiry.getTime()) || quoteExpiry.getTime() <= now.getTime() ||
         String(quote.customerEmail || "").trim().toLowerCase() !== String(record.email || "").trim().toLowerCase()) {
       return fail(res, 409, "This bank-transfer quote has expired or no longer matches this campaign. Request a new quote.");
     }
