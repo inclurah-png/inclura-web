@@ -456,13 +456,9 @@ test("Nigerian bank transfer quotes, generates temporary account, verifies NGN s
     transactionId: null,
     verifiedByServer: false,
   });
-  fixture.records.set(lockKey, {
-    txRef,
-    campaignId,
-    packageId: "small",
-    userId: uid,
-    paymentStatus: "pending",
-  });
+  // The prior paid checkout's lock belongs to its original txRef; remove it so
+  // this test can exercise a separate, fresh bank-transfer checkout.
+  fixture.records.delete(lockKey);
   fixture.records.delete(`advertisingPackagePayments/${transactionId}`);
   fixture.records.delete(`advertisementDeliveryProjections/${campaignId}`);
   const headers = { "content-type": "application/json", authorization: "Bearer integration-user-token" };
