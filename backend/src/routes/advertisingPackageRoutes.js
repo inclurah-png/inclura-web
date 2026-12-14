@@ -110,7 +110,7 @@ router.post("/transfer-quote", limitPaymentVerification, async (req, res) => {
     const fx = await fxResponse.json().catch(() => ({}));
     const rate = Number(fx?.rates?.NGN);
     if (!fxResponse.ok || fx?.result !== "success" || !Number.isFinite(rate) || rate <= 0) {
-      return fail(res, 503, "A live USD-to-NGN exchange rate is unavailable. No payment was initiated.");
+      return fail(res, 503, "A current USD-to-NGN exchange rate is unavailable. No payment was initiated.");
     }
     const baseAmountNgn = Math.round(Number(selected.usd) * rate);
     const feeUrl = new URL("https://api.flutterwave.com/v3/transactions/fee");
@@ -600,6 +600,7 @@ router.post("/verify", limitPaymentVerification, async (req, res) => {
         payment.status !== "successful" || payment.tx_ref !== txRef ||
         String(payment.currency || "").toUpperCase() !== String(checkout.gatewayCurrency || "USD").toUpperCase() ||
         !Number.isFinite(Number(payment.amount)) || Math.abs(Number(payment.amount) - Number(checkout.gatewayAmount ?? selected.usd)) > 0.01 ||
+        (checkout.gatewayCurrency === "NGN" && Math.abs(Number(payment.charged_amount ?? payment.amount) - Number(checkout.totalAmountNgn)) > 1) ||
         !accountEmail || paidEmail !== accountEmail) {
       return fail(res, 402, "Flutterwave could not verify a matching payment for this package.");
     }
