@@ -56,3 +56,30 @@ export async function getAdvertisingPackageReceipt(campaignId) {
   }
   return result.receipt;
 }
+
+export function getAdvertisingBankTransferQuote(payload) {
+  return request("transfer-quote", payload);
+}
+
+export function initializeAdvertisingBankTransfer(payload) {
+  return request("bank-transfer/initialize", payload);
+}
+
+export function verifyAdvertisingBankTransferReference(payload) {
+  return request("bank-transfer/verify-reference", payload);
+}
+
+export async function getPendingAdvertisingBankTransfer(campaignId) {
+  const user = auth.currentUser;
+  if (!user) throw new Error("Please sign in again to retrieve your bank-transfer details.");
+  const token = await user.getIdToken();
+  const apiUrl = await getIFSEApiUrl();
+  const response = await fetch(`${apiUrl}/api/advertising-packages/bank-transfer/pending/${encodeURIComponent(campaignId)}`, {
+    method: "GET",
+    headers: { Authorization: `Bearer ${token}` },
+    cache: "no-store",
+  });
+  const result = await response.json().catch(() => ({}));
+  if (!response.ok || result.success !== true) throw new Error(result.message || "Pending transfer details could not be retrieved.");
+  return result;
+}

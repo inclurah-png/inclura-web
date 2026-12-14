@@ -29,9 +29,9 @@ export function buildVerifiedAdvertisingReceipt({ campaign, payment, checkout, l
       lock.paymentStatus !== "paid" || lock.transactionId !== transactionId ||
       lock.userId !== decoded.uid || lock.campaignId !== campaignId ||
       lock.packageId !== campaign.packageId || lock.txRef !== txRef ||
-      String(payment.currency || "").toUpperCase() !== "USD" ||
+      String(payment.currency || "").toUpperCase() !== String(checkout.gatewayCurrency || "USD").toUpperCase() ||
       !Number.isFinite(Number(payment.amount)) ||
-      Math.abs(Number(payment.amount) - Number(selected.usd)) > 0.01 ||
+      Math.abs(Number(payment.amount) - Number(checkout.gatewayAmount ?? selected.usd)) > 0.01 ||
       Number(campaign.packagePriceUsd) !== Number(selected.usd) ||
       !accountEmail || String(checkout.customerEmail || "").trim().toLowerCase() !== accountEmail) {
     fail("The payment records do not match this advertiser, campaign and package.");
@@ -50,8 +50,15 @@ export function buildVerifiedAdvertisingReceipt({ campaign, payment, checkout, l
     campaignTitle: String(campaign.title || "Advertising campaign").slice(0, 200),
     packageName: String(selected.name || selected.id),
     packageDuration: String(selected.duration || ""),
-    amount: Number(payment.amount),
+    amount: Number(checkout.amount),
     currency: "USD",
+    paymentAmount: Number(payment.amount),
+    paymentCurrency: String(payment.currency || "USD").toUpperCase(),
+    paymentMethod: checkout.paymentMethod || "card",
+    fxRate: checkout.fxRate || null,
+    baseAmountNgn: checkout.gatewayCurrency === "NGN" ? Number(checkout.gatewayAmount) : null,
+    providerFeeNgn: Number(checkout.providerFeeNgn || 0),
+    totalAmountNgn: Number(checkout.totalAmountNgn || 0),
     paymentProvider: "Flutterwave",
     transactionId: String(transactionId),
     paymentReference: txRef,

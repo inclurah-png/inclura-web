@@ -118,22 +118,56 @@ function createFixture() {
     verifyIdToken: async () => ({ uid, email, email_verified: true }),
     getUser: async () => ({ uid, email, displayName: "Buyer", disabled: false }),
   };
-  const fetchImpl = async (url) => {
+  const fetchImpl = async (url, options = {}) => {
     const address = String(url);
-    if (address.includes("verify_by_reference")) {
-      assert.match(address, /tx_ref=INCLURA_CHECKOUT_12345/);
+    if (address === "https://open.er-api.com/v6/latest/USD") {
+      return { ok: true, json: async () => ({ result: "success", time_last_update_utc: "test rate", rates: { NGN: 1500 } }) };
+    }
+    if (address.includes("/v3/transactions/fee")) {
+      return { ok: true, json: async () => ({ status: "success", data: { charge_amount: 75000, fee: 1500 } }) };
+    }
+    if (address.includes("/v3/charges?type=bank_transfer")) {
+      const body = JSON.parse(options.body || "{}");
+      assert.equal(body.currency, "NGN");
+      assert.equal(body.amount, 73500);
       return {
         ok: true,
         json: async () => ({
           status: "success",
-          data: {
-            id: Number(transactionId),
-            tx_ref: txRef,
-            status: "successful",
-            amount: 49,
-            currency: "USD",
-            customer: { email },
-          },
+          meta: { authorization: {
+            transfer_account: "0123456789", transfer_bank: "Flutterwave Test Bank",
+            transfer_amount: 75000, transfer_reference: "TRANSFER-REFERENCE-1",
+            account_expiration: new Date(Date.now() + 3600000).toISOString(),
+          } },
+        }),
+      };
+    }
+    if (address.includes("verify_by_reference")) {
+      const lookupUrl = new URL(address);
+      const reference = lookupUrl.searchParams.get("tx_ref");
+      if (reference === "INCLURA_CHECKOUT_12345") {
+        return {
+          ok: true,
+          json: async () => ({
+            status: "success",
+            data: { id: Number(transactionId), tx_ref: txRef, status: "successful", amount: 49, currency: "USD", customer: { email } },
+          }),
+        };
+      }
+      return {
+        ok: true,
+        json: async () => ({
+          status: "success",
+          data: { id: 123456789, tx_ref: reference, status: "successful", amount: 73500, charged_amount: 75000, currency: "NGN", customer: { email } },
+        }),
+      };
+    }
+    if (address.includes("/transactions/123456789/verify")) {
+      return {
+        ok: true,
+        json: async () => ({
+          status: "success",
+          data: { id: 123456789, tx_ref: "INCLURA_BANK_TRANSFER_12345", status: "successful", amount: 73500, charged_amount: 75000, currency: "NGN", customer: { email } },
         }),
       };
     }
@@ -142,14 +176,7 @@ function createFixture() {
       ok: true,
       json: async () => ({
         status: "success",
-        data: {
-          id: Number(transactionId),
-          tx_ref: txRef,
-          status: "successful",
-          amount: 49,
-          currency: "USD",
-          customer: { email },
-        },
+        data: { id: Number(transactionId), tx_ref: txRef, status: "successful", amount: 49, currency: "USD", customer: { email } },
       }),
     };
   };
@@ -403,4 +430,94 @@ test("receipt HTTP route rejects a missing paid checkout lock", async () => {
   } finally {
     if (original) fixture.records.set(key, original);
   }
+});
+
+
+test("Nigerian bank transfer quotes, generates temporary account, verifies NGN settlement and issues USD-priced receipt", async () => {
+  // Earlier HTTP tests intentionally paid the shared fixture to exercise receipt
+  // recovery and replay. Reset its canonical campaign and checkout records so this
+  // independent bank-transfer test starts from a genuinely unpaid, reviewed state.
+  const campaignKey = `advertisements/${campaignId}`;
+  const checkoutKey = `advertisingPackageCheckouts/${txRef}`;
+  const lockKey = `advertisingPackageCheckoutLocks/${campaignId}`;
+  const campaign = fixture.records.get(campaignKey);
+  fixture.records.set(campaignKey, {
+    ...campaign,
+    status: "awaiting_payment",
+    contentApproved: true,
+    paymentStatus: "pending",
+    paymentId: null,
+    paymentReference: null,
+    pendingBankTransferTxRef: null,
+  });
+  fixture.records.set(checkoutKey, {
+    ...fixture.records.get(checkoutKey),
+    paymentStatus: "pending",
+    transactionId: null,
+    verifiedByServer: false,
+  });
+  // The prior paid checkout's lock belongs to its original txRef; remove it so
+  // this test can exercise a separate, fresh bank-transfer checkout.
+  fixture.records.delete(lockKey);
+  fixture.records.delete(`advertisingPackagePayments/${transactionId}`);
+  fixture.records.delete(`advertisementDeliveryProjections/${campaignId}`);
+  const headers = { "content-type": "application/json", authorization: "Bearer integration-user-token" };
+  const quoteResponse = await fetch(`${baseUrl}/transfer-quote`, {
+    method: "POST", headers, body: JSON.stringify({ campaignId, packageId: "small" }),
+  });
+  assert.equal(quoteResponse.status, 200);
+  const quote = await quoteResponse.json();
+  assert.equal(quote.packagePriceUsd, 49);
+  assert.equal(quote.fxRate, 1500);
+  assert.equal(quote.baseAmountNgn, 73500);
+  assert.equal(quote.providerFeeNgn, 1500);
+  assert.equal(quote.totalAmountNgn, 75000);
+
+  const bankTxRef = "INCLURA_BANK_TRANSFER_12345";
+  const initializeResponse = await fetch(`${baseUrl}/bank-transfer/initialize`, {
+    method: "POST", headers,
+    body: JSON.stringify({ campaignId, packageId: "small", quoteId: quote.quoteId, txRef: bankTxRef }),
+  });
+  assert.equal(initializeResponse.status, 200);
+  const initialized = await initializeResponse.json();
+  assert.equal(initialized.transfer.accountNumber, "0123456789");
+  assert.equal(initialized.transfer.bank, "Flutterwave Test Bank");
+  assert.equal(initialized.totalAmountNgn, 75000);
+
+  const pendingResponse = await fetch(`${baseUrl}/bank-transfer/pending/${campaignId}`, { headers });
+  assert.equal(pendingResponse.status, 200);
+  const pending = await pendingResponse.json();
+  assert.equal(pending.pending, true);
+  assert.equal(pending.txRef, bankTxRef);
+
+  const lookupResponse = await fetch(`${baseUrl}/bank-transfer/verify-reference`, {
+    method: "POST", headers, body: JSON.stringify({ txRef: bankTxRef }),
+  });
+  assert.equal(lookupResponse.status, 200);
+  const lookup = await lookupResponse.json();
+  assert.equal(lookup.transactionId, "123456789");
+
+  const verifyResponse = await fetch(`${baseUrl}/verify`, {
+    method: "POST", headers,
+    body: JSON.stringify({ campaignId, packageId: "small", txRef: bankTxRef, transactionId: lookup.transactionId }),
+  });
+  assert.equal(verifyResponse.status, 200);
+  assert.equal((await verifyResponse.json()).verified, true);
+
+  const receiptResponse = await fetch(`${baseUrl}/receipt/${campaignId}`, {
+    headers: { authorization: "Bearer integration-user-token" },
+  });
+  assert.equal(receiptResponse.status, 200);
+  const receipt = (await receiptResponse.json()).receipt;
+  assert.equal(receipt.amount, 49);
+  assert.equal(receipt.currency, "USD");
+  assert.equal(receipt.paymentCurrency, "NGN");
+  assert.equal(receipt.paymentAmount, 73500);
+  assert.equal(receipt.totalAmountNgn, 75000);
+  assert.equal(receipt.fxRate, 1500);
+
+  const paidCampaign = fixture.records.get(`advertisements/${campaignId}`);
+  assert.equal(paidCampaign.paymentStatus, "paid");
+  assert.equal(paidCampaign.paymentMethod, "bank_transfer");
+  assert.equal(fixture.records.get(`advertisingPackageCheckoutLocks/${campaignId}`).paymentStatus, "paid");
 });
