@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import {
   AD_DELIVERY_PARTITIONS,
   buildCampaignDeliveryProjection,
+  getCampaignDeliveryProjectionIneligibilityReason,
   campaignDeliveryPartition,
   syncCampaignDeliveryProjection,
 } from "../src/services/advertisementDeliveryProjection.js";
@@ -174,4 +175,21 @@ test("campaign expiry removes an existing delivery projection at the expiry boun
   assert.deepEqual(result, { projected: false, reason: "not_deliverable" });
   assert.equal(documents.has("advertisementDeliveryProjections/expired"), false);
   assert.equal(documents.has("advertisements/expired"), true);
+});
+
+test("projection diagnostics identify each ineligibility reason without changing eligibility", () => {
+  const cases = [
+    [{ ...base, status: "pending" }, "status_not_approved"],
+    [{ ...base, contentApproved: false }, "content_not_approved"],
+    [{ ...base, startAt: null }, "invalid_or_missing_start_at"],
+    [{ ...base, endAt: "not-a-date" }, "invalid_or_missing_end_at"],
+    [{ ...base, endAt: new Date("2026-12-10T11:00:00Z") }, "campaign_expired"],
+    [{ ...base, paymentStatus: "pending" }, "fixed_package_not_paid"],
+  ];
+  for (const [campaign, reason] of cases) {
+    assert.equal(getCampaignDeliveryProjectionIneligibilityReason({ campaignId: "diagnostic", campaign, now }), reason);
+    assert.equal(buildCampaignDeliveryProjection({ campaignId: "diagnostic", campaign, now }), null);
+  }
+  assert.equal(getCampaignDeliveryProjectionIneligibilityReason({ campaignId: "diagnostic", campaign: base, now }), null);
+  assert.equal(getCampaignDeliveryProjectionIneligibilityReason({ campaignId: "", campaign: base, now }), "missing_campaign_id");
 });
