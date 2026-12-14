@@ -167,8 +167,8 @@ router.post("/flutterwave/webhook", async (req, res) => {
       const matches = verifyResponse.ok && verification.status === "success" &&
         String(payment.id) === transactionId && payment.status === "successful" &&
         payment.tx_ref === reference &&
-        String(payment.currency || "").toUpperCase() === String(checkout.currency || "").toUpperCase() &&
-        Number.isFinite(Number(payment.amount)) && Math.abs(Number(payment.amount) - Number(checkout.amount)) <= 0.01 &&
+        String(payment.currency || "").toUpperCase() === String(checkout.gatewayCurrency || checkout.currency || "").toUpperCase() &&
+        Number.isFinite(Number(payment.amount)) && Math.abs(Number(payment.amount) - Number(checkout.gatewayAmount ?? checkout.amount)) <= 0.01 &&
         String(payment.customer?.email || "").trim().toLowerCase() === String(checkout.customerEmail || "").trim().toLowerCase();
       if (!matches || checkout.gateway !== "flutterwave") {
         return res.status(409).json({ received: false, message: "Advertising payment did not match its server-created checkout." });
@@ -202,6 +202,9 @@ router.post("/flutterwave/webhook", async (req, res) => {
           transaction.create(packagePaymentRef, {
             userId: checkout.userId, campaignId: checkout.campaignId, packageId: checkout.packageId,
             txRef: reference, transactionId, amount: Number(payment.amount), currency: String(payment.currency).toUpperCase(),
+            paymentMethod: checkout.paymentMethod || "card", packagePriceUsd: Number(checkout.amount),
+            fxRate: checkout.fxRate || null, baseAmountNgn: checkout.gatewayCurrency === "NGN" ? Number(checkout.gatewayAmount) : null,
+            providerFeeNgn: checkout.providerFeeNgn || 0, totalAmountNgn: checkout.totalAmountNgn || null,
             paymentStatus: "paid", gateway: "flutterwave", verifiedByServer: true, createdAt: now,
           });
         }
@@ -213,7 +216,11 @@ router.post("/flutterwave/webhook", async (req, res) => {
           status: "approved", contentApproved: true, approvedAt: now,
           startAt: deliveryStart, endAt: deliveryEnd,
           paymentStatus: "paid", paymentId: transactionId, paymentReference: reference,
-          packagePriceUsd: Number(checkout.amount), paidAt: now, updatedAt: now,
+          packagePriceUsd: Number(checkout.amount), paymentCurrency: String(payment.currency).toUpperCase(),
+          paymentAmount: Number(payment.amount), paymentMethod: checkout.paymentMethod || "card",
+          paymentFxRate: checkout.fxRate || null, paymentBaseAmountNgn: checkout.gatewayCurrency === "NGN" ? Number(checkout.gatewayAmount) : null,
+          paymentProviderFeeNgn: checkout.providerFeeNgn || 0, paymentTotalNgn: checkout.totalAmountNgn || null,
+          paidAt: now, updatedAt: now,
         }, { merge: true });
         transaction.set(advertisingCheckoutRef, {
           paymentStatus: "paid", transactionId, verifiedByServer: true, paidAt: now,
