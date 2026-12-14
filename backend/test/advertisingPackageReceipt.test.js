@@ -86,3 +86,35 @@ test("rejects a campaign whose stored payment reference differs from the receipt
   args.campaign.paymentReference = "INCLURA_AD_different_checkout";
   assert.throws(() => buildVerifiedAdvertisingReceipt(args), /verified successful payment is required/);
 });
+
+test("issues an itemized USD-priced receipt for a verified NGN bank transfer", () => {
+  const { args } = input();
+  args.checkout.gatewayCurrency = "NGN";
+  args.checkout.gatewayAmount = 78000;
+  args.checkout.paymentMethod = "bank_transfer";
+  args.checkout.fxRate = 1591.8367;
+  args.checkout.providerFeeNgn = 1560;
+  args.checkout.totalAmountNgn = 79560;
+  args.payment.currency = "NGN";
+  args.payment.amount = 78000;
+  const receipt = buildVerifiedAdvertisingReceipt(args);
+  assert.equal(receipt.amount, 49);
+  assert.equal(receipt.currency, "USD");
+  assert.equal(receipt.paymentCurrency, "NGN");
+  assert.equal(receipt.paymentMethod, "bank_transfer");
+  assert.equal(receipt.baseAmountNgn, 78000);
+  assert.equal(receipt.providerFeeNgn, 1560);
+  assert.equal(receipt.totalAmountNgn, 79560);
+  assert.equal(receipt.fxRate, 1591.8367);
+});
+
+test("rejects an NGN receipt whose verified payment amount differs from the locked checkout", () => {
+  const { args } = input();
+  args.checkout.gatewayCurrency = "NGN";
+  args.checkout.gatewayAmount = 78000;
+  args.checkout.paymentMethod = "bank_transfer";
+  args.checkout.totalAmountNgn = 79560;
+  args.payment.currency = "NGN";
+  args.payment.amount = 77000;
+  assert.throws(() => buildVerifiedAdvertisingReceipt(args), /do not match/);
+});
