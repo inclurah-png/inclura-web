@@ -206,6 +206,7 @@ try {
   process.stdout.write("FIRESTORE_ADVERT_INVENTORY_SCALE_REPORT\n");
   process.stdout.write(JSON.stringify(report, null, 2) + "\n");
   if (!report.success) process.exitCode = 1;
+  }
 } finally {
   await app.delete();
 }
