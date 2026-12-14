@@ -139,7 +139,7 @@ test("partitioned feed queries four bounded partitions and returns only currentl
   assert.equal(partitionQueries.length, 4);
   assert.equal(hiddenQueries.length, 1);
   assert.ok(partitionQueries.every((query) => query.limit === 20));
-  assert.ok(result.advertisements.length <= 5);
+  assert.ok(result.advertisements.length <= 10);
   assert.ok(result.advertisements.every((ad) => ad.id !== "unpaid"));
   assert.ok(result.advertisements.every((ad) => ad.id !== "c"));
   assert.ok(result.advertisements.every((ad) => ad.id !== "stalePaused"));
@@ -152,7 +152,7 @@ test("partitioned feed does not advance past an eligible campaign that was not s
   const end = new Date("2026-12-13T00:00:00.000Z");
   const projections = {};
   const campaigns = {};
-  for (let index = 0; index < 7; index += 1) {
+  for (let index = 0; index < 12; index += 1) {
     const id = "campaign-" + index;
     projections[id] = { campaignId: id, partition: index >= 4 ? 0 : index, startAt: date, endAt: end };
     campaigns[id] = {
@@ -162,7 +162,8 @@ test("partitioned feed does not advance past an eligible campaign that was not s
     };
   }
   const { db, docs } = makeDb({ projections, campaigns });
-  await getPartitionedAdvertisementFeed({ db, uid: "user-1", now });
+  const result = await getPartitionedAdvertisementFeed({ db, uid: "user-1", now });
+  assert.equal(result.advertisements.length, 10);
   const state = docs.get("adUserPreferences/user-1/feedState/current");
   assert.ok(state.projectionPartitionCursors["0"]);
 });

@@ -54,12 +54,52 @@ function campaignRotationOffset(uid, day, count) {
   return (hash >>> 0) % count;
 }
 
+router.get("/preferences", requireAdUser, async (req, res) => {
+  try {
+    const snapshot = await firestoreProvider().collection("adUserPreferences")
+      .doc(req.adUser.uid).get();
+    const preferences = snapshot.exists ? snapshot.data() || {} : {};
+    return res.status(200).json({
+      success: true,
+      allowSponsored: preferences.allowSponsored !== false,
+    });
+  } catch (error) {
+    console.error("Sponsored-post preferences load failed:", error?.message || error);
+    return res.status(500).json({ success: false, message: "Advertising preferences are temporarily unavailable." });
+  }
+});
+
+router.post("/preferences", requireAdUser, async (req, res) => {
+  try {
+    if (typeof req.body?.allowSponsored !== "boolean") {
+      return res.status(400).json({ success: false, message: "Choose whether to allow sponsored posts." });
+    }
+    await firestoreProvider().collection("adUserPreferences").doc(req.adUser.uid)
+      .set({ allowSponsored: req.body.allowSponsored, updatedAt: new Date() }, { merge: true });
+    return res.status(200).json({ success: true, allowSponsored: req.body.allowSponsored });
+  } catch (error) {
+    console.error("Sponsored-post preferences update failed:", error?.message || error);
+    return res.status(500).json({ success: false, message: "Your advertising preference could not be saved." });
+  }
+});
+
 router.get("/feed", requireAdUser, async (req, res) => {
   try {
     const db = firestoreProvider();
     const uid = req.adUser.uid;
     const now = new Date();
     const dayKey = now.toISOString().slice(0, 10);
+    const memberPreferences = await db.collection("adUserPreferences").doc(uid).get();
+    if (memberPreferences.exists && memberPreferences.data()?.allowSponsored === false) {
+      return res.status(200).json({
+        success: true,
+        advertisements: [],
+        serverNow: now.toISOString(),
+        deliverySource: "member_preference",
+        partitionsScanned: [],
+        candidatesScanned: 0,
+      });
+    }
 
     // Enable only after projection indexes are deployed and the existing
     // campaign inventory has been backfilled. If the projection query fails,
@@ -192,7 +232,7 @@ router.get("/feed", requireAdUser, async (req, res) => {
       ? [...campaigns.slice(rotation), ...campaigns.slice(0, rotation)]
       : [];
     const responseServerNow = Date.now();
-    const responseAds = rotatedCampaigns.slice(0, 5)
+    const responseAds = rotatedCampaigns.slice(0, FEED_PAGE_SIZE)
       .map((ad) => ({
         id: ad.id,
         title: ad.title,
@@ -223,6 +263,10 @@ router.post("/:adId/events", requireAdUser, async (req, res) => {
     const uid = req.adUser.uid;
     const now = new Date();
     const day = now.toISOString().slice(0, 10);
+    const memberPreferences = await db.collection("adUserPreferences").doc(uid).get();
+    if (memberPreferences.exists && memberPreferences.data()?.allowSponsored === false) {
+      return res.status(200).json({ success: true, recorded: false, reason: "member_opted_out" });
+    }
     // Fixed-price packages use distributed counters. This path has no delivery quota.
     const packageResult = await recordPaidPackageAdvertisementEvent({ db, adId, uid, eventType, now });
     if (packageResult.reason !== "not_fixed_package") {

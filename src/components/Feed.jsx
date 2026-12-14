@@ -37,7 +37,7 @@ const API_BASE_URL = (
 
 // Vary sponsored placements instead of hard-coding every sixth post.
 // The intervals cycle and the campaign order is independently rotated by IFSE.
-const SPONSORED_POST_INTERVALS = [4, 7, 5, 8, 6];
+const SPONSORED_POST_INTERVALS = [2, 2, 1];
 
 function getSponsoredAdIndexAfterPost(postIndex, adCount) {
   let placementAfterPost = 0;
@@ -164,6 +164,8 @@ function Feed() {
   const [reactingPosts, setReactingPosts] = useState({});
   const [feedError, setFeedError] = useState("");
   const [sponsoredAds, setSponsoredAds] = useState([]);
+  const [allowSponsoredAds, setAllowSponsoredAds] = useState(true);
+  const [adPreferenceSaving, setAdPreferenceSaving] = useState(false);
   const [adExpiryClock, setAdExpiryClock] = useState(() => performance.now());
 
   const {
@@ -190,6 +192,10 @@ function Feed() {
   }, []);
 
   useEffect(() => {
+    if (!allowSponsoredAds) {
+      setSponsoredAds([]);
+      return undefined;
+    }
     let active = true;
     let refreshInProgress = false;
     async function loadSponsoredAds() {
@@ -206,9 +212,23 @@ function Feed() {
           throw new Error("The IFSE feed backend is not configured for this deployment.");
         }
         const token = await user.getIdToken();
+        const authHeaders = { Authorization: "Bearer " + token };
+        const preferenceResponse = await fetch(ifseApiBase + "/api/advertisements/preferences", {
+          headers: authHeaders,
+          cache: "no-store",
+        });
+        const preferences = await preferenceResponse.json().catch(() => ({}));
+        if (preferenceResponse.ok && preferences.success) {
+          const allowed = preferences.allowSponsored !== false;
+          setAllowSponsoredAds(allowed);
+          if (!allowed) {
+            if (active) setSponsoredAds([]);
+            return;
+          }
+        }
         const requestStartedAt = performance.now();
         const response = await fetch(ifseApiBase + "/api/advertisements/feed", {
-          headers: { Authorization: "Bearer " + token },
+          headers: authHeaders,
           cache: "no-store",
         });
         const result = await response.json().catch(() => ({}));
@@ -251,10 +271,38 @@ function Feed() {
       window.removeEventListener("focus", refreshWhenVisible);
       document.removeEventListener("visibilitychange", refreshWhenVisible);
     };
-  }, []);
+  }, [allowSponsoredAds]);
+
+  async function toggleSponsoredAds() {
+    const user = auth.currentUser;
+    if (!user || adPreferenceSaving) return;
+    const nextValue = !allowSponsoredAds;
+    setAdPreferenceSaving(true);
+    try {
+      const configResponse = await fetch("/api/checkout-config", { cache: "no-store" });
+      const config = await configResponse.json().catch(() => ({}));
+      const ifseApiBase = String(config?.apiBaseUrl || "").replace(/\/+$/, "");
+      if (!configResponse.ok || !ifseApiBase) throw new Error("Advertising settings are unavailable.");
+      const token = await user.getIdToken();
+      const response = await fetch(ifseApiBase + "/api/advertisements/preferences", {
+        method: "POST",
+        headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" },
+        body: JSON.stringify({ allowSponsored: nextValue }),
+      });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok || !result.success) throw new Error(result.message || "Preference update failed.");
+      setAllowSponsoredAds(nextValue);
+      if (!nextValue) setSponsoredAds([]);
+    } catch (error) {
+      console.warn("Sponsored-post preference could not be saved:", error?.message || error);
+    } finally {
+      setAdPreferenceSaving(false);
+    }
+  }
 
   // Remove loaded adverts at their authoritative schedule boundary.
   useEffect(() => {
+    if (!allowSponsoredAds) return undefined;
     const expiries = sponsoredAds.map((ad) => ad?.expiresAtMonotonic)
       .filter((expiry) => Number.isFinite(expiry) && expiry > adExpiryClock);
     if (expiries.length === 0) return undefined;
@@ -267,7 +315,7 @@ function Feed() {
       setAdExpiryClock(now);
     }, Math.max(0, nextExpiry - performance.now()));
     return () => window.clearTimeout(timeoutId);
-  }, [sponsoredAds, adExpiryClock]);
+  }, [sponsoredAds, adExpiryClock, allowSponsoredAds]);
 
   useEffect(() => {
     return () => {
@@ -1017,6 +1065,21 @@ function Feed() {
         posts={posts}
         onResults={setFilteredPosts}
       />
+      <div style={{ display: "flex", justifyContent: "flex-end", marginTop: "12px" }}>
+        <button
+          type="button"
+          onClick={toggleSponsoredAds}
+          disabled={adPreferenceSaving || !auth.currentUser}
+          aria-pressed={allowSponsoredAds}
+          style={{
+            minHeight: "40px", padding: "8px 12px", borderRadius: "10px",
+            border: "1px solid #0f766e", background: "transparent",
+            color: highContrast ? "#ffffff" : "#99f6e4", cursor: "pointer",
+          }}
+        >
+          {adPreferenceSaving ? "Saving…" : allowSponsoredAds ? "Sponsored adverts: On · Turn off" : "Sponsored adverts: Off · Allow"}
+        </button>
+      </div>
 
       <div style={{ marginTop: "24px" }}>
         {filteredPosts.length === 0 ? (

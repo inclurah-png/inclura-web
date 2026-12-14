@@ -24,8 +24,8 @@ const baseCampaign = {
 
 const context = { uid: "member-1", hidden: new Set(), now, dayKey };
 
-test("feed candidate scanning is bounded while returning five eligible ads", () => {
-  assert.equal(FEED_PAGE_SIZE, 5);
+test("feed candidate scanning is bounded while returning ten eligible ads", () => {
+  assert.equal(FEED_PAGE_SIZE, 10);
   assert.equal(FEED_SCAN_BATCH_SIZE, 20);
   assert.equal(MAX_FEED_SCAN_BATCHES, 10);
   assert.ok(FEED_SCAN_BATCH_SIZE >= FEED_PAGE_SIZE);

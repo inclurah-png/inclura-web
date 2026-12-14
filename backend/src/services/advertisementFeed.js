@@ -1,8 +1,8 @@
 import { normalizeAdvertisingLocation } from "./advertisingLocation.js";
 
-// Return at most five ads while scanning bounded batches of campaign candidates.
+// Return at most ten ads while scanning bounded batches of campaign candidates.
 // The cursor tracks the last evaluated candidate, including ineligible campaigns.
-export const FEED_PAGE_SIZE = 5;
+export const FEED_PAGE_SIZE = 10;
 export const FEED_SCAN_BATCH_SIZE = 20;
 export const MAX_FEED_SCAN_BATCHES = 10;
 
