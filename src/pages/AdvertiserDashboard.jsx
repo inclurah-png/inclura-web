@@ -7,7 +7,7 @@ import DashboardLayout from "../components/DashboardLayout";
 import { auth, db } from "../firebase";
 import { uploadAdvertisementMediaToCloudinary } from "../services/cloudinaryUpload";
 import advertising from "../config/pricing/advertising";
-import { initializeAdvertisingPackagePayment, verifyAdvertisingPackagePayment, recoverAdvertisingPackagePayment, getAdvertisingPackageReceipt } from "../services/advertisingPackagePayment";
+import { initializeAdvertisingPackagePayment, verifyAdvertisingPackagePayment, recoverAdvertisingPackagePayment, getAdvertisingPackageReceipt, getAdvertisingBankTransferQuote, initializeAdvertisingBankTransfer, verifyAdvertisingBankTransferReference } from "../services/advertisingPackagePayment";
 
 // Resolve reporting through the same Cloudflare runtime configuration as checkout
 // and receipts. Production remains pinned to the canonical live IFSE service by
@@ -131,7 +131,7 @@ function ResumePackagePayment({ campaign, onComplete }) {
     tx_ref: txRef,
     amount: Number(selected?.usd || 0),
     currency: "USD",
-    payment_options: "card,banktransfer,ussd",
+    payment_options: "card,ussd",
     customer: { email: auth.currentUser?.email || "", name: auth.currentUser?.displayName || "Inclura Advertiser" },
     customizations: { title: "Inclura Advertising", description: selected?.name || "Advertising package" },
   });
@@ -209,6 +209,108 @@ function ResumePackagePayment({ campaign, onComplete }) {
         Use recovery if you completed Flutterwave checkout but Inclura did not return to the dashboard. This checks the existing reference and does not initiate another charge.
       </small>
     </div>
+  );
+}
+
+
+function NigerianBankTransferPayment({ campaign, onComplete }) {
+  const [busy, setBusy] = useState(false);
+  const [quote, setQuote] = useState(null);
+  const [transfer, setTransfer] = useState(null);
+  const [txRef, setTxRef] = useState("");
+  const selected = advertising.find((item) => item.id === campaign.packageId && Number(item.usd) > 0);
+
+  async function requestQuote() {
+    if (!selected || !auth.currentUser || busy) return;
+    setBusy(true);
+    setTransfer(null);
+    try {
+      const result = await getAdvertisingBankTransferQuote({
+        campaignId: campaign.id, packageId: campaign.packageId,
+      });
+      setQuote(result);
+    } catch (error) {
+      window.alert(error.message || "A live transfer quote could not be obtained.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function createTransfer() {
+    if (!quote || !selected || !auth.currentUser || busy) return;
+    setBusy(true);
+    try {
+      const reference = `${makeAdTxRef(auth.currentUser.uid, campaign.id)}-BT-${Date.now()}`;
+      const result = await initializeAdvertisingBankTransfer({
+        campaignId: campaign.id, packageId: campaign.packageId,
+        quoteId: quote.quoteId, txRef: reference,
+      });
+      setTransfer(result);
+      setTxRef(result.txRef);
+    } catch (error) {
+      window.alert(error.message || "Flutterwave could not create bank-transfer details.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function confirmTransfer() {
+    if (!transfer || !txRef || busy) return;
+    setBusy(true);
+    try {
+      const found = await verifyAdvertisingBankTransferReference({ txRef });
+      await verifyAdvertisingPackagePayment({
+        campaignId: campaign.id, packageId: campaign.packageId,
+        transactionId: found.transactionId, txRef,
+      });
+      await onComplete?.();
+      window.alert("Bank transfer verified. Your campaign is activated and its verified receipt is available.");
+      setTransfer(null);
+      setQuote(null);
+    } catch (error) {
+      window.alert(error.message || "The transfer has not been verified yet. Your campaign remains unpaid.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  if (!selected || campaign.status !== "awaiting_payment" || campaign.paymentStatus === "paid") return null;
+  return (
+    <section style={{ marginTop: "14px", padding: "14px", border: "1px solid #0f766e", borderRadius: "12px" }}>
+      <strong>Nigerian bank transfer (NGN)</strong>
+      <p style={{ color: "#cbd5e1", fontSize: "13px" }}>The USD package price is converted using a live rate. Flutterwave's fee quote is added and locked before the transfer account is created.</p>
+      {!quote && !transfer && (
+        <button type="button" disabled={busy} onClick={requestQuote} style={{ ...buttonStyle, background: "#0f766e", color: "#fff" }}>
+          {busy ? "Getting live rate and fee…" : "Get naira transfer amount"}
+        </button>
+      )}
+      {quote && !transfer && (
+        <div style={{ color: "#e2e8f0", fontSize: "14px" }}>
+          <p>Package price: USD {Number(quote.packagePriceUsd).toFixed(2)}</p>
+          <p>Exchange rate: 1 USD = NGN {Number(quote.fxRate).toLocaleString("en-NG", { maximumFractionDigits: 4 })}</p>
+          <p>Package converted: NGN {Number(quote.baseAmountNgn).toLocaleString("en-NG")}</p>
+          <p>Flutterwave customer fee: NGN {Number(quote.providerFeeNgn).toLocaleString("en-NG")}</p>
+          <strong>Total transfer: NGN {Number(quote.totalAmountNgn).toLocaleString("en-NG")}</strong>
+          <p style={{ fontSize: "12px", color: "#94a3b8" }}>Quote expires: {new Date(quote.expiresAt).toLocaleString()}</p>
+          <button type="button" disabled={busy} onClick={createTransfer} style={{ ...buttonStyle, background: "#0f766e", color: "#fff" }}>
+            {busy ? "Creating transfer account…" : "Confirm and generate bank account"}
+          </button>
+        </div>
+      )}
+      {transfer && (
+        <div style={{ color: "#e2e8f0", fontSize: "14px" }}>
+          <p><strong>Bank:</strong> {transfer.transfer.bank}</p>
+          <p><strong>Account number:</strong> {transfer.transfer.accountNumber}</p>
+          <p><strong>Exact amount:</strong> NGN {Number(transfer.totalAmountNgn).toLocaleString("en-NG")}</p>
+          {transfer.transfer.expiresAt && <p><strong>Account expires:</strong> {new Date(transfer.transfer.expiresAt).toLocaleString()}</p>}
+          <p>Transfer the exact amount to this temporary account. Do not transfer to any other account.</p>
+          <button type="button" disabled={busy} onClick={confirmTransfer} style={{ ...buttonStyle, background: "#0f766e", color: "#fff" }}>
+            {busy ? "Checking Flutterwave…" : "I have transferred — verify payment"}
+          </button>
+          <small style={{ display: "block", color: "#94a3b8", marginTop: "8px" }}>Inclura will activate the campaign only after Flutterwave confirms the funds.</small>
+        </div>
+      )}
+    </section>
   );
 }
 
@@ -652,6 +754,7 @@ function AdvertiserDashboard() {
                 <div style={{ margin: "10px 0" }}>
                   <p style={{ color: "#99f6e4" }}>Content review passed. Complete payment to activate your full package duration.</p>
                   <ResumePackagePayment campaign={{ ...campaign, id: campaign.id }} onComplete={loadCampaigns} />
+                  <NigerianBankTransferPayment campaign={{ ...campaign, id: campaign.id }} onComplete={loadCampaigns} />
                 </div>
               )}
               <div style={stats}>
