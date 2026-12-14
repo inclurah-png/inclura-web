@@ -2,6 +2,7 @@ import { FieldPath } from "firebase-admin/firestore";
 import { firestore } from "../src/config/firebaseAdmin.js";
 import {
   buildCampaignDeliveryProjection,
+  getCampaignDeliveryProjectionIneligibilityReason,
   syncCampaignDeliveryProjection,
 } from "../src/services/advertisementDeliveryProjection.js";
 
@@ -59,6 +60,7 @@ async function main() {
   let projected = 0;
   let notDeliverable = 0;
   let failed = 0;
+  const ineligibilityReasons = {};
   let lastId = afterId;
 
   while (scanned < maxDocuments) {
@@ -75,13 +77,22 @@ async function main() {
       const chunk = page.docs.slice(offset, offset + CONCURRENCY);
       const outcomes = await Promise.all(chunk.map(async (campaignDoc) => {
         const campaign = campaignDoc.data() || {};
-        const projection = buildCampaignDeliveryProjection({
+        const ineligibilityReason = getCampaignDeliveryProjectionIneligibilityReason({
+          campaignId: campaignDoc.id,
+          campaign,
+          now,
+        });
+        const projection = ineligibilityReason ? null : buildCampaignDeliveryProjection({
           campaignId: campaignDoc.id,
           campaign,
           now,
         });
         if (projection) wouldProject += 1;
-        else notEligible += 1;
+        else {
+          notEligible += 1;
+          ineligibilityReasons[ineligibilityReason || "unknown"] =
+            (ineligibilityReasons[ineligibilityReason || "unknown"] || 0) + 1;
+        }
 
         if (!APPLY) return projection ? "would_project" : "not_eligible";
         try {
@@ -116,6 +127,7 @@ async function main() {
       projected,
       notDeliverable,
       failed,
+      ineligibilityReasons,
       lastId,
     }));
 
@@ -131,6 +143,7 @@ async function main() {
     projected,
     notDeliverable,
     failed,
+    ineligibilityReasons,
     nextCursorId: scanned >= maxDocuments ? lastId : null,
     completed: scanned < maxDocuments && failed === 0,
   };
