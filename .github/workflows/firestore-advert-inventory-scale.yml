@@ -12,7 +12,7 @@ on:
           - "query-smoke"
         default: "seed-only"
       inventory:
-        description: "Individual advert projection documents to seed in the isolated emulator"
+        description: "Use 10000 for query-smoke; larger inventories are for seed-only runs"
         required: true
         type: choice
         options:
@@ -21,7 +21,7 @@ on:
           - "100000"
           - "750000"
           - "1000000"
-        default: "100000"
+        default: "10000"
       requests:
         description: "Number of bounded query requests"
         required: true
