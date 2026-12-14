@@ -9,7 +9,7 @@ import { buildCampaignDeliveryProjection, AD_DELIVERY_PARTITIONS } from "../src/
 const inventory = Number(process.env.AD_E2E_INVENTORY || 750_000);
 const requestCount = Number(process.env.AD_E2E_REQUESTS || 8);
 const concurrency = Number(process.env.AD_E2E_CONCURRENCY || 8);
-const chunkSize = 2_000;
+const chunkSize = 500;
 
 if (!process.env.FIRESTORE_EMULATOR_HOST) throw new Error("Refusing to run without FIRESTORE_EMULATOR_HOST.");
 const projectId = process.env.GCLOUD_PROJECT || "";
@@ -30,7 +30,7 @@ let seededProjections = 0;
 let server;
 
 try {
-  const writer = db.bulkWriter({ throttling: false });
+  const writer = db.bulkWriter({ throttling: { initialOpsPerSecond: 500, maxOpsPerSecond: 2_000 } });
   writer.onWriteError((error) => error.failedAttempts < 3);
   process.stdout.write(`E2E_SEED_START inventory=${inventory} canonical+projection pairs; run=${runId}\n`);
 
