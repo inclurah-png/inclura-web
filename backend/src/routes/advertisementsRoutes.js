@@ -3,6 +3,7 @@ import { auth, firestore } from "../config/firebaseAdmin.js";
 import { FEED_PAGE_SIZE, FEED_SCAN_BATCH_SIZE, MAX_FEED_SCAN_BATCHES, campaignFairnessScore, isEligibleCampaign } from "../services/advertisementFeed.js";
 import { getPartitionedAdvertisementFeed } from "../services/advertisementProjectionFeed.js";
 import { getPaidPackageAdvertisementMetrics, recordPaidPackageAdvertisementEvent } from "../services/advertisementMetrics.js";
+import { syncCampaignDeliveryProjection } from "../services/advertisementDeliveryProjection.js";
 
 export function createAdvertisementsRouter({
   authProvider = auth,
@@ -315,6 +316,91 @@ router.post("/:adId/events", requireAdUser, async (req, res) => {
   } catch (error) {
     console.error("Sponsored-post event failed:", error?.message || error);
     return res.status(500).json({ success: false, message: "The sponsored-post event could not be recorded." });
+  }
+});
+
+
+router.post("/:adId/control", requireAdUser, async (req, res) => {
+  try {
+    const adId = String(req.params.adId || "");
+    const action = String(req.body?.action || "");
+    if (!/^[A-Za-z0-9_-]{1,150}$/.test(adId) || !["pause", "resume"].includes(action)) {
+      return res.status(400).json({ success: false, message: "Choose pause or resume for a valid campaign." });
+    }
+    const db = firestoreProvider();
+    const campaignRef = db.collection("advertisements").doc(adId);
+    const now = new Date();
+    const nextStatus = action === "pause" ? "paused" : "approved";
+    await db.runTransaction(async (tx) => {
+      const snapshot = await tx.get(campaignRef);
+      if (!snapshot.exists) throw new Error("Campaign not found.");
+      const campaign = snapshot.data() || {};
+      if (campaign.advertiserId !== req.adUser.uid) throw new Error("You can only manage your own campaigns.");
+      if (action === "pause" && campaign.status !== "approved") {
+        throw new Error("Only an active campaign can be paused.");
+      }
+      if (action === "resume") {
+        if (campaign.status !== "paused" || campaign.pausedBy !== "advertiser") throw new Error("Only a campaign paused by you can be resumed. Administrator pauses require administrator review.");
+        if (campaign.contentApproved === false) throw new Error("This campaign needs administrator review before it can resume.");
+        const start = asDate(campaign.startAt);
+        const end = asDate(campaign.endAt);
+        if (!start || !end || start > now || end <= now) throw new Error("The campaign schedule is not currently active.");
+        if (["small", "local", "regional"].includes(campaign.packageId) && campaign.paymentStatus !== "paid") {
+          throw new Error("Verified payment is required before this campaign can resume.");
+        }
+        if (!["small", "local", "regional"].includes(campaign.packageId)) {
+          const budget = Number(campaign.budget);
+          const spent = Number(campaign.spentUsd || 0);
+          if (!Number.isFinite(budget) || budget <= spent) throw new Error("The campaign budget has been exhausted.");
+        }
+      }
+      tx.update(campaignRef, { status: nextStatus, pausedBy: action === "pause" ? "advertiser" : null, advertiserStatusUpdatedAt: now, updatedAt: now });
+    });
+    const projection = await syncCampaignDeliveryProjection({ db, campaignId: adId, now });
+    return res.status(200).json({
+      success: true, campaignId: adId, status: nextStatus,
+      deliveryProjectionSynced: true, projected: projection.projected === true,
+    });
+  } catch (error) {
+    const message = String(error?.message || "");
+    const status = message === "Campaign not found." ? 404
+      : message.includes("only manage") ? 403
+      : message.includes("Only ") || message.includes("needs administrator") || message.includes("schedule") || message.includes("payment") || message.includes("budget") ? 409
+      : 503;
+    return res.status(status).json({ success: false, message: status === 503 ? "The campaign control could not be saved. Refresh and retry." : message });
+  }
+});
+
+router.post("/:adId/appeals", requireAdUser, async (req, res) => {
+  try {
+    const adId = String(req.params.adId || "");
+    const reason = String(req.body?.reason || "").trim();
+    if (!/^[A-Za-z0-9_-]{1,150}$/.test(adId) || reason.length < 20 || reason.length > 2000) {
+      return res.status(400).json({ success: false, message: "Explain your appeal in 20 to 2,000 characters." });
+    }
+    const db = firestoreProvider();
+    const campaignRef = db.collection("advertisements").doc(adId);
+    const campaignSnapshot = await campaignRef.get();
+    if (!campaignSnapshot.exists) return res.status(404).json({ success: false, message: "Campaign not found." });
+    const campaign = campaignSnapshot.data() || {};
+    if (campaign.advertiserId !== req.adUser.uid) return res.status(403).json({ success: false, message: "You can only appeal your own campaign." });
+    if (campaign.status !== "rejected") return res.status(409).json({ success: false, message: "Only a rejected campaign can be appealed." });
+    const appealRef = db.collection("advertisementAppeals").doc(adId + "_" + req.adUser.uid);
+    const existing = await appealRef.get();
+    if (existing.exists && existing.data()?.status === "pending") {
+      return res.status(409).json({ success: false, message: "Your appeal is already awaiting review." });
+    }
+    const attempt = Number(existing.data()?.attempt || 0) + 1;
+    await appealRef.set({
+      campaignId: adId, advertiserId: req.adUser.uid,
+      advertiserEmail: req.adUser.email || "", campaignTitle: campaign.title || "",
+      reason, status: "pending", attempt, createdAt: new Date(),
+      reviewedAt: null, reviewedBy: "",
+    });
+    return res.status(201).json({ success: true, appealId: appealRef.id, status: "pending" });
+  } catch (error) {
+    console.error("Advertisement appeal submission failed:", error?.message || error);
+    return res.status(500).json({ success: false, message: "Your appeal could not be submitted. Please try again." });
   }
 });
 

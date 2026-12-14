@@ -215,6 +215,9 @@ function ResumePackagePayment({ campaign, onComplete }) {
 function AdvertiserDashboard() {
   const { t } = useTranslation();
   const [campaigns, setCampaigns] = useState([]);
+  const [appeals, setAppeals] = useState([]);
+  const [appealDrafts, setAppealDrafts] = useState({});
+  const [campaignActionBusy, setCampaignActionBusy] = useState("");
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [uploading, setUploading] = useState(false);
@@ -256,6 +259,8 @@ function AdvertiserDashboard() {
         where("advertiserId", "==", user.uid)
       ));
       const campaignRows = snapshot.docs.map((item) => ({ id: item.id, ...item.data() }));
+      const appealSnapshot = await getDocs(query(collection(db, "advertisementAppeals"), where("advertiserId", "==", user.uid)));
+      setAppeals(appealSnapshot.docs.map((item) => ({ id: item.id, ...item.data() })));
       const paidPackages = campaignRows.filter((campaign) =>
         ["small", "local", "regional"].includes(campaign.packageId) && campaign.paymentStatus === "paid"
       );
@@ -328,6 +333,59 @@ function AdvertiserDashboard() {
     const file = event.target.files?.[0] || null;
     setCreativeFile(file);
     if (file) updateField("type", file.type.startsWith("video/") ? "video" : "image");
+  }
+
+
+  async function manageCampaign(campaign, action) {
+    const user = auth.currentUser;
+    if (!user || campaignActionBusy) return;
+    setCampaignActionBusy(campaign.id);
+    setMessage("");
+    try {
+      const token = await user.getIdToken();
+      const apiBase = await getIFSEApiBaseUrl();
+      const response = await fetch(`${apiBase}/api/advertisements/${encodeURIComponent(campaign.id)}/control`, {
+        method: "POST",
+        headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+        body: JSON.stringify({ action }),
+      });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok || result.success !== true || result.deliveryProjectionSynced !== true) {
+        throw new Error(result.message || "Campaign control could not be confirmed.");
+      }
+      setMessage(action === "pause" ? "Campaign paused. It will no longer be delivered." : "Campaign resumed and delivery eligibility rechecked.");
+      await loadCampaigns();
+    } catch (error) {
+      setMessage(error?.message || "Campaign control could not be saved.");
+    } finally {
+      setCampaignActionBusy("");
+    }
+  }
+
+  async function submitAppeal(campaign) {
+    const user = auth.currentUser;
+    const reason = String(appealDrafts[campaign.id] || "").trim();
+    if (!user || reason.length < 20 || reason.length > 2000 || campaignActionBusy) return;
+    setCampaignActionBusy(campaign.id);
+    setMessage("");
+    try {
+      const token = await user.getIdToken();
+      const apiBase = await getIFSEApiBaseUrl();
+      const response = await fetch(`${apiBase}/api/advertisements/${encodeURIComponent(campaign.id)}/appeals`, {
+        method: "POST",
+        headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+        body: JSON.stringify({ reason }),
+      });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok || result.success !== true) throw new Error(result.message || "Appeal could not be submitted.");
+      setAppealDrafts((previous) => ({ ...previous, [campaign.id]: "" }));
+      setMessage("Your appeal has been submitted for administrator review.");
+      await loadCampaigns();
+    } catch (error) {
+      setMessage(error?.message || "Appeal could not be submitted.");
+    } finally {
+      setCampaignActionBusy("");
+    }
   }
 
   async function createCampaign(event) {
@@ -540,6 +598,30 @@ function AdvertiserDashboard() {
                 <strong style={{ color: campaign.status === "approved" ? "#86efac" : campaign.status === "rejected" ? "#fca5a5" : "#fde68a" }}>{campaign.status === "pending" ? "Awaiting content review" : campaign.status === "awaiting_payment" ? "Cleared — awaiting payment" : campaign.status === "approved" ? "Active — payment confirmed" : campaign.status === "rejected" ? "Rejected" : campaign.status === "paused" ? "Paused" : campaign.status || "Pending"}</strong>
               </div>
               <p style={{ color: "#cbd5e1" }}>{campaign.description}</p>
+
+              {(campaign.status === "approved" || campaign.status === "paused") && (
+                <div style={{ display: "flex", gap: "10px", flexWrap: "wrap", margin: "12px 0" }}>
+                  <button type="button" disabled={Boolean(campaignActionBusy)} onClick={() => manageCampaign(campaign, campaign.status === "approved" ? "pause" : "resume")} style={buttonStyle}>
+                    {campaignActionBusy === campaign.id ? "Saving…" : campaign.status === "approved" ? "Pause my campaign" : "Resume campaign"}
+                  </button>
+                </div>
+              )}
+              {campaign.status === "rejected" && (
+                <div style={{ margin: "12px 0", padding: "14px", border: "1px solid #64748b", borderRadius: "12px" }}>
+                  <strong>Request a moderation appeal</strong>
+                  <p style={{ color: "#cbd5e1", fontSize: "13px" }}>Explain why this decision should be reconsidered (20–2,000 characters). An appeal does not activate the campaign or bypass review/payment.</p>
+                  <textarea value={appealDrafts[campaign.id] || ""} onChange={(event) => setAppealDrafts((previous) => ({ ...previous, [campaign.id]: event.target.value }))} maxLength={2000} rows={4} style={{ ...input, width: "100%" }} placeholder="Explain your appeal..." />
+                  <button type="button" disabled={Boolean(campaignActionBusy) || String(appealDrafts[campaign.id] || "").trim().length < 20} onClick={() => submitAppeal(campaign)} style={buttonStyle}>
+                    {campaignActionBusy === campaign.id ? "Submitting…" : "Submit appeal"}
+                  </button>
+                </div>
+              )}
+              {appeals.filter((appeal) => appeal.campaignId === campaign.id).map((appeal) => (
+                <p key={appeal.id} role="status" style={{ color: "#99f6e4", fontSize: "13px" }}>
+                  Appeal status: {appeal.status || "pending"}{appeal.reviewedAt?.toDate ? ` · reviewed ${appeal.reviewedAt.toDate().toLocaleString()}` : ""}
+                </p>
+              ))}
+
               {campaign.creativeUrl && campaign.type === "image" && <img src={campaign.creativeUrl} alt={campaign.title} style={{ width: "100%", maxWidth: "420px", borderRadius: "12px" }} />}
               {campaign.creativeUrl && campaign.type === "video" && <video controls playsInline src={campaign.creativeUrl} style={{ width: "100%", maxWidth: "420px", borderRadius: "12px" }} />}
               {campaign.packageId && campaign.status === "pending" && campaign.paymentStatus !== "paid" && (
@@ -595,6 +677,7 @@ function AdvertiserDashboard() {
             </article>
           ))}
         </section>
+        {message && <p role="status" style={{ color: "#ccfbf1" }}>{message}</p>}
       </main>
     </DashboardLayout>
   );

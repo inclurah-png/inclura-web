@@ -12,6 +12,7 @@ function AdApprovalQueue() {
   const [error, setError] = useState("");
   const [ads, setAds] = useState([]);
   const [reports, setReports] = useState([]);
+  const [appeals, setAppeals] = useState([]);
   const [loading, setLoading] = useState(false);
   const [rates, setRates] = useState({});
   const [savingAdId, setSavingAdId] = useState("");
@@ -20,13 +21,15 @@ function AdApprovalQueue() {
   async function loadAds() {
     setLoading(true);
     try {
-      const [snapshot, reportSnapshot] = await Promise.all([
+      const [snapshot, reportSnapshot, appealSnapshot] = await Promise.all([
         getDocs(query(collection(db, "advertisements"), orderBy("createdAt", "desc"))),
         getDocs(query(collection(db, "adReports"), orderBy("createdAt", "desc"))),
+        getDocs(query(collection(db, "advertisementAppeals"), orderBy("createdAt", "desc"))),
       ]);
       const items = snapshot.docs.map((item) => ({ id: item.id, ...item.data() }));
       setAds(items);
       setReports(reportSnapshot.docs.map((item) => ({ id: item.id, ...item.data() })));
+      setAppeals(appealSnapshot.docs.map((item) => ({ id: item.id, ...item.data() })));
       setRates((previous) => {
         const next = { ...previous };
         items.forEach((ad) => {
@@ -159,6 +162,21 @@ function AdApprovalQueue() {
     }
   }
 
+
+  async function reviewAppeal(appeal, status) {
+    try {
+      await updateDoc(doc(db, "advertisementAppeals", appeal.id), {
+        status,
+        reviewedBy: auth.currentUser?.uid || "",
+        reviewedAt: new Date(),
+      });
+      await loadAds();
+    } catch (reviewError) {
+      console.error("Advertisement appeal review failed:", reviewError);
+      setError("The advertiser appeal decision could not be saved.");
+    }
+  }
+
   async function reviewReport(report, status) {
     try {
       await updateDoc(doc(db, "adReports", report.id), {
@@ -254,6 +272,23 @@ function AdApprovalQueue() {
               );
             })}
             <section style={{ marginTop: "28px" }}>
+
+              <h2>Advertiser appeals ({appeals.filter((appeal) => appeal.status === "pending").length} pending)</h2>
+              {appeals.length === 0 && <p style={{ color: "#cbd5e1" }}>No advertiser appeals have been submitted.</p>}
+              {appeals.map((appeal) => (
+                <article key={appeal.id} style={card}>
+                  <strong>{appeal.campaignTitle || appeal.campaignId}</strong>
+                  <p style={meta}>Advertiser: {appeal.advertiserEmail || appeal.advertiserId} · Status: {appeal.status} · Attempt: {appeal.attempt || 1}</p>
+                  <p style={{ whiteSpace: "pre-wrap" }}>{appeal.reason}</p>
+                  {appeal.status === "pending" && (
+                    <div style={{ display: "flex", gap: "10px", flexWrap: "wrap" }}>
+                      <button type="button" onClick={() => reviewAppeal(appeal, "reviewed")} style={approve}>Mark reviewed</button>
+                      <button type="button" onClick={() => reviewAppeal(appeal, "dismissed")} style={reject}>Dismiss appeal</button>
+                    </div>
+                  )}
+                </article>
+              ))}
+
               <h2>Member reports ({reports.filter((report) => report.status === "pending").length} pending)</h2>
               {reports.length === 0 && <div style={card}>No sponsored-post reports have been submitted.</div>}
               {reports.map((report) => (
