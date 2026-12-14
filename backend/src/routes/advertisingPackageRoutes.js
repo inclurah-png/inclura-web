@@ -88,6 +88,94 @@ function validateCampaignPackage(campaign, selected, userId) {
   }
 }
 
+router.post("/recover-campaign-ownership", limitPaymentVerification, async (req, res) => {
+  try {
+    const { decoded, record } = await verifiedUser(req);
+    const email = String(record.email || decoded.email || "").trim().toLowerCase();
+    if (!email || email !== String(decoded.email || "").trim().toLowerCase()) {
+      return fail(res, 403, "A verified account email is required to recover advertiser campaigns.");
+    }
+
+    const db = firestoreProvider();
+    const matches = await db.collection("advertisements")
+      .where("advertiserEmail", "==", email)
+      .get();
+    if (matches.empty) {
+      return res.status(200).json({ success: true, recoveredCount: 0, skippedCount: 0, message: "No campaigns were found for this verified advertiser email." });
+    }
+
+    let recoveredCount = 0;
+    let skippedCount = 0;
+    const recoveredCampaigns = [];
+    for (const candidate of matches.docs) {
+      const campaignRef = db.collection("advertisements").doc(candidate.id);
+      const campaign = candidate.data() || {};
+      if (campaign.advertiserId === decoded.uid) continue;
+
+      // Email matching alone must never transfer a paid or payment-linked campaign.
+      // Only uncharged submissions with no payment/checkout records are eligible.
+      const eligibleStatus = ["pending", "rejected", "awaiting_payment"].includes(campaign.status);
+      const noCampaignPaymentEvidence = campaign.paymentStatus === "pending" &&
+        !campaign.paymentId && !campaign.paymentReference && !campaign.paidAt;
+      if (String(campaign.advertiserEmail || "").trim().toLowerCase() !== email ||
+          !eligibleStatus || !noCampaignPaymentEvidence) {
+        skippedCount += 1;
+        continue;
+      }
+
+      const [payments, checkouts] = await Promise.all([
+        db.collection("advertisingPackagePayments").where("campaignId", "==", candidate.id).get(),
+        db.collection("advertisingPackageCheckouts").where("campaignId", "==", candidate.id).get(),
+      ]);
+      if (!payments.empty || !checkouts.empty) {
+        skippedCount += 1;
+        continue;
+      }
+
+      const recovered = await db.runTransaction(async (transaction) => {
+        const currentSnapshot = await transaction.get(campaignRef);
+        if (!currentSnapshot.exists) return false;
+        const current = currentSnapshot.data() || {};
+        if (current.advertiserId === decoded.uid) return false;
+        if (String(current.advertiserEmail || "").trim().toLowerCase() !== email ||
+            !["pending", "rejected", "awaiting_payment"].includes(current.status) ||
+            current.paymentStatus !== "pending" || current.paymentId ||
+            current.paymentReference || current.paidAt) return false;
+
+        transaction.update(campaignRef, {
+          advertiserId: decoded.uid,
+          ownerRecoveredAt: new Date(),
+          ownerRecoveryMethod: "verified_email_match",
+          ownerRecoveredFrom: String(current.advertiserId || ""),
+          updatedAt: new Date(),
+        });
+        return true;
+      });
+
+      if (recovered) {
+        recoveredCount += 1;
+        recoveredCampaigns.push({ id: candidate.id, status: campaign.status });
+      } else {
+        skippedCount += 1;
+      }
+    }
+
+    return res.status(200).json({
+      success: true,
+      recoveredCount,
+      skippedCount,
+      campaigns: recoveredCampaigns,
+      message: recoveredCount
+        ? "Unpaid campaigns were restored to this verified advertiser account. Their review and payment statuses were not changed."
+        : "No eligible unpaid campaigns could be safely transferred. Campaigns with payment or checkout records were left untouched.",
+    });
+  } catch (error) {
+    const status = Number.isInteger(error.status) ? error.status : 500;
+    if (status === 500) console.error("Advertiser campaign ownership recovery failed:", error);
+    return fail(res, status, status === 500 ? "Advertiser campaign ownership could not be recovered." : error.message);
+  }
+});
+
 router.post("/initialize", limitPaymentVerification, async (req, res) => {
   try {
     const { decoded, record } = await verifiedUser(req);
