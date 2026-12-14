@@ -16,6 +16,7 @@ function createFixture() {
   const records = new Map([
     [`advertisements/${campaignId}`, {
       advertiserId: uid,
+      advertiserEmail: email,
       advertiserName: "Example Advertiser",
       title: "Launch campaign",
       packageId: "small",
@@ -73,7 +74,24 @@ function createFixture() {
     };
   };
   const database = {
-    collection: (name) => ({ doc: (id) => reference(name, id) }),
+    collection: (name) => ({
+      doc: (id) => reference(name, id),
+      where: (field, operator, value) => {
+        assert.equal(operator, "==");
+        return {
+          get: async () => {
+            const docs = [...records.entries()]
+              .filter(([key, data]) => key.startsWith(`${name}/`) && data?.[field] === value)
+              .map(([key, data]) => ({
+                id: key.slice(name.length + 1),
+                exists: true,
+                data: () => structuredClone(data),
+              }));
+            return { docs, empty: docs.length === 0, size: docs.length };
+          },
+        };
+      },
+    }),
     runTransaction: async (callback) => callback({
       get: async (ref) => snapshot(`${ref._collection}/${ref.id}`),
       create: (ref, value) => {
@@ -87,6 +105,12 @@ function createFixture() {
         records.set(key, options.merge ? { ...previous, ...value } : structuredClone(value));
       },
       delete: (ref) => records.delete(`${ref._collection}/${ref.id}`),
+      update: (ref, value) => {
+        const key = `${ref._collection}/${ref.id}`;
+        const previous = records.get(key);
+        if (!previous) throw new Error("Document does not exist");
+        records.set(key, { ...previous, ...structuredClone(value) });
+      },
     }),
   };
 
@@ -257,6 +281,69 @@ test("authenticated advertiser recovers, verifies and retrieves the same paid re
   assert.equal(fixture.records.get(`advertisingPackagePayments/${transactionId}`).verifiedByServer, true);
 });
 
+
+test("verified advertiser email restores only unpaid legacy campaigns and preserves review state", async () => {
+  const legacyId = "LEGACY_CAMPAIGN_123";
+  fixture.records.set(`advertisements/${legacyId}`, {
+    advertiserId: "previous-account-id",
+    advertiserEmail: email,
+    advertiserName: "Example Advertiser",
+    packageId: "small",
+    budget: 49,
+    packagePriceUsd: 49,
+    packageDurationDays: 7,
+    status: "rejected",
+    paymentStatus: "pending",
+  });
+
+  const response = await fetch(`${baseUrl}/recover-campaign-ownership`, {
+    method: "POST",
+    headers: {
+      "content-type": "application/json",
+      authorization: "Bearer integration-user-token",
+    },
+    body: JSON.stringify({}),
+  });
+  assert.equal(response.status, 200);
+  const result = await response.json();
+  assert.equal(result.success, true);
+  assert.equal(result.recoveredCount, 1);
+
+  const recovered = fixture.records.get(`advertisements/${legacyId}`);
+  assert.equal(recovered.advertiserId, uid);
+  assert.equal(recovered.status, "rejected");
+  assert.equal(recovered.paymentStatus, "pending");
+  assert.equal(recovered.ownerRecoveryMethod, "verified_email_match");
+  assert.equal(recovered.ownerRecoveredFrom, "previous-account-id");
+});
+
+test("verified advertiser email recovery never transfers a campaign with checkout/payment evidence", async () => {
+  const legacyId = "LEGACY_PAID_CAMPAIGN";
+  fixture.records.set(`advertisements/${legacyId}`, {
+    advertiserId: "previous-account-id",
+    advertiserEmail: email,
+    status: "awaiting_payment",
+    paymentStatus: "pending",
+  });
+  fixture.records.set("advertisingPackageCheckouts/OLD_PENDING_CHECKOUT", {
+    campaignId: legacyId,
+    userId: "previous-account-id",
+    paymentStatus: "pending",
+  });
+
+  const response = await fetch(`${baseUrl}/recover-campaign-ownership`, {
+    method: "POST",
+    headers: {
+      "content-type": "application/json",
+      authorization: "Bearer integration-user-token",
+    },
+    body: JSON.stringify({}),
+  });
+  assert.equal(response.status, 200);
+  const recovered = fixture.records.get(`advertisements/${legacyId}`);
+  assert.equal(recovered.advertiserId, "previous-account-id");
+  assert.equal(recovered.paymentStatus, "pending");
+});
 
 test("receipt HTTP route rejects a campaign owned by another advertiser", async () => {
   const key = `advertisements/${campaignId}`;
