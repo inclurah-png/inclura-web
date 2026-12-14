@@ -154,7 +154,7 @@ try {
     seedPairsPerSecond: Number((inventory / (seedElapsedMs / 1000)).toFixed(1)),
     actualHttpFeed: {
       endpoint: "/api/advertisements/feed",
-      requests: results.length,
+      requestCount: results.length,
       concurrency,
       successfulRequests: results.length,
       returnedAdverts: allAdvertIds.length,
