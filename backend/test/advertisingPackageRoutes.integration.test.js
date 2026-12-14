@@ -434,6 +434,37 @@ test("receipt HTTP route rejects a missing paid checkout lock", async () => {
 
 
 test("Nigerian bank transfer quotes, generates temporary account, verifies NGN settlement and issues USD-priced receipt", async () => {
+  // Earlier HTTP tests intentionally paid the shared fixture to exercise receipt
+  // recovery and replay. Reset its canonical campaign and checkout records so this
+  // independent bank-transfer test starts from a genuinely unpaid, reviewed state.
+  const campaignKey = `advertisements/${campaignId}`;
+  const checkoutKey = `advertisingPackageCheckouts/${txRef}`;
+  const lockKey = `advertisingPackageCheckoutLocks/${campaignId}`;
+  const campaign = fixture.records.get(campaignKey);
+  fixture.records.set(campaignKey, {
+    ...campaign,
+    status: "awaiting_payment",
+    contentApproved: true,
+    paymentStatus: "pending",
+    paymentId: null,
+    paymentReference: null,
+    pendingBankTransferTxRef: null,
+  });
+  fixture.records.set(checkoutKey, {
+    ...fixture.records.get(checkoutKey),
+    paymentStatus: "pending",
+    transactionId: null,
+    verifiedByServer: false,
+  });
+  fixture.records.set(lockKey, {
+    txRef,
+    campaignId,
+    packageId: "small",
+    userId: uid,
+    paymentStatus: "pending",
+  });
+  fixture.records.delete(`advertisingPackagePayments/${transactionId}`);
+  fixture.records.delete(`advertisementDeliveryProjections/${campaignId}`);
   const headers = { "content-type": "application/json", authorization: "Bearer integration-user-token" };
   const quoteResponse = await fetch(`${baseUrl}/transfer-quote`, {
     method: "POST", headers, body: JSON.stringify({ campaignId, packageId: "small" }),
