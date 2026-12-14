@@ -79,6 +79,7 @@ export function createAdminAdvertisementModerationRouter({
         if (latest.advertiserId !== ad.advertiserId) throw new Error("Campaign changed during moderation. Refresh and retry.");
         tx.update(campaignRef, {
           status: nextStatus,
+          pausedBy: requestedStatus === "paused" ? "admin" : null,
           ...(packageCampaign && requestedStatus === "approved" ? { contentApproved: true } : {}),
           reviewedBy: decoded.uid,
           reviewedAt: now,
