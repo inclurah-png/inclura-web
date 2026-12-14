@@ -13,7 +13,8 @@
     "backfill:advert-delivery-projections": "node scripts/backfillAdvertisementDeliveryProjections.js",
     "test:advertising-scale-preflight": "node scripts/syntheticAdvertisementProjectionLoad.js",
     "test:advertising-firestore-http": "node --test test/advertisementProjectionFirestore.integration.test.js",
-    "test:advertising-firestore-scale": "node scripts/firestoreAdvertisementInventoryScaleBenchmark.js"
+    "test:advertising-firestore-scale": "node scripts/firestoreAdvertisementInventoryScaleBenchmark.js",
+    "test:advertising-e2e-scale": "node scripts/endToEndAdvertisementInventoryScale.js"
   },
   "keywords": [
     "inclura",
