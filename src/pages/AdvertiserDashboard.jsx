@@ -254,6 +254,27 @@ function AdvertiserDashboard() {
     }
     setLoading(true);
     try {
+      // Recover legacy campaigns only through the server's verified-email ownership check.
+      // The endpoint refuses paid or checkout-linked records and preserves moderation/payment state.
+      try {
+        const [token, apiBase] = await Promise.all([user.getIdToken(), getIFSEApiBaseUrl()]);
+        const recoveryResponse = await fetch(`${apiBase}/api/advertising-packages/recover-campaign-ownership`, {
+          method: "POST",
+          headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+          body: JSON.stringify({}),
+        });
+        const recovery = await recoveryResponse.json().catch(() => ({}));
+        if (!recoveryResponse.ok || recovery.success !== true) {
+          throw new Error(recovery.message || "Verified campaign ownership recovery was unavailable.");
+        }
+        if (Number(recovery.recoveredCount) > 0) {
+          setMessage(`${recovery.recoveredCount} existing unpaid campaign(s) restored. Their review and payment status remain unchanged.`);
+        }
+      } catch (recoveryError) {
+        // Existing campaigns already owned by this account remain available even if recovery is unavailable.
+        console.warn("Verified-email advertiser campaign recovery was not completed:", recoveryError);
+      }
+
       const snapshot = await getDocs(query(
         collection(db, "advertisements"),
         where("advertiserId", "==", user.uid)
