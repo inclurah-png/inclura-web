@@ -1,4 +1,5 @@
 import express from "express";
+import { randomUUID } from "node:crypto";
 import { auth, firestore } from "../config/firebaseAdmin.js";
 import { limitPaymentVerification } from "../middleware/passkeyRateLimit.js";
 import advertising from "../../../src/config/pricing/advertising.js";
@@ -87,6 +88,211 @@ function validateCampaignPackage(campaign, selected, userId) {
     throw error;
   }
 }
+
+
+router.post("/transfer-quote", limitPaymentVerification, async (req, res) => {
+  try {
+    const { decoded, record } = await verifiedUser(req);
+    const campaignId = String(req.body?.campaignId || "");
+    const packageId = String(req.body?.packageId || "");
+    const selected = fixedPackage(packageId);
+    if (!/^[A-Za-z0-9_-]{10,150}$/.test(campaignId)) return fail(res, 400, "A valid campaign reference is required.");
+    if (!process.env.FLW_SECRET_KEY) return fail(res, 503, "Flutterwave is not configured on the server.");
+    const db = firestoreProvider();
+    const campaignSnapshot = await db.collection("advertisements").doc(campaignId).get();
+    if (!campaignSnapshot.exists) return fail(res, 404, "Advertising campaign not found.");
+    const campaign = campaignSnapshot.data() || {};
+    validateCampaignPackage(campaign, selected, decoded.uid);
+    if (campaign.status !== "awaiting_payment" || campaign.contentApproved !== true || campaign.paymentStatus !== "pending") {
+      return fail(res, 409, "This campaign must pass administrator content review before payment.");
+    }
+    const fxResponse = await fetchImpl("https://open.er-api.com/v6/latest/USD", { headers: { Accept: "application/json" } });
+    const fx = await fxResponse.json().catch(() => ({}));
+    const rate = Number(fx?.rates?.NGN);
+    if (!fxResponse.ok || fx?.result !== "success" || !Number.isFinite(rate) || rate <= 0) {
+      return fail(res, 503, "A live USD-to-NGN exchange rate is unavailable. No payment was initiated.");
+    }
+    const baseAmountNgn = Math.round(Number(selected.usd) * rate);
+    const feeUrl = new URL("https://api.flutterwave.com/v3/transactions/fee");
+    feeUrl.searchParams.set("amount", String(baseAmountNgn));
+    feeUrl.searchParams.set("currency", "NGN");
+    feeUrl.searchParams.set("payment_type", "bank_transfer");
+    const feeResponse = await fetchImpl(feeUrl, {
+      headers: { Authorization: `Bearer ${process.env.FLW_SECRET_KEY}`, Accept: "application/json" },
+    });
+    const feeResult = await feeResponse.json().catch(() => ({}));
+    const feeData = feeResult?.data || {};
+    const customerTotalNgn = Number(feeData.charge_amount);
+    const providerFeeNgn = Number(feeData.fee);
+    if (!feeResponse.ok || feeResult.status !== "success" ||
+        !Number.isFinite(customerTotalNgn) || customerTotalNgn < baseAmountNgn ||
+        !Number.isFinite(providerFeeNgn) || providerFeeNgn < 0) {
+      return fail(res, 503, "Flutterwave could not provide a valid bank-transfer fee quote. No payment was initiated.");
+    }
+    const quoteId = randomUUID();
+    const now = new Date();
+    const expiresAt = new Date(now.getTime() + 10 * 60 * 1000);
+    const quote = {
+      quoteId, campaignId, packageId, userId: decoded.uid,
+      customerEmail: String(record.email || "").trim().toLowerCase(),
+      packagePriceUsd: Number(selected.usd), fxRate: rate,
+      fxSource: "open.er-api.com", fxUpdatedAt: fx.time_last_update_utc || null,
+      baseAmountNgn, providerFeeNgn: customerTotalNgn - baseAmountNgn,
+      providerFeeQuoteNgn: providerFeeNgn, totalAmountNgn: customerTotalNgn,
+      currency: "NGN", status: "quoted", createdAt: now, expiresAt,
+    };
+    await db.collection("advertisingPackageTransferQuotes").doc(quoteId).create(quote);
+    return res.status(200).json({
+      success: true, quoteId, packagePriceUsd: quote.packagePriceUsd,
+      fxRate: quote.fxRate, fxSource: quote.fxSource, fxUpdatedAt: quote.fxUpdatedAt,
+      baseAmountNgn, providerFeeNgn: quote.providerFeeNgn,
+      totalAmountNgn: quote.totalAmountNgn, currency: "NGN",
+      expiresAt: expiresAt.toISOString(),
+    });
+  } catch (error) {
+    const status = Number.isInteger(error.status) ? error.status : 500;
+    if (status === 500) console.error("Advertising bank-transfer quote failed:", error);
+    return fail(res, status, status === 500 ? "A bank-transfer quote could not be created." : error.message);
+  }
+});
+
+router.post("/bank-transfer/initialize", limitPaymentVerification, async (req, res) => {
+  try {
+    const { decoded, record } = await verifiedUser(req);
+    const campaignId = String(req.body?.campaignId || "");
+    const packageId = String(req.body?.packageId || "");
+    const quoteId = String(req.body?.quoteId || "");
+    const txRef = String(req.body?.txRef || "");
+    const selected = fixedPackage(packageId);
+    if (!/^[A-Za-z0-9_-]{10,150}$/.test(campaignId) ||
+        !/^[A-Za-z0-9_-]{12,150}$/.test(txRef) ||
+        !/^[0-9a-f-]{36}$/i.test(quoteId)) {
+      return fail(res, 400, "Valid campaign, quote and checkout references are required.");
+    }
+    if (!process.env.FLW_SECRET_KEY) return fail(res, 503, "Flutterwave is not configured on the server.");
+    const db = firestoreProvider();
+    const quoteRef = db.collection("advertisingPackageTransferQuotes").doc(quoteId);
+    const quoteSnapshot = await quoteRef.get();
+    if (!quoteSnapshot.exists) return fail(res, 404, "The bank-transfer quote was not found. Request a new quote.");
+    const quote = quoteSnapshot.data() || {};
+    const now = new Date();
+    if (quote.userId !== decoded.uid || quote.campaignId !== campaignId || quote.packageId !== packageId ||
+        quote.status !== "quoted" || !quote.expiresAt || new Date(quote.expiresAt).getTime() <= now.getTime() ||
+        String(quote.customerEmail || "").trim().toLowerCase() !== String(record.email || "").trim().toLowerCase()) {
+      return fail(res, 409, "This bank-transfer quote has expired or no longer matches this campaign. Request a new quote.");
+    }
+    const campaignRef = db.collection("advertisements").doc(campaignId);
+    const campaignSnapshot = await campaignRef.get();
+    if (!campaignSnapshot.exists) return fail(res, 404, "Advertising campaign not found.");
+    const campaign = campaignSnapshot.data() || {};
+    validateCampaignPackage(campaign, selected, decoded.uid);
+    if (campaign.status !== "awaiting_payment" || campaign.contentApproved !== true || campaign.paymentStatus !== "pending") {
+      return fail(res, 409, "This campaign is not currently cleared for payment.");
+    }
+    const checkoutRef = db.collection("advertisingPackageCheckouts").doc(txRef);
+    const checkoutLockRef = db.collection("advertisingPackageCheckoutLocks").doc(campaignId);
+    const checkout = {
+      txRef, campaignId, packageId, userId: decoded.uid,
+      customerEmail: String(record.email || "").trim().toLowerCase(),
+      amount: Number(selected.usd), currency: "USD",
+      gatewayAmount: Number(quote.baseAmountNgn), gatewayCurrency: "NGN",
+      packagePriceUsd: Number(selected.usd), fxRate: Number(quote.fxRate),
+      fxSource: quote.fxSource, fxUpdatedAt: quote.fxUpdatedAt || null,
+      providerFeeNgn: Number(quote.providerFeeNgn), totalAmountNgn: Number(quote.totalAmountNgn),
+      quoteId, paymentMethod: "bank_transfer",
+      paymentStatus: "pending", gateway: "flutterwave", createdAt: now,
+    };
+    await db.runTransaction(async (transaction) => {
+      const [existing, lockSnapshot, currentQuote] = await Promise.all([
+        transaction.get(checkoutRef), transaction.get(checkoutLockRef), transaction.get(quoteRef),
+      ]);
+      if (!currentQuote.exists || currentQuote.data()?.status !== "quoted") throw new Error("This quote has already been used. Request a new quote.");
+      if (existing.exists) throw new Error("This checkout reference has already been used.");
+      assertAdvertisingCheckoutLock(lockSnapshot.exists ? lockSnapshot.data() : null, checkout);
+      transaction.create(checkoutRef, checkout);
+      if (!lockSnapshot.exists) transaction.create(checkoutLockRef, {
+        txRef, campaignId, packageId, userId: decoded.uid,
+        paymentStatus: "pending", createdAt: now, updatedAt: now,
+      });
+      transaction.update(quoteRef, { status: "used", checkoutReference: txRef, usedAt: now });
+    });
+    const chargeResponse = await fetchImpl("https://api.flutterwave.com/v3/charges?type=bank_transfer", {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${process.env.FLW_SECRET_KEY}`,
+        "Content-Type": "application/json", Accept: "application/json",
+      },
+      body: JSON.stringify({
+        amount: checkout.gatewayAmount, currency: "NGN", email: checkout.customerEmail,
+        tx_ref: txRef, fullname: String(record.displayName || record.email || "Inclura Advertiser"),
+        narration: `Inclura advertising package ${packageId}`, is_permanent: false,
+        meta: { campaignId, packageId, quoteId },
+      }),
+    });
+    const charge = await chargeResponse.json().catch(() => ({}));
+    const authorization = charge?.meta?.authorization || charge?.data?.meta?.authorization || {};
+    const transferAmount = Number(authorization.transfer_amount);
+    const transferAccount = String(authorization.transfer_account || "");
+    const transferBank = String(authorization.transfer_bank || "");
+    if (!chargeResponse.ok || charge.status !== "success" ||
+        !/^\d{8,20}$/.test(transferAccount) || !transferBank ||
+        !Number.isFinite(transferAmount) || Math.abs(transferAmount - Number(quote.totalAmountNgn)) > 1) {
+      await checkoutRef.set({ paymentStatus: "initialization_failed", initializationFailedAt: new Date() }, { merge: true });
+      return fail(res, 502, "Flutterwave did not return transfer details matching the quoted total. No transfer account was issued; contact Inclura support before retrying.");
+    }
+    const transfer = {
+      bank: transferBank, accountNumber: transferAccount,
+      amountNgn: transferAmount, transferReference: String(authorization.transfer_reference || ""),
+      note: String(authorization.transfer_note || ""),
+      expiresAt: authorization.account_expiration || null,
+    };
+    await checkoutRef.set({ transfer, transferInitializedAt: new Date() }, { merge: true });
+    return res.status(200).json({
+      success: true, txRef, campaignId, packageId,
+      packagePriceUsd: checkout.packagePriceUsd, fxRate: checkout.fxRate,
+      baseAmountNgn: checkout.gatewayAmount, providerFeeNgn: checkout.providerFeeNgn,
+      totalAmountNgn: transferAmount, currency: "NGN", transfer,
+    });
+  } catch (error) {
+    const status = Number.isInteger(error.status) ? error.status : 500;
+    if (status === 500) console.error("Advertising bank-transfer initialization failed:", error);
+    return fail(res, status, status === 500 ? "Bank-transfer details could not be generated." : error.message);
+  }
+});
+
+router.post("/bank-transfer/verify-reference", limitPaymentVerification, async (req, res) => {
+  try {
+    const { decoded, record } = await verifiedUser(req);
+    const txRef = String(req.body?.txRef || "");
+    if (!/^[A-Za-z0-9_-]{12,150}$/.test(txRef)) return fail(res, 400, "A valid transfer reference is required.");
+    if (!process.env.FLW_SECRET_KEY) return fail(res, 503, "Flutterwave verification is not configured.");
+    const db = firestoreProvider();
+    const checkoutSnapshot = await db.collection("advertisingPackageCheckouts").doc(txRef).get();
+    if (!checkoutSnapshot.exists) return fail(res, 404, "No matching bank-transfer checkout was found.");
+    const checkout = checkoutSnapshot.data() || {};
+    if (checkout.userId !== decoded.uid || checkout.paymentMethod !== "bank_transfer" ||
+        checkout.gatewayCurrency !== "NGN" || checkout.paymentStatus !== "pending" ||
+        String(checkout.customerEmail || "").trim().toLowerCase() !== String(record.email || "").trim().toLowerCase()) {
+      return fail(res, 403, "This bank-transfer checkout does not belong to this account.");
+    }
+    const lookupUrl = new URL("https://api.flutterwave.com/v3/transactions/verify_by_reference");
+    lookupUrl.searchParams.set("tx_ref", txRef);
+    const response = await fetchImpl(lookupUrl, {
+      headers: { Authorization: `Bearer ${process.env.FLW_SECRET_KEY}`, Accept: "application/json" },
+    });
+    const lookup = await response.json().catch(() => ({}));
+    const transactionId = getRecoverableFlutterwaveTransaction({
+      responseOk: response.ok, lookup, txRef,
+      amount: checkout.gatewayAmount, currency: "NGN", email: checkout.customerEmail,
+    });
+    if (!transactionId) return fail(res, 409, "Flutterwave has not verified this transfer yet. Your campaign remains unpaid.");
+    return res.status(200).json({ success: true, transactionId, txRef, message: "Transfer found. Final server verification is ready." });
+  } catch (error) {
+    const status = Number.isInteger(error.status) ? error.status : 500;
+    if (status === 500) console.error("Advertising bank-transfer verification lookup failed:", error);
+    return fail(res, status, status === 500 ? "Transfer verification could not be completed." : error.message);
+  }
+});
 
 router.post("/recover-campaign-ownership", limitPaymentVerification, async (req, res) => {
   try {
@@ -357,8 +563,8 @@ router.post("/verify", limitPaymentVerification, async (req, res) => {
     const paidEmail = String(payment.customer?.email || "").trim().toLowerCase();
     if (!response.ok || verification.status !== "success" || String(payment.id) !== transactionId ||
         payment.status !== "successful" || payment.tx_ref !== txRef ||
-        String(payment.currency || "").toUpperCase() !== "USD" ||
-        !Number.isFinite(Number(payment.amount)) || Math.abs(Number(payment.amount) - Number(selected.usd)) > 0.01 ||
+        String(payment.currency || "").toUpperCase() !== String(checkout.gatewayCurrency || "USD").toUpperCase() ||
+        !Number.isFinite(Number(payment.amount)) || Math.abs(Number(payment.amount) - Number(checkout.gatewayAmount ?? selected.usd)) > 0.01 ||
         !accountEmail || paidEmail !== accountEmail) {
       return fail(res, 402, "Flutterwave could not verify a matching payment for this package.");
     }
@@ -391,7 +597,11 @@ router.post("/verify", limitPaymentVerification, async (req, res) => {
       } else {
         transaction.create(paymentRef, {
           userId: decoded.uid, campaignId, packageId, txRef, transactionId,
-          amount: Number(payment.amount), currency: "USD",
+          amount: Number(payment.amount), currency: String(payment.currency || "USD").toUpperCase(),
+          transactionId, paymentMethod: checkout.paymentMethod || "card",
+          packagePriceUsd: Number(selected.usd), fxRate: checkout.fxRate || null,
+          baseAmountNgn: checkout.gatewayCurrency === "NGN" ? Number(checkout.gatewayAmount) : null,
+          providerFeeNgn: checkout.providerFeeNgn || 0, totalAmountNgn: checkout.totalAmountNgn || null,
           paymentStatus: "paid", gateway: "flutterwave",
           verifiedByServer: true, createdAt: now,
         });
@@ -404,7 +614,12 @@ router.post("/verify", limitPaymentVerification, async (req, res) => {
         status: "approved", contentApproved: true, approvedAt: now,
         startAt: deliveryStart, endAt: deliveryEnd,
         paymentStatus: "paid", paymentId: transactionId, paymentReference: txRef,
-        packagePriceUsd: Number(selected.usd), paidAt: now, updatedAt: now,
+        packagePriceUsd: Number(selected.usd),
+        paymentCurrency: String(payment.currency || "USD").toUpperCase(),
+        paymentAmount: Number(payment.amount), paymentMethod: checkout.paymentMethod || "card",
+        paymentFxRate: checkout.fxRate || null, paymentBaseAmountNgn: checkout.gatewayCurrency === "NGN" ? Number(checkout.gatewayAmount) : null,
+        paymentProviderFeeNgn: checkout.providerFeeNgn || 0, paymentTotalNgn: checkout.totalAmountNgn || null,
+        paidAt: now, updatedAt: now,
       }, { merge: true });
       transaction.set(checkoutRef, {
         paymentStatus: "paid", transactionId, verifiedByServer: true, paidAt: now,
