@@ -281,7 +281,7 @@ function Feed() {
     try {
       const configResponse = await fetch("/api/checkout-config", { cache: "no-store" });
       const config = await configResponse.json().catch(() => ({}));
-      const ifseApiBase = String(config?.apiBaseUrl || "").replace(/\\/+$/, "");
+      const ifseApiBase = String(config?.apiBaseUrl || "").replace(/\/+$/, "");
       if (!configResponse.ok || !ifseApiBase) throw new Error("Advertising settings are unavailable.");
       const token = await user.getIdToken();
       const response = await fetch(ifseApiBase + "/api/advertisements/preferences", {
