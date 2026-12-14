@@ -228,7 +228,9 @@ function AdApprovalQueue() {
                   {ad.type === "video" && ad.creativeUrl && <video controls playsInline src={ad.creativeUrl} style={{ width: "100%", maxWidth: "520px", borderRadius: "12px" }} />}
                   {ad.ctaUrl && <p><a href={ad.ctaUrl} target="_blank" rel="noreferrer" style={{ color: "#7dd3fc" }}>Preview destination: {ad.ctaUrl}</a></p>}
                   <div style={meta}>
-                    <span>Advertiser: {ad.advertiserName || ad.advertiserEmail || "—"}</span>
+                    <span>Advertiser name: {ad.advertiserName || "—"}</span>
+                    <span>Advertiser email: {ad.advertiserEmail || "Not recorded"}</span>
+                    <span>Advertiser account ID: {ad.advertiserId ? `${String(ad.advertiserId).slice(0, 8)}…${String(ad.advertiserId).slice(-4)}` : "Not recorded"}</span>
                     <span>Type: {ad.type || "text"}</span>
                     <span>{ad.packageId ? `Package: ${ad.packageId} · USD ${Number(ad.packagePriceUsd || ad.budget || 0).toLocaleString()}` : `Legacy budget: USD ${Number(ad.budget || 0).toLocaleString()}`}</span>
                     {ad.packageId && <span>Payment: {ad.paymentStatus || "unpaid"}</span>}
