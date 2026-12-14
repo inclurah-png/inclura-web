@@ -10,6 +10,7 @@ import passkeyRoutes from "./src/routes/passkeyRoutes.js";
 import emergencyRoutes from "./src/routes/emergencyRoutes.js";
 import sosNotificationRoutes from "./src/routes/sosNotificationRoutes.js";
 import textbeeWebhookRoutes from "./src/routes/textbeeWebhookRoutes.js";
+import adminAdvertisementModerationRoutes from "./src/routes/adminAdvertisementModerationRoutes.js";
 
 const app = express();
 
@@ -81,6 +82,15 @@ app.use(
 app.use(
   "/api/sos-notifications",
   sosNotificationRoutes
+);
+
+// =======================================================
+// Administrator Advertisement Moderation Routes
+// =======================================================
+
+app.use(
+  "/api/admin/advertisements",
+  adminAdvertisementModerationRoutes
 );
 
 // =======================================================
