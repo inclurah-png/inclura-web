@@ -296,10 +296,10 @@ function NigerianBankTransferPayment({ campaign, onComplete }) {
   return (
     <section style={{ marginTop: "14px", padding: "14px", border: "1px solid #0f766e", borderRadius: "12px" }}>
       <strong>Nigerian bank transfer (NGN)</strong>
-      <p style={{ color: "#cbd5e1", fontSize: "13px" }}>The USD package price is converted using a live rate. Flutterwave's fee quote is added and locked before the transfer account is created.</p>
+      <p style={{ color: "#cbd5e1", fontSize: "13px" }}>The USD package price is converted using the current published USD/NGN reference rate. Flutterwave's fee quote is added and locked before the transfer account is created.</p>
       {!quote && !transfer && (
         <button type="button" disabled={busy} onClick={requestQuote} style={{ ...buttonStyle, background: "#0f766e", color: "#fff" }}>
-          {busy ? "Getting live rate and fee…" : "Get naira transfer amount"}
+          {busy ? "Getting current rate and fee…" : "Get naira transfer amount"}
         </button>
       )}
       {quote && !transfer && (
