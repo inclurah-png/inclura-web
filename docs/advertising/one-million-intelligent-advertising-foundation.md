@@ -21,13 +21,13 @@ Capacity claims must be backed by repeatable load tests. A campaign count alone 
 
 ## Findings in the current main branch
 
-- The IFSE feed endpoint returns up to five sponsored campaigns.
+- The IFSE feed endpoint now has a bounded maximum of ten sponsored campaigns per response; the feed UI spaces placements across organic posts and does not fabricate inventory when fewer eligible campaigns exist.
 - It queries approved campaigns with active start/end times and a composite Firestore index.
 - It stores a per-member campaign cursor and scans at most 10 batches of 20 candidates per request.
 - It has a compatibility fallback to an approved-campaign query if the active composite index is unavailable. This fallback is bounded per request but is not a scalable long-term operating mode.
 - Candidate order is primarily schedule order; fairness hashing is applied only to the small candidate set found during that scan. This does not prove equitable exposure across the complete 750k–1m in-feed advert inventory.
 - Paid fixed-price campaign events use 32 metric shards and idempotent event documents. This is a useful base, but concurrency, throughput, and cost at target scale have not been load-tested.
-- The frontend currently requests sponsored ads on mount, focus/visibility changes, and a 60-second interval. A scale upgrade must avoid unnecessary repeated feed reads and must preserve the organic feed if sponsored delivery is unavailable.
+- The frontend requests sponsored ads on mount, focus/visibility changes, and a 60-second interval. Members can switch sponsored posts off or back on; the server enforces that preference and stops accepting impression/click events while opted out. Individual hide and report controls remain available. The organic feed continues when sponsored delivery is unavailable.
 
 ## Target architecture
 
@@ -68,6 +68,28 @@ Do not use a quota lease or internal infrastructure ceiling to reject a valid pa
 ### 6. Resilience and cost controls
 
 Use bounded queries, caching only where invalidation is safe, backpressure for asynchronous aggregation, retry limits, dead-letter/reconciliation paths, and observability. Graceful degradation must preserve ordinary posts when sponsored delivery is unavailable. Do not add a new Render service or external paid dependency without a separate cost and operations review.
+
+## Member and advertiser rights
+
+### Member controls
+- Sponsored posts are allowed by default but are optional: each member can turn all sponsored posts off or allow them again at any time.
+- Members can hide an individual sponsored post and report a misleading, harmful, suspicious, irrelevant, or repetitive advert.
+- Turning sponsored posts off affects only sponsored placements; it does not affect account access, ordinary posts, creator reach, accessibility, or the member's ability to use Inclura.
+- A member's preference is enforced by the IFSE feed API, not merely by hiding cards in the browser. While opted out, the API returns no sponsored placements and does not accept impression/click events for that member.
+- Accessibility settings and sensitive personal traits must never be used to determine whether a member is eligible to receive an advert.
+
+### Advertiser access and protections
+- There is no arbitrary per-advertiser campaign-count ceiling in the campaign submission rules. Any verified, active advertiser may submit campaigns, subject to platform safety, content review, package rules, and payment verification.
+- Submission remains review-first: content review and clearance precede payment; IFSE independently verifies the exact payment; final approval and activation follow verification. The purchased package duration begins only after confirmed payment.
+- Advertisers can see their own campaign status, payment state, package details, verified receipt, and delivery metrics. They can edit their own pending or rejected submissions within the permitted fields.
+- Advertisers are not promised a specific number of placements or guaranteed impressions merely by submitting or paying. Delivery depends on campaign eligibility, audience fit, user preferences, schedule, and available inventory. Inclura must report delivery transparently and must not silently claim undelivered placements as delivered.
+- Moderation decisions should provide a clear reason and a route to request review; advertiser protections must not bypass moderation, fraud checks, payment verification, or legal/safety requirements.
+
+### Placement policy
+- The backend returns no more than ten sponsored campaigns per feed response. Ten is a ceiling, not a quota that must be filled.
+- The current feed page contains fifteen organic posts. The placement cadence distributes available sponsored cards through that page, targeting roughly nine to ten positions when sufficient eligible inventory exists; fewer are shown when fewer campaigns qualify.
+- Fair rotation should favor advertiser diversity and prevent one advertiser from monopolizing the page. Per-member hiding and opt-out preferences are applied before delivery.
+- The ten-ad limit is a product placement rule, not evidence that the complete 750k–1m inventory has been deployed or that every advertiser will receive ten impressions per page.
 
 ## Required implementation phases
 
