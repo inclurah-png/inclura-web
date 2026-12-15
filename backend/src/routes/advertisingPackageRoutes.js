@@ -313,8 +313,14 @@ router.get("/bank-transfer/resume/:campaignId", limitPaymentVerification, async 
     if (!lockSnapshot.exists) return res.status(200).json({ success: true, pending: false });
     const lock = lockSnapshot.data() || {};
     const txRef = String(lock.txRef || "");
-    if (!txRef || lock.userId !== decoded.uid || lock.campaignId !== campaignId ||
-        lock.packageId !== campaign.packageId || lock.paymentStatus !== "pending") {
+    const lockedPackageId = String(lock.packageId || lock.package || "");
+    // Older reservation documents predate userId/packageId fields. Campaign
+    // ownership is already verified above; only reject legacy fields when present
+    // and inconsistent, so old reservations remain resumable/reconcilable.
+    if (!txRef || lock.paymentStatus !== "pending" ||
+        (lock.userId && lock.userId !== decoded.uid) ||
+        (lock.campaignId && lock.campaignId !== campaignId) ||
+        (lockedPackageId && lockedPackageId !== campaign.packageId)) {
       return res.status(200).json({ success: true, pending: false });
     }
     const checkoutSnapshot = await db.collection("advertisingPackageCheckouts").doc(txRef).get();
