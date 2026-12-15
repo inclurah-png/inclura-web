@@ -599,7 +599,12 @@ router.post("/reconcile-checkouts", limitPaymentVerification, async (req, res) =
         const payment = lookup?.data || {};
         const status = String(payment.status || "").toLowerCase();
         if (!response.ok) {
-          return { txRef: id, outcome: "unknown", reasonCode: "provider_http_error", httpStatus: response.status };
+          const providerMessage = String(lookup?.message || lookup?.error?.message || "")
+            .replace(/[\\u0000-\\u001f\\u007f]/g, " ").replace(/\\s+/g, " ").trim().slice(0, 160);
+          return {
+            txRef: id, outcome: "unknown", reasonCode: "provider_http_error",
+            httpStatus: response.status, providerMessage: providerMessage || undefined,
+          };
         }
         if (lookup?.status !== "success") {
           return { txRef: id, outcome: "unknown", reasonCode: "provider_lookup_unconfirmed", providerResponseStatus: String(lookup?.status || "missing").slice(0, 40) };
