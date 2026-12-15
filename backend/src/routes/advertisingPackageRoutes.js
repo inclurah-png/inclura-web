@@ -606,17 +606,38 @@ router.post("/reconcile-checkouts", limitPaymentVerification, async (req, res) =
       return fail(res, 409, "This campaign already has a payment decision. Reconciliation made no changes.");
     }
     const allCampaignCheckouts = (checkoutQuery.docs || []).map((doc) => ({ id: doc.id, data: doc.data() || {} }));
-    const checkouts = allCampaignCheckouts.filter(({ data }) =>
-      ["pending", "initialization_failed"].includes(String(data.paymentStatus || data.status || "").toLowerCase()));
-    const hasUnaccountedPending = checkouts.some(({ id, data }) =>
-      data.userId !== decoded.uid || data.campaignId !== campaignId || data.txRef !== id ||
+    const checkoutsByReference = new Map(
+      allCampaignCheckouts
+        .filter(({ data }) => ["pending", "initialization_failed"].includes(
+          String(data.paymentStatus || data.status || "").toLowerCase(),
+        ))
+        .map((entry) => [entry.id, entry]),
+    );
+
+    // The pending lock is the authoritative reservation. Always reconcile its
+    // reference even if its checkout document has a stale/terminal local status,
+    // or if the checkout document is missing after an interrupted write.
+    const activeLock = lockSnapshot.exists ? (lockSnapshot.data() || {}) : null;
+    const lockedTxRef = String(activeLock?.txRef || "");
+    if (activeLock && lockedTxRef && !checkoutsByReference.has(lockedTxRef)) {
+      const lockedCheckout = allCampaignCheckouts.find(({ id }) => id === lockedTxRef);
+      checkoutsByReference.set(lockedTxRef, lockedCheckout
+        ? { ...lockedCheckout, recordMissing: false }
+        : { id: lockedTxRef, data: activeLock, recordMissing: true });
+    }
+    const checkouts = [...checkoutsByReference.values()];
+    const hasUnaccountedPending = checkouts.some(({ id, data, recordMissing }) =>
+      recordMissing || data.userId !== decoded.uid || data.campaignId !== campaignId || data.txRef !== id ||
       !data.gateway || data.gateway === "other");
     if (!checkouts.length) return res.status(200).json({
       success: true, reconciled: false, lockRetained: lockSnapshot.exists,
       message: "No eligible pending checkout records were found. No payment or campaign data was changed.",
     });
 
-    const outcomes = await Promise.all(checkouts.map(async ({ id, data }) => {
+    const outcomes = await Promise.all(checkouts.map(async ({ id, data, recordMissing }) => {
+      if (recordMissing) {
+        return { txRef: id, outcome: "unknown", reasonCode: "checkout_record_missing" };
+      }
       if (data.userId !== decoded.uid || data.campaignId !== campaignId || data.txRef !== id ||
           !data.gateway || data.gateway === "other") {
         return { txRef: id, outcome: "unknown", reasonCode: "checkout_record_mismatch" };
