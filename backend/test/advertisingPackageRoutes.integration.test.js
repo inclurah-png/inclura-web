@@ -202,6 +202,14 @@ test.before(async () => {
   process.env.FLW_SECRET_KEY = "integration-test-secret";
   fixture = createFixture();
   const app = express();
+  app.set("trust proxy", true);
+  let testRequestIp = 1;
+  app.use((req, res, next) => {
+    // Give each integration request a distinct source IP so the production
+    // per-IP payment-verification limiter does not throttle the test suite.
+    req.headers["x-forwarded-for"] = `198.51.100.${testRequestIp++}`;
+    next();
+  });
   app.use(express.json());
   app.use("/api/advertising/packages", fixture.router);
   server = app.listen(0, "127.0.0.1");
@@ -245,7 +253,8 @@ test("legacy advertiser checkout locks still surface the reconciliation action",
     fixture.records.set(checkoutKey, {
       ...originals[1], txRef, campaignId, packageId: "small",
       userId: uid, customerEmail: email, paymentStatus: "pending",
-      gateway: "flutterwave",
+      gateway: "flutterwave", paymentMethod: "bank_transfer", gatewayCurrency: "NGN",
+      gatewayAmount: 73500, providerFeeNgn: 1500, totalAmountNgn: 75000,
     });
     // This is the older lock shape observed in production: it has "package"
     // but no userId or packageId fields.
