@@ -255,7 +255,6 @@ test("legacy advertiser checkout locks still surface the reconciliation action",
       userId: uid, customerEmail: email, paymentStatus: "pending",
       gateway: "flutterwave", paymentMethod: "bank_transfer", gatewayCurrency: "NGN",
       gatewayAmount: 73500, providerFeeNgn: 1500, totalAmountNgn: 75000,
-      transfer: { accountNumber: "0123456789", bank: "Flutterwave Test Bank", amountNgn: 75000 },
     });
     // This is the older lock shape observed in production: it has "package"
     // but no userId or packageId fields.
