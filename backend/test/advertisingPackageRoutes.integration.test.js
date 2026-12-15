@@ -490,6 +490,13 @@ test("Nigerian bank transfer quotes, generates temporary account, verifies NGN s
   assert.equal(pending.pending, true);
   assert.equal(pending.txRef, bankTxRef);
 
+  // Simulate an interrupted response after Flutterwave created the account.
+  // The same reserved checkout must remain resumable without creating another charge.
+  fixture.records.set(`advertisingPackageCheckouts/${bankTxRef}`, {
+    ...fixture.records.get(`advertisingPackageCheckouts/${bankTxRef}`),
+    paymentStatus: "initialization_failed",
+  });
+
   // Resume from the authoritative lock even if the convenience campaign marker
   // was not written (for example, after an interrupted initialization response).
   fixture.records.set(campaignKey, {
