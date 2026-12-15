@@ -344,7 +344,7 @@ function NigerianBankTransferPayment({ campaign, onComplete }) {
                     <strong>{item.outcome === "terminal_failed" ? "Provider confirmed failed" : item.outcome === "pending" ? `Still ${item.providerStatus || "pending"}` : item.outcome === "successful" ? "Provider reports successful — manual verification required" : "Not conclusively verified"}</strong>
                     {item.reasonCode && <span> · {({
                       checkout_record_mismatch: "Local checkout record is incomplete or inconsistent",
-                      provider_http_error: `Flutterwave verification endpoint returned HTTP ${item.httpStatus || "error"}`,
+                      provider_http_error: `Flutterwave returned HTTP ${item.httpStatus || "error"}${item.providerMessage ? `: ${item.providerMessage}` : ""}`,
                       provider_lookup_unconfirmed: `Flutterwave lookup response was ${item.providerResponseStatus || "unconfirmed"}`,
                       successful_reference_mismatch: "Provider success did not match the saved campaign payment details",
                       provider_unreachable: "Flutterwave could not be reached during verification",
