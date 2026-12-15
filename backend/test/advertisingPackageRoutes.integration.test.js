@@ -129,7 +129,7 @@ function createFixture() {
     if (address.includes("/v3/charges?type=bank_transfer")) {
       const body = JSON.parse(options.body || "{}");
       assert.equal(body.currency, "NGN");
-      assert.equal(body.amount, 73500);
+      assert.equal(body.amount, 75000);
       return {
         ok: true,
         json: async () => ({
