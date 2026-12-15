@@ -7,7 +7,7 @@ import DashboardLayout from "../components/DashboardLayout";
 import { auth, db } from "../firebase";
 import { uploadAdvertisementMediaToCloudinary } from "../services/cloudinaryUpload";
 import advertising from "../config/pricing/advertising";
-import { initializeAdvertisingPackagePayment, verifyAdvertisingPackagePayment, recoverAdvertisingPackagePayment, getAdvertisingPackageReceipt, getAdvertisingBankTransferQuote, initializeAdvertisingBankTransfer, verifyAdvertisingBankTransferReference, getPendingAdvertisingBankTransfer } from "../services/advertisingPackagePayment";
+import { initializeAdvertisingPackagePayment, verifyAdvertisingPackagePayment, recoverAdvertisingPackagePayment, getAdvertisingPackageReceipt, getAdvertisingBankTransferQuote, initializeAdvertisingBankTransfer, verifyAdvertisingBankTransferReference, resumeAdvertisingBankTransfer } from "../services/advertisingPackagePayment";
 
 // Resolve reporting through the same Cloudflare runtime configuration as checkout
 // and receipts. Production remains pinned to the canonical live IFSE service by
@@ -225,21 +225,28 @@ function NigerianBankTransferPayment({ campaign, onComplete }) {
   const [quote, setQuote] = useState(null);
   const [transfer, setTransfer] = useState(null);
   const [txRef, setTxRef] = useState("");
+  const [reconciliationMessage, setReconciliationMessage] = useState("");
   const selected = advertising.find((item) => item.id === campaign.packageId && Number(item.usd) > 0);
 
   useEffect(() => {
     let active = true;
-    getPendingAdvertisingBankTransfer(campaign.id).then((result) => {
-      if (active && result.pending) {
+    resumeAdvertisingBankTransfer(campaign.id).then((result) => {
+      if (!active) return;
+      if (result.pending && result.needsReconciliation) {
+        setReconciliationMessage(result.message || "This checkout is reserved and needs secure reconciliation. Do not create another payment or transfer money.");
+      } else if (result.pending && result.transfer) {
         setTransfer(result);
         setTxRef(result.txRef);
       }
-    }).catch((error) => console.warn("Pending advertiser bank transfer could not be restored:", error));
+    }).catch((error) => {
+      console.warn("Reserved advertiser bank transfer could not be resumed:", error);
+      if (active) setReconciliationMessage(error.message || "The reserved checkout could not be retrieved. Do not create another payment.");
+    });
     return () => { active = false; };
   }, [campaign.id]);
 
   async function requestQuote() {
-    if (!selected || !auth.currentUser || busy) return;
+    if (!selected || !auth.currentUser || busy || reconciliationMessage) return;
     setBusy(true);
     setTransfer(null);
     try {
@@ -297,12 +304,15 @@ function NigerianBankTransferPayment({ campaign, onComplete }) {
     <section style={{ marginTop: "14px", padding: "14px", border: "1px solid #0f766e", borderRadius: "12px" }}>
       <strong>Nigerian bank transfer (NGN)</strong>
       <p style={{ color: "#cbd5e1", fontSize: "13px" }}>The USD package price is converted using the current published USD/NGN reference rate. Flutterwave's fee quote is added and locked before the transfer account is created.</p>
-      {!quote && !transfer && (
+      {reconciliationMessage && !transfer && (
+        <p role="alert" style={{ color: "#fbbf24", fontSize: "13px" }}>{reconciliationMessage} Do not create another checkout or send money until Inclura confirms the existing Flutterwave reference.</p>
+      )}
+      {!reconciliationMessage && !quote && !transfer && (
         <button type="button" disabled={busy} onClick={requestQuote} style={{ ...buttonStyle, background: "#0f766e", color: "#fff" }}>
           {busy ? "Getting current rate and fee…" : "Get naira transfer amount"}
         </button>
       )}
-      {quote && !transfer && (
+      {!reconciliationMessage && quote && !transfer && (
         <div style={{ color: "#e2e8f0", fontSize: "14px" }}>
           <p>Package price: USD {Number(quote.packagePriceUsd).toFixed(2)}</p>
           <p>Exchange rate: 1 USD = NGN {Number(quote.fxRate).toLocaleString("en-NG", { maximumFractionDigits: 4 })}</p>

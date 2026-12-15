@@ -295,6 +295,68 @@ router.get("/bank-transfer/pending/:campaignId", limitPaymentVerification, async
   }
 });
 
+router.get("/bank-transfer/resume/:campaignId", limitPaymentVerification, async (req, res) => {
+  try {
+    const { decoded } = await verifiedUser(req);
+    const campaignId = String(req.params?.campaignId || "");
+    if (!/^[A-Za-z0-9_-]{10,150}$/.test(campaignId)) return fail(res, 400, "A valid campaign reference is required.");
+    const db = firestoreProvider();
+    const campaignRef = db.collection("advertisements").doc(campaignId);
+    const campaignSnapshot = await campaignRef.get();
+    if (!campaignSnapshot.exists) return fail(res, 404, "Advertising campaign not found.");
+    const campaign = campaignSnapshot.data() || {};
+    if (campaign.advertiserId !== decoded.uid) return fail(res, 403, "This campaign belongs to another advertiser.");
+
+    // The checkout lock is authoritative. The campaign marker is only a convenience
+    // and may be absent when Flutterwave initialization was interrupted.
+    const lockSnapshot = await db.collection("advertisingPackageCheckoutLocks").doc(campaignId).get();
+    if (!lockSnapshot.exists) return res.status(200).json({ success: true, pending: false });
+    const lock = lockSnapshot.data() || {};
+    const txRef = String(lock.txRef || "");
+    if (!txRef || lock.userId !== decoded.uid || lock.campaignId !== campaignId ||
+        lock.packageId !== campaign.packageId || lock.paymentStatus !== "pending") {
+      return res.status(200).json({ success: true, pending: false });
+    }
+    const checkoutSnapshot = await db.collection("advertisingPackageCheckouts").doc(txRef).get();
+    if (!checkoutSnapshot.exists) {
+      return res.status(200).json({
+        success: true, pending: true, needsReconciliation: true,
+        message: "A secure checkout is reserved, but its payment record needs reconciliation. Do not create another payment or transfer money.",
+      });
+    }
+    const checkout = checkoutSnapshot.data() || {};
+    if (checkout.userId !== decoded.uid || checkout.campaignId !== campaignId ||
+        checkout.packageId !== campaign.packageId || checkout.paymentMethod !== "bank_transfer" ||
+        checkout.gatewayCurrency !== "NGN" || checkout.paymentStatus !== "pending") {
+      return res.status(200).json({ success: true, pending: true, needsReconciliation: true,
+        message: "The reserved checkout cannot safely be resumed yet. Do not create another payment or transfer money." });
+    }
+    if (!checkout.transfer || !/^\d{8,20}$/.test(String(checkout.transfer.accountNumber || "")) ||
+        !String(checkout.transfer.bank || "").trim() ||
+        !Number.isFinite(Number(checkout.transfer.amountNgn)) ||
+        Math.abs(Number(checkout.transfer.amountNgn) - Number(checkout.totalAmountNgn)) > 1) {
+      return res.status(200).json({
+        success: true, pending: true, needsReconciliation: true, txRef,
+        message: "The existing checkout is reserved, but verified bank details are not available to display. Inclura must reconcile this reference with Flutterwave before retrying.",
+      });
+    }
+    if (campaign.pendingBankTransferTxRef !== txRef) {
+      await campaignRef.set({ pendingBankTransferTxRef: txRef, updatedAt: new Date() }, { merge: true });
+    }
+    return res.status(200).json({
+      success: true, pending: true, needsReconciliation: false,
+      txRef, campaignId, packageId: checkout.packageId,
+      packagePriceUsd: checkout.packagePriceUsd, fxRate: checkout.fxRate,
+      baseAmountNgn: checkout.gatewayAmount, providerFeeNgn: checkout.providerFeeNgn,
+      totalAmountNgn: checkout.totalAmountNgn, currency: "NGN", transfer: checkout.transfer,
+    });
+  } catch (error) {
+    const status = Number.isInteger(error.status) ? error.status : 500;
+    if (status === 500) console.error("Reserved advertising bank-transfer resume failed:", error);
+    return fail(res, status, status === 500 ? "The reserved transfer could not be retrieved." : error.message);
+  }
+});
+
 router.post("/bank-transfer/verify-reference", limitPaymentVerification, async (req, res) => {
   try {
     const { decoded, record } = await verifiedUser(req);
