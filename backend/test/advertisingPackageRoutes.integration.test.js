@@ -490,6 +490,21 @@ test("Nigerian bank transfer quotes, generates temporary account, verifies NGN s
   assert.equal(pending.pending, true);
   assert.equal(pending.txRef, bankTxRef);
 
+  // Resume from the authoritative lock even if the convenience campaign marker
+  // was not written (for example, after an interrupted initialization response).
+  fixture.records.set(campaignKey, {
+    ...fixture.records.get(campaignKey),
+    pendingBankTransferTxRef: null,
+  });
+  const resumeResponse = await fetch(`${baseUrl}/bank-transfer/resume/${campaignId}`, { headers });
+  assert.equal(resumeResponse.status, 200);
+  const resumed = await resumeResponse.json();
+  assert.equal(resumed.pending, true);
+  assert.equal(resumed.needsReconciliation, false);
+  assert.equal(resumed.txRef, bankTxRef);
+  assert.equal(resumed.transfer.accountNumber, initialized.transfer.accountNumber);
+  assert.equal(fixture.records.get(campaignKey).pendingBankTransferTxRef, bankTxRef);
+
   const lookupResponse = await fetch(`${baseUrl}/bank-transfer/verify-reference`, {
     method: "POST", headers, body: JSON.stringify({ txRef: bankTxRef }),
   });
