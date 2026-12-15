@@ -226,6 +226,7 @@ function NigerianBankTransferPayment({ campaign, onComplete }) {
   const [transfer, setTransfer] = useState(null);
   const [txRef, setTxRef] = useState("");
   const [reconciliationMessage, setReconciliationMessage] = useState("");
+  const [reconciliationOutcomes, setReconciliationOutcomes] = useState([]);
   const selected = advertising.find((item) => item.id === campaign.packageId && Number(item.usd) > 0);
 
   useEffect(() => {
@@ -250,6 +251,7 @@ function NigerianBankTransferPayment({ campaign, onComplete }) {
     setBusy(true);
     try {
       const result = await reconcileAdvertisingPackageCheckouts({ campaignId: campaign.id });
+      setReconciliationOutcomes(Array.isArray(result.outcomes) ? result.outcomes : []);
       if (result.lockReleased) {
         setReconciliationMessage("");
         setQuote(null);
@@ -332,6 +334,28 @@ function NigerianBankTransferPayment({ campaign, onComplete }) {
           <button type="button" disabled={busy} onClick={reconcileExistingCheckouts} style={{ ...buttonStyle, background: "#0f766e", color: "#fff" }}>
             {busy ? "Checking existing Flutterwave references…" : "Check existing payment references"}
           </button>
+          {reconciliationOutcomes.length > 0 && (
+            <div role="status" aria-live="polite" style={{ marginTop: "12px", padding: "12px", border: "1px solid #475569", borderRadius: "10px", color: "#e2e8f0" }}>
+              <strong>Flutterwave reference checks</strong>
+              <ul style={{ marginBottom: 0, paddingLeft: "20px" }}>
+                {reconciliationOutcomes.map((item, index) => (
+                  <li key={item.txRef || index} style={{ marginTop: "8px", overflowWrap: "anywhere" }}>
+                    <span>{item.txRef ? `Reference ending …${String(item.txRef).slice(-8)}` : "Checkout reference"}: </span>
+                    <strong>{item.outcome === "terminal_failed" ? "Provider confirmed failed" : item.outcome === "pending" ? `Still ${item.providerStatus || "pending"}` : item.outcome === "successful" ? "Provider reports successful — manual verification required" : "Not conclusively verified"}</strong>
+                    {item.reasonCode && <span> · {({
+                      checkout_record_mismatch: "Local checkout record is incomplete or inconsistent",
+                      provider_http_error: `Flutterwave verification endpoint returned HTTP ${item.httpStatus || "error"}`,
+                      provider_lookup_unconfirmed: `Flutterwave lookup response was ${item.providerResponseStatus || "unconfirmed"}`,
+                      successful_reference_mismatch: "Provider success did not match the saved campaign payment details",
+                      provider_unreachable: "Flutterwave could not be reached during verification",
+                      unrecognized_provider_status: `Unrecognized provider payment status: ${item.providerStatus || "unknown"}`,
+                      provider_status_missing: "Flutterwave did not return a payment status",
+                    })[item.reasonCode] || "Additional verification is required"}</span>}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
         </>
       )}
       {!reconciliationMessage && !quote && !transfer && (
