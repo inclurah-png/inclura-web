@@ -7,7 +7,7 @@ import DashboardLayout from "../components/DashboardLayout";
 import { auth, db } from "../firebase";
 import { uploadAdvertisementMediaToCloudinary } from "../services/cloudinaryUpload";
 import advertising from "../config/pricing/advertising";
-import { initializeAdvertisingPackagePayment, verifyAdvertisingPackagePayment, recoverAdvertisingPackagePayment, getAdvertisingPackageReceipt, getAdvertisingBankTransferQuote, initializeAdvertisingBankTransfer, verifyAdvertisingBankTransferReference, resumeAdvertisingBankTransfer } from "../services/advertisingPackagePayment";
+import { initializeAdvertisingPackagePayment, verifyAdvertisingPackagePayment, recoverAdvertisingPackagePayment, reconcileAdvertisingPackageCheckouts, getAdvertisingPackageReceipt, getAdvertisingBankTransferQuote, initializeAdvertisingBankTransfer, verifyAdvertisingBankTransferReference, resumeAdvertisingBankTransfer } from "../services/advertisingPackagePayment";
 
 // Resolve reporting through the same Cloudflare runtime configuration as checkout
 // and receipts. Production remains pinned to the canonical live IFSE service by
@@ -245,6 +245,28 @@ function NigerianBankTransferPayment({ campaign, onComplete }) {
     return () => { active = false; };
   }, [campaign.id]);
 
+  async function reconcileExistingCheckouts() {
+    if (!auth.currentUser || busy) return;
+    setBusy(true);
+    try {
+      const result = await reconcileAdvertisingPackageCheckouts({ campaignId: campaign.id });
+      if (result.lockReleased) {
+        setReconciliationMessage("");
+        setQuote(null);
+        window.alert("Flutterwave confirmed that every existing checkout failed. The reservation has been safely released. The campaign is still unpaid; you may now request a fresh transfer quote.");
+      } else {
+        const foundSuccessful = (result.outcomes || []).some((item) => item.outcome === "successful");
+        setReconciliationMessage(foundSuccessful
+          ? "Flutterwave found a successful payment reference, but it has not yet been applied to the campaign. Do not create another payment; support verification is required."
+          : result.message || "Flutterwave could not conclusively confirm every existing checkout as failed. The reservation remains protected. Do not create another payment or transfer money.");
+      }
+    } catch (error) {
+      setReconciliationMessage(error.message || "Existing Flutterwave checkouts could not be reconciled. Do not create another payment.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function requestQuote() {
     if (!selected || !auth.currentUser || busy || reconciliationMessage) return;
     setBusy(true);
@@ -305,7 +327,12 @@ function NigerianBankTransferPayment({ campaign, onComplete }) {
       <strong>Nigerian bank transfer (NGN)</strong>
       <p style={{ color: "#cbd5e1", fontSize: "13px" }}>The USD package price is converted using the current published USD/NGN reference rate. Flutterwave's fee quote is added and locked before the transfer account is created.</p>
       {reconciliationMessage && !transfer && (
-        <p role="alert" style={{ color: "#fbbf24", fontSize: "13px" }}>{reconciliationMessage} Do not create another checkout or send money until Inclura confirms the existing Flutterwave reference.</p>
+        <>
+          <p role="alert" style={{ color: "#fbbf24", fontSize: "13px" }}>{reconciliationMessage} Do not create another checkout or send money until Inclura confirms the existing Flutterwave reference.</p>
+          <button type="button" disabled={busy} onClick={reconcileExistingCheckouts} style={{ ...buttonStyle, background: "#0f766e", color: "#fff" }}>
+            {busy ? "Checking existing Flutterwave references…" : "Check existing payment references"}
+          </button>
+        </>
       )}
       {!reconciliationMessage && !quote && !transfer && (
         <button type="button" disabled={busy} onClick={requestQuote} style={{ ...buttonStyle, background: "#0f766e", color: "#fff" }}>
