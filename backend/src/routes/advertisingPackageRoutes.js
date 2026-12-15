@@ -615,6 +615,7 @@ router.post("/reconcile-checkouts", limitPaymentVerification, async (req, res) =
     const hasSuccessful = outcomes.some((item) => item.outcome === "successful");
     const allTerminal = outcomes.length === checkouts.length && outcomes.every((item) => item.outcome === "terminal_failed");
     const now = new Date();
+    let lockReleased = false;
     await db.runTransaction(async (transaction) => {
       const refs = checkouts.map(({ id }) => db.collection("advertisingPackageCheckouts").doc(id));
       const lockRef = db.collection("advertisingPackageCheckoutLocks").doc(campaignId);
@@ -640,14 +641,13 @@ router.post("/reconcile-checkouts", limitPaymentVerification, async (req, res) =
           outcomes.some((item) => item.txRef === lock.txRef && item.outcome === "terminal_failed")) {
         transaction.delete(lockRef);
         transaction.set(campaignRef, { pendingBankTransferTxRef: null, checkoutReconciledAt: now, updatedAt: now }, { merge: true });
+        lockReleased = true;
       }
     });
-    const released = allTerminal && !hasSuccessful &&
-      outcomes.some((item) => item.txRef === String(lockSnapshot.data()?.txRef || "") && item.outcome === "terminal_failed");
     return res.status(200).json({
       success: true, reconciled: true, outcomes,
-      lockRetained: lockSnapshot.exists && !released,
-      message: released
+      lockRetained: lockSnapshot.exists && !lockReleased,
+      message: lockReleased
         ? "Flutterwave confirmed every checkout failed. The matching unpaid reservation was released; the campaign remains unpaid."
         : "Flutterwave did not conclusively confirm every checkout as failed. The reservation remains protected; do not create another payment.",
     });
