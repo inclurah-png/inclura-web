@@ -277,6 +277,52 @@ test("legacy advertiser checkout locks still surface the reconciliation action",
   }
 });
 
+test("checkout reconciliation always checks the active lock reference even when its local checkout status is stale", async () => {
+  const checkoutKey = `advertisingPackageCheckouts/${txRef}`;
+  const original = structuredClone(fixture.records.get(checkoutKey));
+  fixture.records.set(checkoutKey, { ...original, paymentStatus: "failed" });
+  try {
+    const response = await fetch(`${baseUrl}/reconcile-checkouts`, {
+      method: "POST",
+      headers: { "content-type": "application/json", authorization: "Bearer integration-user-token" },
+      body: JSON.stringify({ campaignId }),
+    });
+    assert.equal(response.status, 200);
+    const result = await response.json();
+    assert.equal(result.success, true);
+    assert.equal(result.lockRetained, true);
+    assert.equal(result.outcomes.length, 1);
+    assert.equal(result.outcomes[0].txRef, txRef);
+    assert.equal(result.outcomes[0].outcome, "successful");
+    assert.equal(fixture.records.get(`advertisingPackageCheckoutLocks/${campaignId}`).paymentStatus, "pending");
+  } finally {
+    fixture.records.set(checkoutKey, original);
+  }
+});
+
+test("checkout reconciliation reports a missing active-lock checkout record and keeps the reservation", async () => {
+  const checkoutKey = `advertisingPackageCheckouts/${txRef}`;
+  const original = structuredClone(fixture.records.get(checkoutKey));
+  fixture.records.delete(checkoutKey);
+  try {
+    const response = await fetch(`${baseUrl}/reconcile-checkouts`, {
+      method: "POST",
+      headers: { "content-type": "application/json", authorization: "Bearer integration-user-token" },
+      body: JSON.stringify({ campaignId }),
+    });
+    assert.equal(response.status, 200);
+    const result = await response.json();
+    assert.equal(result.success, true);
+    assert.equal(result.lockRetained, true);
+    assert.deepEqual(result.outcomes, [{
+      txRef, outcome: "unknown", reasonCode: "checkout_record_missing",
+    }]);
+    assert.equal(fixture.records.get(`advertisingPackageCheckoutLocks/${campaignId}`).paymentStatus, "pending");
+  } finally {
+    fixture.records.set(checkoutKey, original);
+  }
+});
+
 test("checkout reconciliation retains the lock when any provider reference is ambiguous", async () => {
   const secondRef = "INCLURA_CHECKOUT_SECOND_12345";
   fixture.records.set(`advertisingPackageCheckouts/${secondRef}`, {
