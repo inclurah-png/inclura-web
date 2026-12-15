@@ -315,7 +315,15 @@ test("checkout reconciliation reports a missing active-lock checkout record and 
     assert.equal(result.success, true);
     assert.equal(result.lockRetained, true);
     assert.deepEqual(result.outcomes, [{
-      txRef, outcome: "unknown", reasonCode: "checkout_record_missing",
+      txRef,
+      outcome: "unknown",
+      reasonCode: "checkout_record_missing",
+      sourceCollection: "advertisingPackageCheckouts",
+      checkoutDocumentId: txRef,
+      checkoutDocumentExists: false,
+      campaignId,
+      activeLockReferenceMatches: true,
+      providerLookupEndpoint: null,
     }]);
     assert.equal(fixture.records.get(`advertisingPackageCheckoutLocks/${campaignId}`).paymentStatus, "pending");
   } finally {
