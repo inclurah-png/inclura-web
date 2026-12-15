@@ -372,7 +372,7 @@ router.post("/bank-transfer/verify-reference", limitPaymentVerification, async (
     if (!checkoutSnapshot.exists) return fail(res, 404, "No matching bank-transfer checkout was found.");
     const checkout = checkoutSnapshot.data() || {};
     if (checkout.userId !== decoded.uid || checkout.paymentMethod !== "bank_transfer" ||
-        checkout.gatewayCurrency !== "NGN" || checkout.paymentStatus !== "pending" ||
+        checkout.gatewayCurrency !== "NGN" || !["pending", "initialization_failed"].includes(checkout.paymentStatus) ||
         String(checkout.customerEmail || "").trim().toLowerCase() !== String(record.email || "").trim().toLowerCase()) {
       return fail(res, 403, "This bank-transfer checkout does not belong to this account.");
     }
