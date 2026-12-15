@@ -77,10 +77,37 @@ export async function settleVerifiedAdvertisingPayment({
         current.packageId !== packageId || current.txRef !== txRef ||
         Number(current.amount) !== Number(packagePriceUsd) ||
         campaign.advertiserId !== userId || campaign.packageId !== packageId ||
+        current.gateway !== "flutterwave" ||
         (!samePaymentReplay &&
           (campaign.status !== "awaiting_payment" || campaign.contentApproved !== true ||
             campaign.paymentStatus !== "pending"))) {
-      throw new Error("The campaign or checkout changed before payment confirmation.");
+      const error = new Error("The campaign or checkout changed before payment confirmation.");
+      error.status = 409;
+      throw error;
+    }
+    const expectedCurrency = String(current.gatewayCurrency || current.currency || "").toUpperCase();
+    const paidCurrency = String(payment?.currency || "").toUpperCase();
+    const expectedEmail = String(current.customerEmail || "").trim().toLowerCase();
+    const paidEmail = String(payment?.customer?.email || "").trim().toLowerCase();
+    const expectedGatewayAmount = Number(current.gatewayAmount ?? current.amount);
+    const paidAmount = Number(payment?.amount);
+    const chargedAmount = Number(payment?.charged_amount ?? payment?.amount);
+    const expectedTotalNgn = Number(current.totalAmountNgn);
+    const paymentMatches = /^\d{1,30}$/.test(String(payment?.id || "")) &&
+      String(payment.id) === String(transactionId) &&
+      payment?.status === "successful" &&
+      payment?.tx_ref === txRef &&
+      Boolean(expectedCurrency) && paidCurrency === expectedCurrency &&
+      Number.isFinite(paidAmount) && Number.isFinite(expectedGatewayAmount) &&
+      Math.abs(paidAmount - expectedGatewayAmount) <= 0.01 &&
+      (expectedCurrency !== "NGN" ||
+        (Number.isFinite(expectedTotalNgn) && Number.isFinite(chargedAmount) &&
+          Math.abs(chargedAmount - expectedTotalNgn) <= 1)) &&
+      Boolean(expectedEmail) && paidEmail === expectedEmail;
+    if (!paymentMatches) {
+      const error = new Error("The verified payment does not match the server-created checkout.");
+      error.status = 409;
+      throw error;
     }
     if (existingPayment.exists) {
       const prior = existingPayment.data() || {};
@@ -88,10 +115,12 @@ export async function settleVerifiedAdvertisingPayment({
         prior.packageId === packageId && prior.txRef === txRef &&
         String(prior.transactionId || "") === String(transactionId) &&
         prior.paymentStatus === "paid" && prior.verifiedByServer === true &&
-        String(prior.currency || "").toUpperCase() === String(payment.currency || "").toUpperCase() &&
-        Math.abs(Number(prior.amount) - Number(payment.amount)) <= 0.01;
+        String(prior.currency || "").toUpperCase() === paidCurrency &&
+        Math.abs(Number(prior.amount) - paidAmount) <= 0.01;
       if (!priorMatches) {
-        throw new Error("This transaction is already associated with another payment.");
+        const error = new Error("This transaction is already associated with another payment.");
+        error.status = 409;
+        throw error;
       }
     } else {
       transaction.create(paymentRef, {

@@ -354,12 +354,20 @@ export async function handleFlutterwaveWebhookRequest(req, res, { firestoreProvi
     });
     return res.status(200).json({ received: true, verified: true });
   } catch (error) {
-    console.error("Flutterwave webhook processing failed:", error);
-    return res.status(500).json({ received: false });
+    const status = Number.isInteger(error?.status) ? error.status : 500;
+    if (status === 500) console.error("Flutterwave webhook processing failed:", error);
+    return res.status(status).json({ received: false });
   }
 }
 
-router.post("/flutterwave/webhook", (req, res) => handleFlutterwaveWebhookRequest(req, res));
+// Keep the production webhook path in one place so HTTP tests exercise the same
+// registration used by the live payments router (mounted at /api/payments).
+export function registerFlutterwaveWebhookRoute(targetRouter, options = {}) {
+  targetRouter.post("/flutterwave/webhook", (req, res) => handleFlutterwaveWebhookRequest(req, res, options));
+  return targetRouter;
+}
+
+registerFlutterwaveWebhookRoute(router);
 
 
 
