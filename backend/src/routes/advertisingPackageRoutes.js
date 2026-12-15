@@ -751,7 +751,7 @@ router.post("/reconcile-checkouts", limitPaymentVerification, async (req, res) =
       }
     });
     return res.status(200).json({
-      success: true, reconciled: true, diagnosticOutcomes, lockReleased,
+      success: true, reconciled: true, outcomes: diagnosticOutcomes, lockReleased,
       lockRetained: lockSnapshot.exists && !lockReleased,
       message: lockReleased
         ? "Flutterwave confirmed every checkout failed. The matching unpaid reservation was released; the campaign remains unpaid."
