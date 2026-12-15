@@ -587,7 +587,7 @@ router.post("/reconcile-checkouts", limitPaymentVerification, async (req, res) =
     const outcomes = await Promise.all(checkouts.map(async ({ id, data }) => {
       if (data.userId !== decoded.uid || data.campaignId !== campaignId || data.txRef !== id ||
           !data.gateway || data.gateway === "other") {
-        return { txRef: id, outcome: "unknown" };
+        return { txRef: id, outcome: "unknown", reasonCode: "checkout_record_mismatch" };
       }
       const lookupUrl = new URL("https://api.flutterwave.com/v3/transactions/verify_by_reference");
       lookupUrl.searchParams.set("tx_ref", id);
@@ -598,7 +598,13 @@ router.post("/reconcile-checkouts", limitPaymentVerification, async (req, res) =
         const lookup = await response.json().catch(() => null);
         const payment = lookup?.data || {};
         const status = String(payment.status || "").toLowerCase();
-        if (response.ok && lookup?.status === "success" && status === "successful") {
+        if (!response.ok) {
+          return { txRef: id, outcome: "unknown", reasonCode: "provider_http_error", httpStatus: response.status };
+        }
+        if (lookup?.status !== "success") {
+          return { txRef: id, outcome: "unknown", reasonCode: "provider_lookup_unconfirmed", providerResponseStatus: String(lookup?.status || "missing").slice(0, 40) };
+        }
+        if (status === "successful") {
           const expectedCurrency = String(data.gatewayCurrency || data.currency || "USD").toUpperCase();
           const expectedAmount = Number(data.gatewayAmount ?? data.amount);
           const paidAmount = Number(payment.amount);
@@ -614,17 +620,17 @@ router.post("/reconcile-checkouts", limitPaymentVerification, async (req, res) =
               /^[0-9]{1,30}$/.test(String(payment.id || ""))) {
             return { txRef: id, outcome: "successful", transactionId: String(payment.id) };
           }
-          return { txRef: id, outcome: "unknown" };
+          return { txRef: id, outcome: "unknown", reasonCode: "successful_reference_mismatch" };
         }
-        if (response.ok && lookup?.status === "success" && ["failed", "cancelled", "canceled", "expired"].includes(status)) {
+        if (["failed", "cancelled", "canceled", "expired"].includes(status)) {
           return { txRef: id, outcome: "terminal_failed", providerStatus: status };
         }
-        if (response.ok && lookup?.status === "success" && ["pending", "processing", "queued"].includes(status)) {
+        if (["pending", "processing", "queued"].includes(status)) {
           return { txRef: id, outcome: "pending", providerStatus: status };
         }
-        return { txRef: id, outcome: "unknown" };
+        return { txRef: id, outcome: "unknown", reasonCode: status ? "unrecognized_provider_status" : "provider_status_missing", providerStatus: status || undefined };
       } catch {
-        return { txRef: id, outcome: "unknown" };
+        return { txRef: id, outcome: "unknown", reasonCode: "provider_unreachable" };
       }
     }));
 
