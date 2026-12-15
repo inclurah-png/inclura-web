@@ -566,7 +566,7 @@ router.post("/reconcile-checkouts", limitPaymentVerification, async (req, res) =
     }
     const checkouts = (checkoutQuery.docs || []).map((doc) => ({ id: doc.id, data: doc.data() || {} }))
       .filter(({ id, data }) => data.userId === decoded.uid && data.campaignId === campaignId &&
-        data.txRef === id && data.gateway === "flutterwave" && ["pending", "initialization_failed"].includes(data.paymentStatus));
+        data.txRef === id && data.gateway !== "other" && ["pending", "initialization_failed"].includes(String(data.paymentStatus || data.status || "").toLowerCase()));
     if (!checkouts.length) return res.status(200).json({
       success: true, reconciled: false, lockRetained: lockSnapshot.exists,
       message: "No eligible pending checkout records were found. No payment or campaign data was changed.",
@@ -583,7 +583,22 @@ router.post("/reconcile-checkouts", limitPaymentVerification, async (req, res) =
         const payment = lookup?.data || {};
         const status = String(payment.status || "").toLowerCase();
         if (response.ok && lookup?.status === "success" && status === "successful") {
-          return { txRef: id, outcome: "successful", transactionId: String(payment.id || "") };
+          const expectedCurrency = String(data.gatewayCurrency || data.currency || "USD").toUpperCase();
+          const expectedAmount = Number(data.gatewayAmount ?? data.amount);
+          const paidAmount = Number(payment.amount);
+          const paidEmail = String(payment.customer?.email || "").trim().toLowerCase();
+          const expectedEmail = String(data.customerEmail || "").trim().toLowerCase();
+          const amountMatches = Number.isFinite(expectedAmount) && Number.isFinite(paidAmount) &&
+            Math.abs(paidAmount - expectedAmount) <= (expectedCurrency === "NGN" ? 1 : 0.01);
+          const transferTotalMatches = expectedCurrency !== "NGN" ||
+            Math.abs(Number(payment.charged_amount ?? payment.amount) - Number(data.totalAmountNgn ?? expectedAmount)) <= 1;
+          if (String(payment.tx_ref || "") === id &&
+              String(payment.currency || "").toUpperCase() === expectedCurrency &&
+              amountMatches && transferTotalMatches && expectedEmail && paidEmail === expectedEmail &&
+              /^[0-9]{1,30}$/.test(String(payment.id || ""))) {
+            return { txRef: id, outcome: "successful", transactionId: String(payment.id) };
+          }
+          return { txRef: id, outcome: "unknown" };
         }
         if (response.ok && lookup?.status === "success" && ["failed", "cancelled", "canceled", "expired"].includes(status)) {
           return { txRef: id, outcome: "terminal_failed", providerStatus: status };
@@ -614,7 +629,7 @@ router.post("/reconcile-checkouts", limitPaymentVerification, async (req, res) =
       for (const item of matching) {
         const index = checkouts.findIndex((entry) => entry.id === item.txRef);
         const snapshot = currentRecords[index];
-        if (snapshot?.exists && ["pending", "initialization_failed"].includes(snapshot.data()?.paymentStatus)) {
+        if (snapshot?.exists && ["pending", "initialization_failed"].includes(String(snapshot.data()?.paymentStatus || snapshot.data()?.status || "").toLowerCase())) {
           transaction.set(refs[index], {
             paymentStatus: "failed", reconciliationStatus: "provider_confirmed_failed",
             providerPaymentStatus: item.providerStatus, reconciledAt: now,
