@@ -5,9 +5,6 @@ import {
 createUserWithEmailAndPassword,
 sendEmailVerification,
 signInWithPopup,
-signInWithRedirect,
-getRedirectResult,
-GoogleAuthProvider,
 } from "firebase/auth";
 
 import {
@@ -16,7 +13,7 @@ setDoc,
 serverTimestamp,
 } from "firebase/firestore";
 
-import { auth, authPersistenceReady, db } from "../firebase";
+import { auth, authPersistenceReady, db, googleProvider } from "../firebase";
 
 import {
 getAuthErrorInfo,
@@ -25,8 +22,6 @@ getAuthErrorInfo,
 import { Link, useNavigate } from "react-router-dom";
 import LanguageSelector from "../components/LanguageSelector";
 
-const googleProvider =
-new GoogleAuthProvider();
 
 function getSelectedLanguage() {
   try {
@@ -65,74 +60,23 @@ useState([]);
 
 const [acceptedStandards, setAcceptedStandards] = useState(false);
 const [submitting, setSubmitting] = useState(false);
+const [authReady, setAuthReady] = useState(false);
 
-// Complete Google sign-up when a mobile browser returns from Firebase.
+// Wait for Firebase persistence before enabling Google sign-in.
 useEffect(() => {
   let active = true;
-
   authPersistenceReady
-    .then(() => getRedirectResult(auth))
-    .then(async (result) => {
-      if (!active || !result?.user) return;
-
-      const user = result.user;
-      try {
-        await setDoc(
-          doc(db, "users", user.uid),
-          {
-            uid: user.uid,
-            fullName: user.displayName || "",
-            email: user.email || "",
-            language: getSelectedLanguage(),
-            preferredLanguage: getSelectedLanguage(),
-            acceptedCommunityStandards: true,
-            acceptedCommunityStandardsAt: serverTimestamp(),
-            createdAt: serverTimestamp(),
-            verified: false,
-            badgeType: "",
-            creatorVerified: false,
-            creatorVerifiedAt: null,
-            premium: false,
-            premiumTier: "",
-            role: "user",
-            resumeCompleted: false,
-            accessibilityNeeds: [],
-            accessibility: {
-              deaf: false,
-              blindLowVision: false,
-              wheelchair: false,
-              nonVerbal: false,
-              motorImpaired: false,
-              neurodivergent: false,
-              noDisability: false,
-            },
-            followers: [],
-            following: [],
-            savedPosts: [],
-            profilePhoto: user.photoURL || "",
-          },
-          { merge: true }
-        );
-      } catch (profileError) {
-        console.error("Profile setup error:", profileError);
-      }
-
-      if (user.emailVerified) {
-        navigate("/onboarding");
-      } else {
-        await sendEmailVerification(user);
-        navigate("/verify-email");
-      }
+    .then(() => {
+      if (active) setAuthReady(true);
     })
-    .catch((redirectError) => {
-      console.error("Google signup redirect error:", redirectError);
-      if (active) setError(getAuthErrorInfo(redirectError));
+    .catch((persistenceError) => {
+      console.error("Firebase auth persistence error:", persistenceError);
+      if (active) setError(getAuthErrorInfo(persistenceError));
     });
-
   return () => {
     active = false;
   };
-}, [navigate]);
+}, []);
 
 const accessibilityOptions = [
 "🦻 Deaf/HoH",
@@ -299,124 +243,71 @@ getAuthErrorInfo(signupError)
 }
 
 async function handleGoogleSignup() {
+  if (!authReady || !acceptedStandards || submitting) return;
 
-try {
+  try {
+    // Open the popup directly from the click event. Do not await persistence
+    // first: doing so can cause Android/Chrome to block the account chooser.
+    const signInPromise = signInWithPopup(auth, googleProvider);
+    setSubmitting(true);
+    const result = await signInPromise;
+    const user = result.user;
+    setError(null);
 
-const isMobileBrowser =
-  /Android|iPhone|iPad|iPod/i.test(
-    navigator.userAgent
-  );
+    // A failed profile write must not undo a successful Google authentication.
+    try {
+      await setDoc(
+        doc(db, "users", user.uid),
+        {
+          uid: user.uid,
+          fullName: user.displayName || "",
+          email: user.email || "",
+          language: getSelectedLanguage(),
+          preferredLanguage: getSelectedLanguage(),
+          acceptedCommunityStandards: true,
+          acceptedCommunityStandardsAt: serverTimestamp(),
+          createdAt: serverTimestamp(),
+          verified: false,
+          badgeType: "",
+          creatorVerified: false,
+          creatorVerifiedAt: null,
+          premium: false,
+          premiumTier: "",
+          role: "user",
+          resumeCompleted: false,
+          accessibilityNeeds: [],
+          accessibility: {
+            deaf: false,
+            blindLowVision: false,
+            wheelchair: false,
+            nonVerbal: false,
+            motorImpaired: false,
+            neurodivergent: false,
+            noDisability: false,
+          },
+          followers: [],
+          following: [],
+          savedPosts: [],
+          profilePhoto: user.photoURL || "",
+        },
+        { merge: true }
+      );
+    } catch (profileError) {
+      console.error("Profile setup error:", profileError);
+    }
 
-await authPersistenceReady;
-
-if (isMobileBrowser) {
-  await signInWithRedirect(auth, googleProvider);
-  return;
-}
-
-const result =
-await signInWithPopup(
-auth,
-googleProvider
-);
-
-const user =
-result.user;
-
-setError(null);
-
-// Same as above: the account exists even if this write fails.
-try {
-
-await setDoc(
-  doc(db, "users", user.uid),
-  {
-    uid: user.uid,
-
-    fullName:
-      user.displayName || "",
-
-    email:
-      user.email || "",
-
-    language: getSelectedLanguage(),
-    preferredLanguage: getSelectedLanguage(),
-
-    acceptedCommunityStandards: true,
-    acceptedCommunityStandardsAt: serverTimestamp(),
-
-    createdAt:
-      serverTimestamp(),
-
-    verified: false,
-
-    badgeType: "",
-
-    creatorVerified: false,
-
-    creatorVerifiedAt: null,
-
-    premium: false,
-
-    premiumTier: "",
-
-    role: "user",
-
-    resumeCompleted: false,
-
-accessibilityNeeds: [],
-
-accessibility: {
-  deaf: false,
-  blindLowVision: false,
-  wheelchair: false,
-  nonVerbal: false,
-  motorImpaired: false,
-  neurodivergent: false,
-  noDisability: false,
-},
-
-followers: [],
-
-following: [],
-
-savedPosts: [],
-
-profilePhoto:
-  user.photoURL || "",
-  },
-  { merge: true }
-  );
-
-} catch (profileError) {
-
-console.error(
-"Profile setup error:",
-profileError
-);
-
-}
-
-if (user.emailVerified) {
-  navigate("/onboarding");
-} else {
-  await sendEmailVerification(user);
-  navigate("/verify-email");
-}
-
-} catch (signupError) {
-
-console.error(
-"Google signup error:",
-signupError
-);
-
-setError(
-getAuthErrorInfo(signupError)
-);
-
-}
-
+    if (user.emailVerified) {
+      navigate("/onboarding");
+    } else {
+      await sendEmailVerification(user);
+      navigate("/verify-email");
+    }
+  } catch (signupError) {
+    console.error("Google signup error:", signupError);
+    setError(getAuthErrorInfo(signupError));
+  } finally {
+    setSubmitting(false);
+  }
 }
 
 return (
@@ -784,8 +675,8 @@ color: "#64748b",
 
 <button
 onClick={handleGoogleSignup}
-disabled={!acceptedStandards || submitting}
-style={{ ...googleButton, opacity: !acceptedStandards ? 0.55 : 1 }}
+disabled={!acceptedStandards || !authReady || submitting}
+style={{ ...googleButton, opacity: !acceptedStandards || !authReady ? 0.55 : 1 }}
 
 >
 
