@@ -383,6 +383,11 @@ function NigerianBankTransferPayment({ campaign, onComplete }) {
                       unrecognized_provider_status: `Unrecognized provider payment status: ${item.providerStatus || "unknown"}`,
                       provider_status_missing: "Flutterwave did not return a payment status",
                     })[item.reasonCode] || "Additional verification is required"}</span>}
+                    {item.sourceCollection && (
+                      <div style={{ marginTop: "4px", fontSize: "12px", color: "#cbd5e1" }}>
+                        Record: {item.sourceCollection}/{item.checkoutDocumentId || "unknown"} · document {item.checkoutDocumentExists ? "found" : "missing"} · active lock match: {item.activeLockReferenceMatches ? "yes" : "no"} · lookup: {item.providerLookupEndpoint || "not called"}
+                      </div>
+                    )}
                     {item.outcome === "successful" && item.transactionId && (
                       <button type="button" disabled={busy} onClick={() => finalizeReconciledCheckout(item)} style={{ ...buttonStyle, marginTop: "8px", marginLeft: "8px" }}>
                         {busy ? "Verifying…" : "Verify and activate campaign"}
