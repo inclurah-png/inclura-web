@@ -325,7 +325,7 @@ function NigerianBankTransferPayment({ campaign, onComplete }) {
   return (
     <section style={{ marginTop: "14px", padding: "14px", border: "1px solid #0f766e", borderRadius: "12px" }}>
       <strong>Nigerian bank transfer (NGN)</strong>
-      <p style={{ color: "#cbd5e1", fontSize: "13px" }}>The USD package price is converted using the current published USD/NGN reference rate. Flutterwave's fee quote is added and locked before the transfer account is created.</p>
+      <p style={{ color: "#cbd5e1", fontSize: "13px" }}>The USD package price is converted using the current published USD/NGN reference rate. Inclura sends the converted package amount to Flutterwave; Flutterwave adds its quoted bank-transfer fee once to the amount shown for you to transfer.</p>
       {reconciliationMessage && !transfer && (
         <>
           <p role="alert" style={{ color: "#fbbf24", fontSize: "13px" }}>{reconciliationMessage} Do not create another checkout or send money until Inclura confirms the existing Flutterwave reference.</p>
