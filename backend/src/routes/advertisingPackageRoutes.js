@@ -224,7 +224,7 @@ router.post("/bank-transfer/initialize", limitPaymentVerification, async (req, r
         "Content-Type": "application/json", Accept: "application/json",
       },
       body: JSON.stringify({
-        amount: checkout.gatewayAmount, currency: "NGN", email: checkout.customerEmail,
+        amount: checkout.totalAmountNgn, currency: "NGN", email: checkout.customerEmail,
         tx_ref: txRef, fullname: String(record.displayName || record.email || "Inclura Advertiser"),
         narration: `Inclura advertising package ${packageId}`, is_permanent: false,
         meta: { campaignId, packageId, quoteId },
