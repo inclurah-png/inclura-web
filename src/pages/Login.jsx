@@ -6,8 +6,6 @@ import {
   signInWithEmailAndPassword,
   signInWithCustomToken,
   signInWithPopup,
-  signInWithRedirect,
-  getRedirectResult,
 } from "firebase/auth";
 
 import {
@@ -135,6 +133,7 @@ function Login() {
   const [password, setPassword] = useState("");
 
   const [loading, setLoading] = useState(false);
+  const [authReady, setAuthReady] = useState(false);
 
   const [error, setError] = useState(null);
 
@@ -144,33 +143,22 @@ function Login() {
   ] = useState(false);
 
 
-  // Complete Google sign-in after Firebase returns from its redirect.
+  // Enable Google sign-in only after Firebase persistence is ready.
+  // The popup must be opened directly from the click event to avoid mobile popup blocking.
   useEffect(() => {
     let active = true;
-
     authPersistenceReady
-      .then(() => getRedirectResult(auth))
-      .then((result) => {
-        if (active && result?.user) {
-          navigate("/profile");
-        }
+      .then(() => {
+        if (active) setAuthReady(true);
       })
-      .catch((redirectError) => {
-        console.error(
-          "Google Redirect Login Error:",
-          redirectError
-        );
-        if (active) {
-          setError(
-            getAuthErrorInfo(redirectError, i18n.language)
-          );
-        }
+      .catch((persistenceError) => {
+        console.error("Firebase auth persistence error:", persistenceError);
+        if (active) setError(getAuthErrorInfo(persistenceError, i18n.language));
       });
-
     return () => {
       active = false;
     };
-  }, [navigate]);
+  }, [i18n.language]);
 
   // =====================================================
   // Email / Password Login
@@ -231,53 +219,23 @@ function Login() {
 
   async function handleGoogleLogin() {
     setError(null);
+    if (!authReady) return;
 
     try {
+      // Start the popup synchronously inside the user gesture. Awaiting Firebase
+      // persistence here would lose the browser's transient user activation.
+      const signInPromise = signInWithPopup(auth, googleProvider);
       setLoading(true);
-      await authPersistenceReady;
+      const result = await signInPromise;
 
-      // Android and other mobile browsers use redirect because
-      // popup windows may be blocked or fail to open in embedded browsers.
-      const isMobileBrowser =
-        /Android|iPhone|iPad|iPod/i.test(
-          navigator.userAgent
-        );
-
-      if (isMobileBrowser) {
-        await signInWithRedirect(
-          auth,
-          googleProvider
-        );
-        return;
+      if (result?.user) {
+        navigate("/profile");
       }
-
-      await signInWithPopup(
-        auth,
-        googleProvider
-      );
-
-      navigate("/profile");
-
     } catch (googleError) {
-      console.error(
-        "Google Login Error:",
-        googleError
-      );
-
-      console.error(
-        "Code:",
-        googleError.code
-      );
-
-      console.error(
-        "Message:",
-        googleError.message
-      );
-
-      setError(
-        getAuthErrorInfo(googleError, i18n.language)
-      );
-
+      console.error("Google Login Error:", googleError);
+      console.error("Code:", googleError.code);
+      console.error("Message:", googleError.message);
+      setError(getAuthErrorInfo(googleError, i18n.language));
     } finally {
       setLoading(false);
     }
@@ -575,7 +533,7 @@ function Login() {
 
         <button
           onClick={handleGoogleLogin}
-          disabled={loading || passkeyLoading}
+          disabled={!authReady || loading || passkeyLoading}
           style={{
             width: "100%",
             padding: "14px",

@@ -36,5 +36,6 @@ export const appCheck = appCheckSiteKey
 export const auth = getAuth(app);
 export const authPersistenceReady = setPersistence(auth, browserLocalPersistence);
 export const googleProvider = new GoogleAuthProvider();
+googleProvider.setCustomParameters({ prompt: "select_account" });
 
 export default app;
