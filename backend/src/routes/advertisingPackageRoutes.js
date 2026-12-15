@@ -331,7 +331,7 @@ router.get("/bank-transfer/resume/:campaignId", limitPaymentVerification, async 
       return res.status(200).json({ success: true, pending: true, needsReconciliation: true,
         message: "The reserved checkout cannot safely be resumed yet. Do not create another payment or transfer money." });
     }
-    if (!checkout.transfer || !/^\\d{8,20}$/.test(String(checkout.transfer.accountNumber || "")) ||
+    if (!checkout.transfer || !/^\d{8,20}$/.test(String(checkout.transfer.accountNumber || "")) ||
         !String(checkout.transfer.bank || "").trim() ||
         !Number.isFinite(Number(checkout.transfer.amountNgn)) ||
         Math.abs(Number(checkout.transfer.amountNgn) - Number(checkout.totalAmountNgn)) > 1) {
