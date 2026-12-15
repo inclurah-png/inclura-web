@@ -617,6 +617,7 @@ router.post("/reconcile-checkouts", limitPaymentVerification, async (req, res) =
     const now = new Date();
     let lockReleased = false;
     await db.runTransaction(async (transaction) => {
+      lockReleased = false;
       const refs = checkouts.map(({ id }) => db.collection("advertisingPackageCheckouts").doc(id));
       const lockRef = db.collection("advertisingPackageCheckoutLocks").doc(campaignId);
       const [currentCampaign, ...currentRecords] = await Promise.all([
