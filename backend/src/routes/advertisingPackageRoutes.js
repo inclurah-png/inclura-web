@@ -325,9 +325,13 @@ router.get("/bank-transfer/resume/:campaignId", limitPaymentVerification, async 
       });
     }
     const checkout = checkoutSnapshot.data() || {};
+    // A provider response can be incomplete after the charge was created. Keep the
+    // original reservation locked, but allow recovery to display already-persisted
+    // verified transfer details even when initialization marked the checkout failed.
+    const resumableStatus = ["pending", "initialization_failed"].includes(checkout.paymentStatus);
     if (checkout.userId !== decoded.uid || checkout.campaignId !== campaignId ||
         checkout.packageId !== campaign.packageId || checkout.paymentMethod !== "bank_transfer" ||
-        checkout.gatewayCurrency !== "NGN" || checkout.paymentStatus !== "pending") {
+        checkout.gatewayCurrency !== "NGN" || !resumableStatus) {
       return res.status(200).json({ success: true, pending: true, needsReconciliation: true,
         message: "The reserved checkout cannot safely be resumed yet. Do not create another payment or transfer money." });
     }
