@@ -7,6 +7,7 @@ import { assertAdvertisingCheckoutLock } from "../services/advertisingPackageChe
 import { normalizeAdvertisingLocation } from "../services/advertisingLocation.js";
 import { buildVerifiedAdvertisingReceipt } from "../services/advertisingPackageReceipt.js";
 import { getRecoverableFlutterwaveTransaction } from "../services/advertisingPackageRecovery.js";
+import { extractFlutterwaveProviderMessage, isFlutterwaveReferenceNotFound, settleVerifiedAdvertisingPayment } from "../services/advertisingPackageSettlement.js";
 import { syncCampaignDeliveryProjection } from "../services/advertisementDeliveryProjection.js";
 
 export function createAdvertisingPackageRouter({
@@ -217,32 +218,52 @@ router.post("/bank-transfer/initialize", limitPaymentVerification, async (req, r
       });
       transaction.update(quoteRef, { status: "used", checkoutReference: txRef, usedAt: now });
     });
-    const chargeResponse = await fetchImpl("https://api.flutterwave.com/v3/charges?type=bank_transfer", {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${process.env.FLW_SECRET_KEY}`,
-        "Content-Type": "application/json", Accept: "application/json",
-      },
-      // Flutterwave adds its quoted bank-transfer fee to the base amount and
-      // returns that customer-payable total as authorization.transfer_amount.
-      // Sending totalAmountNgn here would apply the fee twice.
-      body: JSON.stringify({
-        amount: checkout.gatewayAmount, currency: "NGN", email: checkout.customerEmail,
-        tx_ref: txRef, fullname: String(record.displayName || record.email || "Inclura Advertiser"),
-        narration: `Inclura advertising package ${packageId}`, is_permanent: false,
-        meta: { campaignId, packageId, quoteId },
-      }),
-    });
-    const charge = await chargeResponse.json().catch(() => ({}));
+    let chargeResponse;
+    let charge = {};
+    let chargeRequestFailed = false;
+    try {
+      chargeResponse = await fetchImpl("https://api.flutterwave.com/v3/charges?type=bank_transfer", {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${process.env.FLW_SECRET_KEY}`,
+          "Content-Type": "application/json", Accept: "application/json",
+        },
+        // Flutterwave adds its quoted bank-transfer fee to the base amount and
+        // returns that customer-payable total as authorization.transfer_amount.
+        // Sending totalAmountNgn here would apply the fee twice.
+        body: JSON.stringify({
+          amount: checkout.gatewayAmount, currency: "NGN", email: checkout.customerEmail,
+          tx_ref: txRef, fullname: String(record.displayName || record.email || "Inclura Advertiser"),
+          narration: `Inclura advertising package ${packageId}`, is_permanent: false,
+          meta: { campaignId, packageId, quoteId },
+        }),
+      });
+      charge = await chargeResponse.json().catch(() => ({}));
+    } catch (chargeError) {
+      chargeRequestFailed = true;
+      chargeResponse = { ok: false, status: 0 };
+      charge = {};
+      console.error("Advertising bank-transfer charge request failed:", chargeError?.message || chargeError);
+    }
     const authorization = charge?.meta?.authorization || charge?.data?.meta?.authorization || {};
     const transferAmount = Number(authorization.transfer_amount);
     const transferAccount = String(authorization.transfer_account || "");
     const transferBank = String(authorization.transfer_bank || "");
-    if (!chargeResponse.ok || charge.status !== "success" ||
+    if (chargeRequestFailed || !chargeResponse.ok || charge.status !== "success" ||
         !/^\d{8,20}$/.test(transferAccount) || !transferBank ||
         !Number.isFinite(transferAmount) || Math.abs(transferAmount - Number(quote.totalAmountNgn)) > 1) {
-      await checkoutRef.set({ paymentStatus: "initialization_failed", initializationFailedAt: new Date() }, { merge: true });
-      return fail(res, 502, "Flutterwave did not return transfer details matching the quoted total. No transfer account was issued; contact Inclura support before retrying.");
+      const providerMessage = extractFlutterwaveProviderMessage(charge);
+      const failureReason = chargeRequestFailed ? "provider_unreachable"
+        : !chargeResponse.ok ? (isFlutterwaveReferenceNotFound({ httpStatus: chargeResponse.status, lookup: charge }) ? "provider_reference_not_found" : "provider_http_error")
+          : charge.status !== "success" ? "provider_rejected" : "transfer_details_mismatch";
+      await checkoutRef.set({
+        paymentStatus: "initialization_failed",
+        initializationFailedAt: new Date(),
+        initializationFailureReason: failureReason,
+        ...(chargeResponse.status ? { initializationHttpStatus: chargeResponse.status } : {}),
+        ...(providerMessage ? { initializationProviderMessage: providerMessage } : {}),
+      }, { merge: true });
+      return fail(res, 502, "Flutterwave did not return confirmed transfer details matching the quoted total. Do not transfer money using an older screen; contact Inclura support before retrying.");
     }
     const transfer = {
       bank: transferBank, accountNumber: transferAccount,
@@ -395,7 +416,18 @@ router.post("/bank-transfer/verify-reference", limitPaymentVerification, async (
       responseOk: response.ok, lookup, txRef,
       amount: checkout.gatewayAmount, currency: "NGN", email: checkout.customerEmail,
     });
-    if (!transactionId) return fail(res, 409, "Flutterwave has not verified this transfer yet. Your campaign remains unpaid.");
+    if (!transactionId) {
+      const providerMessage = extractFlutterwaveProviderMessage(lookup);
+      const notFound = !response.ok && isFlutterwaveReferenceNotFound({ httpStatus: response.status, lookup });
+      return res.status(409).json({
+        success: false,
+        code: notFound ? "provider_reference_not_found" : "provider_not_verified",
+        message: notFound
+          ? "Flutterwave reports no transaction for this reference yet. This does not confirm failure; your campaign remains unpaid."
+          : "Flutterwave has not verified this transfer yet. Your campaign remains unpaid.",
+        ...(providerMessage ? { providerMessage } : {}),
+      });
+    }
     return res.status(200).json({ success: true, transactionId, txRef, message: "Transfer found. Final server verification is ready." });
   } catch (error) {
     const status = Number.isInteger(error.status) ? error.status : 500;
@@ -599,10 +631,22 @@ router.post("/reconcile-checkouts", limitPaymentVerification, async (req, res) =
         const payment = lookup?.data || {};
         const status = String(payment.status || "").toLowerCase();
         if (!response.ok) {
-          return { txRef: id, outcome: "unknown", reasonCode: "provider_http_error", httpStatus: response.status };
+          const providerMessage = extractFlutterwaveProviderMessage(lookup);
+          const referenceNotFound = isFlutterwaveReferenceNotFound({ httpStatus: response.status, lookup });
+          return {
+            txRef: id, outcome: "unknown",
+            reasonCode: referenceNotFound ? "provider_reference_not_found" : "provider_http_error",
+            httpStatus: response.status,
+            ...(providerMessage ? { providerMessage } : {}),
+          };
         }
         if (lookup?.status !== "success") {
-          return { txRef: id, outcome: "unknown", reasonCode: "provider_lookup_unconfirmed", providerResponseStatus: String(lookup?.status || "missing").slice(0, 40) };
+          const providerMessage = extractFlutterwaveProviderMessage(lookup);
+          return {
+            txRef: id, outcome: "unknown", reasonCode: "provider_lookup_unconfirmed",
+            providerResponseStatus: String(lookup?.status || "missing").slice(0, 40),
+            ...(providerMessage ? { providerMessage } : {}),
+          };
         }
         if (status === "successful") {
           const expectedCurrency = String(data.gatewayCurrency || data.currency || "USD").toUpperCase();
@@ -669,7 +713,7 @@ router.post("/reconcile-checkouts", limitPaymentVerification, async (req, res) =
       }
     });
     return res.status(200).json({
-      success: true, reconciled: true, outcomes,
+      success: true, reconciled: true, outcomes, lockReleased,
       lockRetained: lockSnapshot.exists && !lockReleased,
       message: lockReleased
         ? "Flutterwave confirmed every checkout failed. The matching unpaid reservation was released; the campaign remains unpaid."
@@ -790,7 +834,9 @@ router.post("/verify", limitPaymentVerification, async (req, res) => {
     } catch (validationError) {
       return fail(res, validationError.status || 409, validationError.message);
     }
-    const replayOfSamePayment = initialCampaign.paymentStatus === "paid" && initialCampaign.paymentId === transactionId;
+    const replayOfSamePayment = initialCampaign.paymentStatus === "paid" &&
+      String(initialCampaign.paymentId || "") === transactionId &&
+      String(initialCampaign.paymentReference || "") === txRef;
     if (!replayOfSamePayment && (initialCampaign.status !== "awaiting_payment" || initialCampaign.contentApproved !== true || initialCampaign.paymentStatus !== "pending")) {
       return fail(res, 409, "The campaign must be cleared by an administrator before payment can be confirmed.");
     }
@@ -813,63 +859,10 @@ router.post("/verify", limitPaymentVerification, async (req, res) => {
 
     const paymentRef = db.collection("advertisingPackagePayments").doc(transactionId);
     const now = new Date();
-    await db.runTransaction(async (transaction) => {
-      const [currentCheckout, currentCampaign, existingPayment, lockSnapshot] = await Promise.all([
-        transaction.get(checkoutRef), transaction.get(campaignRef), transaction.get(paymentRef), transaction.get(checkoutLockRef),
-      ]);
-      if (!currentCheckout.exists || !currentCampaign.exists) throw new Error("The checkout or campaign no longer exists.");
-      const current = currentCheckout.data();
-      const campaign = currentCampaign.data();
-      const samePaymentReplay = campaign.paymentStatus === "paid" && campaign.paymentId === transactionId;
-      assertAdvertisingCheckoutLock(lockSnapshot.exists ? lockSnapshot.data() : null, current, {
-        allowPaidReplay: samePaymentReplay, transactionId,
-      });
-      if (current.userId !== decoded.uid || current.campaignId !== campaignId || current.packageId !== packageId ||
-          Number(current.amount) !== Number(selected.usd) ||
-          campaign.advertiserId !== decoded.uid || campaign.packageId !== packageId ||
-          (!samePaymentReplay && (campaign.status !== "awaiting_payment" || campaign.contentApproved !== true || campaign.paymentStatus !== "pending"))) {
-        throw new Error("The campaign or checkout changed before payment confirmation.");
-      }
-      if (existingPayment.exists) {
-        const prior = existingPayment.data();
-        if (prior.userId !== decoded.uid || prior.campaignId !== campaignId || prior.txRef !== txRef ||
-            prior.paymentStatus !== "paid" || prior.verifiedByServer !== true) {
-          throw new Error("This transaction is already associated with another payment.");
-        }
-      } else {
-        transaction.create(paymentRef, {
-          userId: decoded.uid, campaignId, packageId, txRef, transactionId,
-          amount: Number(payment.amount), currency: String(payment.currency || "USD").toUpperCase(),
-          transactionId, paymentMethod: checkout.paymentMethod || "card",
-          packagePriceUsd: Number(selected.usd), fxRate: checkout.fxRate || null,
-          baseAmountNgn: checkout.gatewayCurrency === "NGN" ? Number(checkout.gatewayAmount) : null,
-          providerFeeNgn: checkout.providerFeeNgn || 0, totalAmountNgn: checkout.totalAmountNgn || null,
-          paymentStatus: "paid", gateway: "flutterwave",
-          verifiedByServer: true, createdAt: now,
-        });
-      }
-      const requestedStart = campaign.startAt?.toDate ? campaign.startAt.toDate() : new Date(campaign.startAt);
-      const deliveryStart = samePaymentReplay ? requestedStart : (requestedStart > now ? requestedStart : now);
-      const requestedEnd = campaign.endAt?.toDate ? campaign.endAt.toDate() : new Date(campaign.endAt);
-      const deliveryEnd = samePaymentReplay ? requestedEnd : new Date(deliveryStart.getTime() + Number(campaign.packageDurationDays) * 24 * 60 * 60 * 1000);
-      transaction.set(campaignRef, {
-        status: "approved", contentApproved: true, approvedAt: now,
-        startAt: deliveryStart, endAt: deliveryEnd,
-        paymentStatus: "paid", paymentId: transactionId, paymentReference: txRef,
-        packagePriceUsd: Number(selected.usd), pendingBankTransferTxRef: null,
-        paymentCurrency: String(payment.currency || "USD").toUpperCase(),
-        paymentAmount: Number(payment.amount), paymentMethod: checkout.paymentMethod || "card",
-        paymentFxRate: checkout.fxRate || null, paymentBaseAmountNgn: checkout.gatewayCurrency === "NGN" ? Number(checkout.gatewayAmount) : null,
-        paymentProviderFeeNgn: checkout.providerFeeNgn || 0, paymentTotalNgn: checkout.totalAmountNgn || null,
-        paidAt: now, updatedAt: now,
-      }, { merge: true });
-      transaction.set(checkoutRef, {
-        paymentStatus: "paid", transactionId, verifiedByServer: true, paidAt: now,
-      }, { merge: true });
-      transaction.set(checkoutLockRef, {
-        txRef, campaignId, packageId, userId: decoded.uid,
-        paymentStatus: "paid", transactionId, paidAt: now, updatedAt: now,
-      }, { merge: true });
+    await settleVerifiedAdvertisingPayment({
+      db, checkoutRef, checkout, campaignRef, campaignId, checkoutLockRef, paymentRef,
+      transactionId, txRef, packageId, userId: decoded.uid,
+      packagePriceUsd: Number(selected.usd), payment, now,
     });
 
     // The payment transaction is the source of truth. Synchronize the separate
