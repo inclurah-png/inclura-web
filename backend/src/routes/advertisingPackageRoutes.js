@@ -223,8 +223,11 @@ router.post("/bank-transfer/initialize", limitPaymentVerification, async (req, r
         Authorization: `Bearer ${process.env.FLW_SECRET_KEY}`,
         "Content-Type": "application/json", Accept: "application/json",
       },
+      // Flutterwave adds its quoted bank-transfer fee to the base amount and
+      // returns that customer-payable total as authorization.transfer_amount.
+      // Sending totalAmountNgn here would apply the fee twice.
       body: JSON.stringify({
-        amount: checkout.totalAmountNgn, currency: "NGN", email: checkout.customerEmail,
+        amount: checkout.gatewayAmount, currency: "NGN", email: checkout.customerEmail,
         tx_ref: txRef, fullname: String(record.displayName || record.email || "Inclura Advertiser"),
         narration: `Inclura advertising package ${packageId}`, is_permanent: false,
         meta: { campaignId, packageId, quoteId },
