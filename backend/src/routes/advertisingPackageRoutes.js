@@ -564,15 +564,22 @@ router.post("/reconcile-checkouts", limitPaymentVerification, async (req, res) =
     if (campaign.paymentStatus === "paid" || campaign.status === "approved") {
       return fail(res, 409, "This campaign already has a payment decision. Reconciliation made no changes.");
     }
-    const checkouts = (checkoutQuery.docs || []).map((doc) => ({ id: doc.id, data: doc.data() || {} }))
-      .filter(({ id, data }) => data.userId === decoded.uid && data.campaignId === campaignId &&
-        data.txRef === id && data.gateway !== "other" && ["pending", "initialization_failed"].includes(String(data.paymentStatus || data.status || "").toLowerCase()));
+    const allCampaignCheckouts = (checkoutQuery.docs || []).map((doc) => ({ id: doc.id, data: doc.data() || {} }));
+    const checkouts = allCampaignCheckouts.filter(({ data }) =>
+      ["pending", "initialization_failed"].includes(String(data.paymentStatus || data.status || "").toLowerCase()));
+    const hasUnaccountedPending = checkouts.some(({ id, data }) =>
+      data.userId !== decoded.uid || data.campaignId !== campaignId || data.txRef !== id ||
+      !data.gateway || data.gateway === "other");
     if (!checkouts.length) return res.status(200).json({
       success: true, reconciled: false, lockRetained: lockSnapshot.exists,
       message: "No eligible pending checkout records were found. No payment or campaign data was changed.",
     });
 
     const outcomes = await Promise.all(checkouts.map(async ({ id, data }) => {
+      if (data.userId !== decoded.uid || data.campaignId !== campaignId || data.txRef !== id ||
+          !data.gateway || data.gateway === "other") {
+        return { txRef: id, outcome: "unknown" };
+      }
       const lookupUrl = new URL("https://api.flutterwave.com/v3/transactions/verify_by_reference");
       lookupUrl.searchParams.set("tx_ref", id);
       try {
@@ -613,7 +620,8 @@ router.post("/reconcile-checkouts", limitPaymentVerification, async (req, res) =
     }));
 
     const hasSuccessful = outcomes.some((item) => item.outcome === "successful");
-    const allTerminal = outcomes.length === checkouts.length && outcomes.every((item) => item.outcome === "terminal_failed");
+    const allTerminal = !hasUnaccountedPending && outcomes.length === checkouts.length &&
+      outcomes.every((item) => item.outcome === "terminal_failed");
     const now = new Date();
     let lockReleased = false;
     await db.runTransaction(async (transaction) => {
