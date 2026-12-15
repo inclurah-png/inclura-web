@@ -129,7 +129,9 @@ function createFixture() {
     if (address.includes("/v3/charges?type=bank_transfer")) {
       const body = JSON.parse(options.body || "{}");
       assert.equal(body.currency, "NGN");
-      assert.equal(body.amount, 75000);
+      // The fee quote is NGN 1,500 on a NGN 73,500 package amount.
+      // Flutterwave must receive the base amount and return NGN 75,000 to pay.
+      assert.equal(body.amount, 73500);
       return {
         ok: true,
         json: async () => ({
