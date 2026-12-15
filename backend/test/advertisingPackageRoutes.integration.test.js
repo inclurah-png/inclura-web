@@ -230,6 +230,42 @@ test("receipt and recovery HTTP routes reject unauthenticated requests", async (
   assert.match((await recoveryResponse.json()).message, /valid Inclura session/i);
 });
 
+test("legacy advertiser checkout locks still surface the reconciliation action", async () => {
+  const campaignKey = `advertisements/${campaignId}`;
+  const checkoutKey = `advertisingPackageCheckouts/${txRef}`;
+  const lockKey = `advertisingPackageCheckoutLocks/${campaignId}`;
+  const originals = [campaignKey, checkoutKey, lockKey].map((key) => fixture.records.get(key));
+  try {
+    fixture.records.set(campaignKey, {
+      ...originals[0], advertiserId: uid, packageId: "small",
+      status: "awaiting_payment", paymentStatus: "pending",
+    });
+    fixture.records.set(checkoutKey, {
+      ...originals[1], txRef, campaignId, packageId: "small",
+      userId: uid, customerEmail: email, paymentStatus: "pending",
+      gateway: "flutterwave",
+    });
+    // This is the older lock shape observed in production: it has "package"
+    // but no userId or packageId fields.
+    fixture.records.set(lockKey, {
+      campaignId, txRef, package: "small", paymentStatus: "pending",
+    });
+    const response = await fetch(`${baseUrl}/bank-transfer/resume/${campaignId}`, {
+      headers: { authorization: "Bearer integration-user-token" },
+    });
+    assert.equal(response.status, 200);
+    const result = await response.json();
+    assert.equal(result.pending, true);
+    assert.equal(result.needsReconciliation, true);
+    assert.equal(result.txRef, txRef);
+  } finally {
+    [campaignKey, checkoutKey, lockKey].forEach((key, index) => {
+      if (originals[index] === undefined) fixture.records.delete(key);
+      else fixture.records.set(key, originals[index]);
+    });
+  }
+});
+
 test("checkout reconciliation retains the lock when any provider reference is ambiguous", async () => {
   const secondRef = "INCLURA_CHECKOUT_SECOND_12345";
   fixture.records.set(`advertisingPackageCheckouts/${secondRef}`, {
