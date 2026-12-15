@@ -2,8 +2,8 @@ import express from "express";
 import { timingSafeEqual } from "node:crypto";
 import { limitPaymentVerification } from "../middleware/passkeyRateLimit.js";
 import { auth, firestore } from "../config/firebaseAdmin.js";
-import { assertAdvertisingCheckoutLock } from "../services/advertisingPackageCheckoutLock.js";
 import { syncCampaignDeliveryProjection } from "../services/advertisementDeliveryProjection.js";
+import { settleVerifiedAdvertisingPayment } from "../services/advertisingPackageSettlement.js";
 import creator from "../../../src/config/pricing/creator.js";
 import group from "../../../src/config/pricing/group.js";
 import organization from "../../../src/config/pricing/organization.js";
@@ -136,7 +136,7 @@ router.post("/initialize", limitPaymentVerification, async (req, res) => {
   }
 });
 
-router.post("/flutterwave/webhook", async (req, res) => {
+export async function handleFlutterwaveWebhookRequest(req, res, { firestoreProvider = firestore, fetchImpl = (...args) => globalThis.fetch(...args) } = {}) {
   try {
     const configuredHash = process.env.FLW_SECRET_HASH || "";
     const receivedHash = String(req.headers["verif-hash"] || "");
@@ -152,7 +152,7 @@ router.post("/flutterwave/webhook", async (req, res) => {
     if (!/^\d{1,30}$/.test(transactionId) || !/^[A-Za-z0-9_-]{8,120}$/.test(reference)) return res.status(400).json({ received: false });
     if (!process.env.FLW_SECRET_KEY) return res.status(503).json({ received: false });
 
-    const database = firestore();
+    const database = firestoreProvider();
     const advertisingCheckoutRef = database.collection("advertisingPackageCheckouts").doc(reference);
     const advertisingCheckoutSnapshot = await advertisingCheckoutRef.get();
     if (advertisingCheckoutSnapshot.exists) {
@@ -160,7 +160,7 @@ router.post("/flutterwave/webhook", async (req, res) => {
       const campaignRef = database.collection("advertisements").doc(String(checkout.campaignId || ""));
       const checkoutLockRef = database.collection("advertisingPackageCheckoutLocks").doc(String(checkout.campaignId || ""));
       const packagePaymentRef = database.collection("advertisingPackagePayments").doc(transactionId);
-      const verifyResponse = await fetch(`https://api.flutterwave.com/v3/transactions/${transactionId}/verify`, {
+      const verifyResponse = await fetchImpl(`https://api.flutterwave.com/v3/transactions/${transactionId}/verify`, {
         headers: { Authorization: `Bearer ${process.env.FLW_SECRET_KEY}`, Accept: "application/json" },
       });
       const verification = await verifyResponse.json().catch(() => ({}));
@@ -176,61 +176,12 @@ router.post("/flutterwave/webhook", async (req, res) => {
         return res.status(409).json({ received: false, message: "Advertising payment did not match its server-created checkout." });
       }
       const now = new Date();
-      await database.runTransaction(async (transaction) => {
-        const [currentCheckout, campaignSnapshot, existingPayment, lockSnapshot] = await Promise.all([
-          transaction.get(advertisingCheckoutRef), transaction.get(campaignRef),
-          transaction.get(packagePaymentRef), transaction.get(checkoutLockRef),
-        ]);
-        if (!currentCheckout.exists || !campaignSnapshot.exists) throw new Error("Advertising checkout or campaign no longer exists.");
-        const current = currentCheckout.data();
-        const campaign = campaignSnapshot.data();
-        const samePaymentReplay = campaign.paymentStatus === "paid" && campaign.paymentId === transactionId;
-        assertAdvertisingCheckoutLock(lockSnapshot.exists ? lockSnapshot.data() : null, current, {
-          allowPaidReplay: samePaymentReplay, transactionId,
-        });
-        if (current.userId !== checkout.userId || current.campaignId !== checkout.campaignId ||
-            current.packageId !== checkout.packageId || Number(current.amount) !== Number(checkout.amount) ||
-            campaign.advertiserId !== checkout.userId || campaign.packageId !== checkout.packageId ||
-            (!samePaymentReplay && (campaign.status !== "awaiting_payment" || campaign.contentApproved !== true || campaign.paymentStatus !== "pending"))) {
-          throw new Error("Advertising campaign no longer matches the cleared paid checkout.");
-        }
-        if (existingPayment.exists) {
-          const prior = existingPayment.data();
-          if (prior.userId !== checkout.userId || prior.campaignId !== checkout.campaignId ||
-              prior.txRef !== reference || prior.paymentStatus !== "paid" || prior.verifiedByServer !== true) {
-            throw new Error("Flutterwave transaction is already associated with another advertising payment.");
-          }
-        } else {
-          transaction.create(packagePaymentRef, {
-            userId: checkout.userId, campaignId: checkout.campaignId, packageId: checkout.packageId,
-            txRef: reference, transactionId, amount: Number(payment.amount), currency: String(payment.currency).toUpperCase(),
-            paymentMethod: checkout.paymentMethod || "card", packagePriceUsd: Number(checkout.amount),
-            fxRate: checkout.fxRate || null, baseAmountNgn: checkout.gatewayCurrency === "NGN" ? Number(checkout.gatewayAmount) : null,
-            providerFeeNgn: checkout.providerFeeNgn || 0, totalAmountNgn: checkout.totalAmountNgn || null,
-            paymentStatus: "paid", gateway: "flutterwave", verifiedByServer: true, createdAt: now,
-          });
-        }
-        const requestedStart = campaign.startAt?.toDate ? campaign.startAt.toDate() : new Date(campaign.startAt);
-        const deliveryStart = samePaymentReplay ? requestedStart : (requestedStart > now ? requestedStart : now);
-        const requestedEnd = campaign.endAt?.toDate ? campaign.endAt.toDate() : new Date(campaign.endAt);
-        const deliveryEnd = samePaymentReplay ? requestedEnd : new Date(deliveryStart.getTime() + Number(campaign.packageDurationDays) * 24 * 60 * 60 * 1000);
-        transaction.set(campaignRef, {
-          status: "approved", contentApproved: true, approvedAt: now,
-          startAt: deliveryStart, endAt: deliveryEnd,
-          paymentStatus: "paid", paymentId: transactionId, paymentReference: reference,
-          packagePriceUsd: Number(checkout.amount), pendingBankTransferTxRef: null, paymentCurrency: String(payment.currency).toUpperCase(),
-          paymentAmount: Number(payment.amount), paymentMethod: checkout.paymentMethod || "card",
-          paymentFxRate: checkout.fxRate || null, paymentBaseAmountNgn: checkout.gatewayCurrency === "NGN" ? Number(checkout.gatewayAmount) : null,
-          paymentProviderFeeNgn: checkout.providerFeeNgn || 0, paymentTotalNgn: checkout.totalAmountNgn || null,
-          paidAt: now, updatedAt: now,
-        }, { merge: true });
-        transaction.set(advertisingCheckoutRef, {
-          paymentStatus: "paid", transactionId, verifiedByServer: true, paidAt: now,
-        }, { merge: true });
-        transaction.set(checkoutLockRef, {
-          txRef: reference, campaignId: checkout.campaignId, packageId: checkout.packageId,
-          userId: checkout.userId, paymentStatus: "paid", transactionId, paidAt: now, updatedAt: now,
-        }, { merge: true });
+      const settlement = await settleVerifiedAdvertisingPayment({
+        db: database, checkoutRef: advertisingCheckoutRef, checkout,
+        campaignRef, campaignId: String(checkout.campaignId || ""), checkoutLockRef,
+        paymentRef: packagePaymentRef, transactionId, txRef: reference,
+        packageId: checkout.packageId, userId: checkout.userId,
+        packagePriceUsd: Number(checkout.amount), payment, now,
       });
       try {
         await syncCampaignDeliveryProjection({ db: database, campaignId: checkout.campaignId, now });
@@ -238,7 +189,10 @@ router.post("/flutterwave/webhook", async (req, res) => {
         console.error("Webhook advertising delivery projection sync failed:", projectionError?.message || projectionError);
         return res.status(503).json({ received: true, verified: true, projectionSynced: false });
       }
-      return res.status(200).json({ received: true, verified: true, advertisingPackage: true, projectionSynced: true });
+      return res.status(200).json({
+        received: true, verified: true, advertisingPackage: true, projectionSynced: true,
+        ...(settlement?.replay ? { duplicate: true } : {}),
+      });
     }
 
     const pendingRef = database.collection("flutterwavePendingPayments").doc(reference);
@@ -248,7 +202,7 @@ router.post("/flutterwave/webhook", async (req, res) => {
     if (pending.gateway !== "flutterwave") return res.status(409).json({ received: false });
     if (pending.gatewayTransactionId === transactionId && pending.gatewayConfirmation === "verified") return res.status(200).json({ received: true, duplicate: true });
 
-    const verifyResponse = await fetch(`https://api.flutterwave.com/v3/transactions/${transactionId}/verify`, {
+    const verifyResponse = await fetchImpl(`https://api.flutterwave.com/v3/transactions/${transactionId}/verify`, {
       headers: { Authorization: `Bearer ${process.env.FLW_SECRET_KEY}`, Accept: "application/json" },
     });
     const verification = await verifyResponse.json().catch(() => ({}));
@@ -400,10 +354,20 @@ router.post("/flutterwave/webhook", async (req, res) => {
     });
     return res.status(200).json({ received: true, verified: true });
   } catch (error) {
-    console.error("Flutterwave webhook processing failed:", error);
-    return res.status(500).json({ received: false });
+    const status = Number.isInteger(error?.status) ? error.status : 500;
+    if (status === 500) console.error("Flutterwave webhook processing failed:", error);
+    return res.status(status).json({ received: false });
   }
-});
+}
+
+// Keep the production webhook path in one place so HTTP tests exercise the same
+// registration used by the live payments router (mounted at /api/payments).
+export function registerFlutterwaveWebhookRoute(targetRouter, options = {}) {
+  targetRouter.post("/flutterwave/webhook", (req, res) => handleFlutterwaveWebhookRequest(req, res, options));
+  return targetRouter;
+}
+
+registerFlutterwaveWebhookRoute(router);
 
 
 
