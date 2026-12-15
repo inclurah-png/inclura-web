@@ -269,6 +269,25 @@ function NigerianBankTransferPayment({ campaign, onComplete }) {
     }
   }
 
+  async function finalizeReconciledCheckout(item) {
+    if (!item?.txRef || !item?.transactionId || busy) return;
+    setBusy(true);
+    try {
+      await verifyAdvertisingPackagePayment({
+        campaignId: campaign.id, packageId: campaign.packageId,
+        transactionId: String(item.transactionId), txRef: item.txRef,
+      });
+      await onComplete?.();
+      setReconciliationMessage("");
+      setReconciliationOutcomes([]);
+      window.alert("Payment verified. Your campaign is activated and its verified receipt is available.");
+    } catch (error) {
+      window.alert(error.message || "Payment could not be verified. Your campaign remains unpaid.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function requestQuote() {
     if (!selected || !auth.currentUser || busy || reconciliationMessage) return;
     setBusy(true);
@@ -297,6 +316,17 @@ function NigerianBankTransferPayment({ campaign, onComplete }) {
       setTransfer(result);
       setTxRef(result.txRef);
     } catch (error) {
+      try {
+        const resumed = await resumeAdvertisingBankTransfer(campaign.id);
+        if (resumed.pending && resumed.transfer && !resumed.needsReconciliation) {
+          setTransfer(resumed);
+          setTxRef(resumed.txRef);
+          window.alert("The reserved checkout was recovered. Use the bank details shown; do not create another payment.");
+          return;
+        }
+      } catch (resumeError) {
+        console.warn("Reserved bank transfer could not be resumed after an initialization error:", resumeError);
+      }
       window.alert(error.message || "Flutterwave could not create bank-transfer details.");
     } finally {
       setBusy(false);
@@ -344,13 +374,19 @@ function NigerianBankTransferPayment({ campaign, onComplete }) {
                     <strong>{item.outcome === "terminal_failed" ? "Provider confirmed failed" : item.outcome === "pending" ? `Still ${item.providerStatus || "pending"}` : item.outcome === "successful" ? "Provider reports successful — manual verification required" : "Not conclusively verified"}</strong>
                     {item.reasonCode && <span> · {({
                       checkout_record_mismatch: "Local checkout record is incomplete or inconsistent",
-                      provider_http_error: `Flutterwave verification endpoint returned HTTP ${item.httpStatus || "error"}`,
-                      provider_lookup_unconfirmed: `Flutterwave lookup response was ${item.providerResponseStatus || "unconfirmed"}`,
+                      provider_reference_not_found: `Flutterwave has no transaction for this reference (HTTP ${item.httpStatus || "error"})${item.providerMessage ? `: ${item.providerMessage}` : ""}. This is not proof of failure; the checkout stays protected`,
+                      provider_http_error: `Flutterwave returned HTTP ${item.httpStatus || "error"}${item.providerMessage ? `: ${item.providerMessage}` : ""}`,
+                      provider_lookup_unconfirmed: `Flutterwave lookup response was ${item.providerResponseStatus || "unconfirmed"}${item.providerMessage ? `: ${item.providerMessage}` : ""}`,
                       successful_reference_mismatch: "Provider success did not match the saved campaign payment details",
                       provider_unreachable: "Flutterwave could not be reached during verification",
                       unrecognized_provider_status: `Unrecognized provider payment status: ${item.providerStatus || "unknown"}`,
                       provider_status_missing: "Flutterwave did not return a payment status",
                     })[item.reasonCode] || "Additional verification is required"}</span>}
+                    {item.outcome === "successful" && item.transactionId && (
+                      <button type="button" disabled={busy} onClick={() => finalizeReconciledCheckout(item)} style={{ ...buttonStyle, marginTop: "8px", marginLeft: "8px" }}>
+                        {busy ? "Verifying…" : "Verify and activate campaign"}
+                      </button>
+                    )}
                   </li>
                 ))}
               </ul>
