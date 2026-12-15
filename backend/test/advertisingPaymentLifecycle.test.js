@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import express from "express";
 import { once } from "node:events";
 import { createAdvertisingPackageRouter } from "../src/routes/advertisingPackageRoutes.js";
-import { handleFlutterwaveWebhookRequest } from "../src/routes/paymentRoutes.js";
+import paymentRouter, { registerFlutterwaveWebhookRoute } from "../src/routes/paymentRoutes.js";
 
 const campaignId = "CAMPAIGN_LIFECYCLE_1";
 const txRef = "INCLURA_BANK_TRANSFER_12345";
@@ -223,10 +223,15 @@ async function createHarness() {
     firestoreProvider: () => database,
     fetchImpl,
   }));
+  app.use("/api/payments", registerFlutterwaveWebhookRoute(express.Router(), {
+    firestoreProvider: () => database,
+    fetchImpl,
+  }));
   const server = app.listen(0, "127.0.0.1");
   await once(server, "listening");
   serverCounter += 1;
-  const baseUrl = `http://127.0.0.1:${server.address().port}/api/advertising-packages`;
+  const origin = `http://127.0.0.1:${server.address().port}`;
+  const baseUrl = `${origin}/api/advertising-packages`;
 
   const request = async (path, { method = "POST", body, token = "user-token" } = {}) => {
     const headers = {};
@@ -239,17 +244,12 @@ async function createHarness() {
   };
 
   const deliverWebhook = async (payload, hash = webhookHash) => {
-    let statusCode = 200;
-    let responseBody;
-    const req = { headers: hash === null ? {} : { "verif-hash": hash }, body: payload };
-    const res = {
-      status(code) { statusCode = code; return this; },
-      json(value) { responseBody = value; return this; },
-    };
-    await handleFlutterwaveWebhookRequest(req, res, {
-      firestoreProvider: () => database, fetchImpl,
+    const headers = { "content-type": "application/json" };
+    if (hash !== null) headers["verif-hash"] = hash;
+    const response = await fetch(`${origin}/api/payments/flutterwave/webhook`, {
+      method: "POST", headers, body: JSON.stringify(payload),
     });
-    return { status: statusCode, body: responseBody };
+    return { status: response.status, body: await response.json().catch(() => null) };
   };
 
   const close = async () => {
@@ -560,6 +560,7 @@ test("delayed and duplicate webhooks activate once and never re-activate a pause
   assert.equal(h.get(`advertisingPackageCheckoutLocks/${campaignId}`).paymentStatus, "paid");
 
   // Duplicate webhook after an administrator paused the campaign.
+  const pausedSchedule = { startAt: paidCampaign.startAt, endAt: paidCampaign.endAt };
   h.put(`advertisements/${campaignId}`, { ...paidCampaign, status: "paused", pausedBy: "admin" });
   const duplicate = await h.deliverWebhook(webhookPayload());
   assert.equal(duplicate.status, 200);
@@ -569,6 +570,8 @@ test("delayed and duplicate webhooks activate once and never re-activate a pause
   assert.equal(afterDuplicate.status, "paused");
   assert.equal(afterDuplicate.pausedBy, "admin");
   assert.equal(afterDuplicate.paidAt.getTime(), paidAt.getTime());
+  assert.equal(afterDuplicate.startAt.getTime(), pausedSchedule.startAt.getTime());
+  assert.equal(afterDuplicate.endAt.getTime(), pausedSchedule.endAt.getTime());
   assert.equal(h.get(`advertisingPackagePayments/${transactionId}`).paymentStatus, "paid");
   const paymentKeys = [...h.world.records.keys()].filter((key) => key.startsWith("advertisingPackagePayments/"));
   assert.equal(paymentKeys.length, 1);
@@ -683,4 +686,201 @@ test("reconciliation surfaces a successful reference and the verify route can fi
   const receipt = await h.request(`/receipt/${campaignId}`, { method: "GET" });
   assert.equal(receipt.status, 200);
   assert.equal(receipt.body.receipt.status, "PAID — VERIFIED");
+});
+
+test("production webhook route is registered under /flutterwave/webhook and reachable over HTTP", async (t) => {
+  const registered = paymentRouter.stack
+    .filter((layer) => layer.route)
+    .flatMap((layer) => Object.keys(layer.route.methods).map((method) => `${method.toUpperCase()} ${layer.route.path}`));
+  assert.ok(registered.includes("POST /flutterwave/webhook"), `Expected POST /flutterwave/webhook, got: ${registered.join(", ")}`);
+
+  const h = await createHarness();
+  t.after(() => h.close());
+
+  // The route is mounted at /api/payments in server.js, so the production URL
+  // path is /api/payments/flutterwave/webhook.
+  const missingSignature = await h.deliverWebhook(webhookPayload(), null);
+  assert.equal(missingSignature.status, 401);
+  const wrongSignature = await h.deliverWebhook(webhookPayload(), "definitely-wrong");
+  assert.equal(wrongSignature.status, 401);
+
+  const ignored = await h.deliverWebhook({ event: "transfer.completed", data: {} });
+  assert.equal(ignored.status, 200);
+  assert.equal(ignored.body.ignored, true);
+
+  const malformed = await h.deliverWebhook({ event: "charge.completed", data: { id: "not-a-number", tx_ref: "x" } });
+  assert.equal(malformed.status, 400);
+  assert.equal(h.get(`advertisements/${campaignId}`).paymentStatus, "pending");
+  assert.equal(h.get(`advertisingPackageCheckoutLocks/${campaignId}`).paymentStatus, "pending");
+
+  const accepted = await h.deliverWebhook(webhookPayload());
+  assert.equal(accepted.status, 200);
+  assert.equal(accepted.body.verified, true);
+  assert.equal(h.get(`advertisements/${campaignId}`).paymentStatus, "paid");
+
+  const replay = await h.deliverWebhook(webhookPayload());
+  assert.equal(replay.status, 200);
+  assert.equal(replay.body.duplicate, true);
+  assert.equal(h.get(`advertisements/${campaignId}`).paymentStatus, "paid");
+});
+
+test("webhook verification rejects mismatched email, transaction, status and charged total without activation", async (t) => {
+  const cases = [
+    ["customer email mismatch", () => okJson({ status: "success", data: { id: Number(transactionId), tx_ref: txRef, status: "successful", amount: 73500, charged_amount: 75000, currency: "NGN", customer: { email: "attacker@example.com" } } })],
+    ["transaction id mismatch", () => okJson({ status: "success", data: { id: 111111111, tx_ref: txRef, status: "successful", amount: 73500, charged_amount: 75000, currency: "NGN", customer: { email } } })],
+    ["reference mismatch", () => okJson({ status: "success", data: { id: Number(transactionId), tx_ref: "OTHER_REFERENCE_12345", status: "successful", amount: 73500, charged_amount: 75000, currency: "NGN", customer: { email } } })],
+    ["provider status not successful", () => okJson({ status: "success", data: { id: Number(transactionId), tx_ref: txRef, status: "pending", amount: 73500, charged_amount: 75000, currency: "NGN", customer: { email } } })],
+    ["charged total does not match quoted total", () => okJson({ status: "success", data: { id: Number(transactionId), tx_ref: txRef, status: "successful", amount: 73500, charged_amount: 76000, currency: "NGN", customer: { email } } })],
+    ["currency mismatch", () => okJson({ status: "success", data: { id: Number(transactionId), tx_ref: txRef, status: "successful", amount: 73500, charged_amount: 75000, currency: "USD", customer: { email } } })],
+    ["provider lookup HTTP error", () => okJson({ status: "success", data: { id: Number(transactionId), tx_ref: txRef, status: "successful", amount: 73500, charged_amount: 75000, currency: "NGN", customer: { email } } }, 500)],
+  ];
+  for (const [label, verifyTransaction] of cases) {
+    const h = await createHarness();
+    try {
+      h.world.provider.verifyTransaction = verifyTransaction;
+      const result = await h.deliverWebhook(webhookPayload());
+      assert.equal(result.status, 409, label);
+      assert.equal(h.get(`advertisements/${campaignId}`).paymentStatus, "pending", label);
+      assert.equal(h.get(`advertisements/${campaignId}`).status, "awaiting_payment", label);
+      assert.equal(h.get(`advertisingPackagePayments/${transactionId}`), undefined, label);
+      assert.equal(h.get(`advertisingPackageCheckoutLocks/${campaignId}`).paymentStatus, "pending", label);
+    } finally {
+      await h.close();
+    }
+  }
+});
+
+test("an existing payment cannot be reassigned to another advertiser or campaign", async (t) => {
+  const h = await createHarness();
+  t.after(() => h.close());
+  h.put(`advertisingPackagePayments/${transactionId}`, {
+    userId: otherUid, campaignId: "OTHER_CAMPAIGN_1", packageId: "small", txRef,
+    transactionId, amount: 73500, currency: "NGN", paymentStatus: "paid",
+    verifiedByServer: true, gateway: "flutterwave", createdAt: new Date(),
+  });
+
+  const verifyAttempt = await h.request("/verify", {
+    body: { campaignId, packageId: "small", txRef, transactionId },
+  });
+  assert.equal(verifyAttempt.status, 409);
+  assert.equal(h.get(`advertisements/${campaignId}`).paymentStatus, "pending");
+  assert.equal(h.get(`advertisements/${campaignId}`).status, "awaiting_payment");
+  assert.equal(h.get(`advertisingPackageCheckouts/${txRef}`).paymentStatus, "pending");
+  assert.equal(h.get(`advertisingPackageCheckoutLocks/${campaignId}`).paymentStatus, "pending");
+  assert.equal(h.get(`advertisingPackagePayments/${transactionId}`).userId, otherUid);
+  assert.equal(h.get(`advertisingPackagePayments/${transactionId}`).campaignId, "OTHER_CAMPAIGN_1");
+
+  const webhookAttempt = await h.deliverWebhook(webhookPayload());
+  assert.equal(webhookAttempt.status, 409);
+  assert.equal(h.get(`advertisements/${campaignId}`).paymentStatus, "pending");
+  assert.equal(h.get(`advertisingPackageCheckoutLocks/${campaignId}`).paymentStatus, "pending");
+  assert.equal(h.get(`advertisingPackagePayments/${transactionId}`).userId, otherUid);
+});
+
+test("missing or inconsistent records cannot produce a false paid state", async (t) => {
+  // Missing campaign record: neither verification nor webhook may create a paid state.
+  const missingCampaign = await createHarness();
+  try {
+    missingCampaign.world.records.delete(`advertisements/${campaignId}`);
+    const verifyAttempt = await missingCampaign.request("/verify", {
+      body: { campaignId, packageId: "small", txRef, transactionId },
+    });
+    assert.equal(verifyAttempt.status, 404);
+    const webhookAttempt = await missingCampaign.deliverWebhook(webhookPayload());
+    assert.equal(webhookAttempt.status, 500);
+    assert.equal(missingCampaign.get(`advertisingPackagePayments/${transactionId}`), undefined);
+    assert.equal(missingCampaign.get(`advertisements/${campaignId}`), undefined);
+    assert.equal(missingCampaign.get(`advertisingPackageCheckouts/${txRef}`).paymentStatus, "pending");
+  } finally {
+    await missingCampaign.close();
+  }
+
+  // Lock reserved for a different checkout blocks settlement.
+  const mismatchedLock = await createHarness();
+  try {
+    mismatchedLock.seed({ lock: { txRef: "DIFFERENT_CHECKOUT_REF_1" } });
+    const verifyAttempt = await mismatchedLock.request("/verify", {
+      body: { campaignId, packageId: "small", txRef, transactionId },
+    });
+    assert.equal(verifyAttempt.status, 409);
+    assert.equal(mismatchedLock.get(`advertisements/${campaignId}`).paymentStatus, "pending");
+    assert.equal(mismatchedLock.get(`advertisingPackagePayments/${transactionId}`), undefined);
+  } finally {
+    await mismatchedLock.close();
+  }
+
+  // A prior payment record with conflicting amount or status blocks settlement.
+  const inconsistentPayment = await createHarness();
+  try {
+    inconsistentPayment.put(`advertisingPackagePayments/${transactionId}`, {
+      userId: uid, campaignId, packageId: "small", txRef, transactionId,
+      amount: 49, currency: "NGN", paymentStatus: "pending",
+      verifiedByServer: false, gateway: "flutterwave", createdAt: new Date(),
+    });
+    const verifyAttempt = await inconsistentPayment.request("/verify", {
+      body: { campaignId, packageId: "small", txRef, transactionId },
+    });
+    assert.equal(verifyAttempt.status, 409);
+    assert.equal(inconsistentPayment.get(`advertisements/${campaignId}`).paymentStatus, "pending");
+    assert.equal(inconsistentPayment.get(`advertisingPackageCheckouts/${txRef}`).paymentStatus, "pending");
+    assert.equal(inconsistentPayment.get(`advertisingPackagePayments/${transactionId}`).paymentStatus, "pending");
+  } finally {
+    await inconsistentPayment.close();
+  }
+});
+
+test("failed initialization cannot trigger a second charge on retry or with a new quote", async (t) => {
+  const h = await createHarness();
+  t.after(() => h.close());
+  h.seed({ checkout: false, lock: false, campaign: { pendingBankTransferTxRef: null } });
+  h.world.provider.charge = () => { throw new Error("network timeout after request sent"); };
+
+  const firstQuote = await h.request("/transfer-quote", { body: { campaignId, packageId: "small" } });
+  assert.equal(firstQuote.status, 200);
+  const firstInit = await h.request("/bank-transfer/initialize", {
+    body: { campaignId, packageId: "small", quoteId: firstQuote.body.quoteId, txRef },
+  });
+  assert.equal(firstInit.status, 502);
+  assert.equal(h.world.chargeCalls, 1);
+
+  // Retrying the same reserved checkout or quote is refused before any charge call.
+  const sameQuoteRetry = await h.request("/bank-transfer/initialize", {
+    body: { campaignId, packageId: "small", quoteId: firstQuote.body.quoteId, txRef },
+  });
+  assert.equal(sameQuoteRetry.status, 409);
+  assert.equal(h.world.chargeCalls, 1);
+
+  const secondQuote = await h.request("/transfer-quote", { body: { campaignId, packageId: "small" } });
+  assert.equal(secondQuote.status, 200);
+  const secondInit = await h.request("/bank-transfer/initialize", {
+    body: { campaignId, packageId: "small", quoteId: secondQuote.body.quoteId, txRef: "INCLURA_BANK_TRANSFER_67890" },
+  });
+  assert.equal(secondInit.status, 409);
+  assert.equal(h.world.chargeCalls, 1, "the protected lock prevents a duplicate charge");
+  assert.equal(h.get(`advertisingPackageCheckoutLocks/${campaignId}`).txRef, txRef);
+  assert.equal(h.get(`advertisements/${campaignId}`).paymentStatus, "pending");
+
+  const resume = await h.request(`/bank-transfer/resume/${campaignId}`, { method: "GET" });
+  assert.equal(resume.status, 200);
+  assert.equal(resume.body.pending, true);
+  assert.equal(resume.body.needsReconciliation, true);
+  assert.equal(h.world.chargeCalls, 1);
+});
+
+test("an expired transfer quote cannot be reused", async (t) => {
+  const h = await createHarness();
+  t.after(() => h.close());
+  h.seed({
+    checkout: false, lock: false, campaign: { pendingBankTransferTxRef: null },
+    quote: { expiresAt: new Date(Date.now() - 60_000) },
+  });
+
+  const init = await h.request("/bank-transfer/initialize", {
+    body: { campaignId, packageId: "small", quoteId, txRef },
+  });
+  assert.equal(init.status, 409);
+  assert.equal(h.world.chargeCalls, 0);
+  assert.equal(h.get(`advertisingPackageCheckoutLocks/${campaignId}`), undefined);
+  assert.equal(h.get(`advertisements/${campaignId}`).paymentStatus, "pending");
+  assert.equal(h.get(`advertisingPackageTransferQuotes/${quoteId}`).status, "quoted");
 });
