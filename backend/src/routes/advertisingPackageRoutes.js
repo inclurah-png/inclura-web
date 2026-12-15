@@ -699,9 +699,26 @@ router.post("/reconcile-checkouts", limitPaymentVerification, async (req, res) =
       }
     }));
 
-    const hasSuccessful = outcomes.some((item) => item.outcome === "successful");
-    const allTerminal = !hasUnaccountedPending && outcomes.length === checkouts.length &&
-      outcomes.every((item) => item.outcome === "terminal_failed");
+    // Return a safe provenance record for every reference. This identifies the
+    // exact Firestore source and lookup method without exposing credentials.
+    const diagnosticOutcomes = outcomes.map((item, index) => {
+      const checkout = checkouts[index];
+      const recordMissing = checkout.recordMissing === true;
+      const recordMismatch = item.reasonCode === "checkout_record_mismatch";
+      return {
+        ...item,
+        sourceCollection: "advertisingPackageCheckouts",
+        checkoutDocumentId: checkout.id,
+        checkoutDocumentExists: !recordMissing,
+        campaignId,
+        activeLockReferenceMatches: Boolean(lockedTxRef && lockedTxRef === checkout.id),
+        providerLookupEndpoint: recordMissing || recordMismatch ? null : "verify_by_reference",
+      };
+    });
+
+    const hasSuccessful = diagnosticOutcomes.some((item) => item.outcome === "successful");
+    const allTerminal = !hasUnaccountedPending && diagnosticOutcomes.length === checkouts.length &&
+      diagnosticOutcomes.every((item) => item.outcome === "terminal_failed");
     const now = new Date();
     let lockReleased = false;
     await db.runTransaction(async (transaction) => {
@@ -715,7 +732,7 @@ router.post("/reconcile-checkouts", limitPaymentVerification, async (req, res) =
       if (!currentCampaign.exists || currentCampaign.data()?.advertiserId !== decoded.uid ||
           currentCampaign.data()?.paymentStatus === "paid" || !currentLock.exists) return;
       const lock = currentLock.data() || {};
-      const matching = outcomes.filter((item) => item.outcome === "terminal_failed");
+      const matching = diagnosticOutcomes.filter((item) => item.outcome === "terminal_failed");
       for (const item of matching) {
         const index = checkouts.findIndex((entry) => entry.id === item.txRef);
         const snapshot = currentRecords[index];
@@ -727,14 +744,14 @@ router.post("/reconcile-checkouts", limitPaymentVerification, async (req, res) =
         }
       }
       if (allTerminal && !hasSuccessful && lock.paymentStatus === "pending" &&
-          outcomes.some((item) => item.txRef === lock.txRef && item.outcome === "terminal_failed")) {
+          diagnosticOutcomes.some((item) => item.txRef === lock.txRef && item.outcome === "terminal_failed")) {
         transaction.delete(lockRef);
         transaction.set(campaignRef, { pendingBankTransferTxRef: null, checkoutReconciledAt: now, updatedAt: now }, { merge: true });
         lockReleased = true;
       }
     });
     return res.status(200).json({
-      success: true, reconciled: true, outcomes, lockReleased,
+      success: true, reconciled: true, diagnosticOutcomes, lockReleased,
       lockRetained: lockSnapshot.exists && !lockReleased,
       message: lockReleased
         ? "Flutterwave confirmed every checkout failed. The matching unpaid reservation was released; the campaign remains unpaid."
