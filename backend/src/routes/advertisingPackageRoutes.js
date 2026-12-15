@@ -542,6 +542,131 @@ router.post("/initialize", limitPaymentVerification, async (req, res) => {
   }
 });
 
+
+router.post("/reconcile-checkouts", limitPaymentVerification, async (req, res) => {
+  try {
+    const { decoded } = await verifiedUser(req);
+    const campaignId = String(req.body?.campaignId || "");
+    if (!/^[A-Za-z0-9_-]{10,150}$/.test(campaignId)) {
+      return fail(res, 400, "A valid campaign reference is required.");
+    }
+    if (!process.env.FLW_SECRET_KEY) return fail(res, 503, "Flutterwave verification is not configured on the server.");
+    const db = firestoreProvider();
+    const campaignRef = db.collection("advertisements").doc(campaignId);
+    const [campaignSnapshot, checkoutQuery, lockSnapshot] = await Promise.all([
+      campaignRef.get(),
+      db.collection("advertisingPackageCheckouts").where("campaignId", "==", campaignId).get(),
+      db.collection("advertisingPackageCheckoutLocks").doc(campaignId).get(),
+    ]);
+    if (!campaignSnapshot.exists) return fail(res, 404, "Advertising campaign not found.");
+    const campaign = campaignSnapshot.data() || {};
+    if (campaign.advertiserId !== decoded.uid) return fail(res, 403, "This campaign belongs to another advertiser.");
+    if (campaign.paymentStatus === "paid" || campaign.status === "approved") {
+      return fail(res, 409, "This campaign already has a payment decision. Reconciliation made no changes.");
+    }
+    const allCampaignCheckouts = (checkoutQuery.docs || []).map((doc) => ({ id: doc.id, data: doc.data() || {} }));
+    const checkouts = allCampaignCheckouts.filter(({ data }) =>
+      ["pending", "initialization_failed"].includes(String(data.paymentStatus || data.status || "").toLowerCase()));
+    const hasUnaccountedPending = checkouts.some(({ id, data }) =>
+      data.userId !== decoded.uid || data.campaignId !== campaignId || data.txRef !== id ||
+      !data.gateway || data.gateway === "other");
+    if (!checkouts.length) return res.status(200).json({
+      success: true, reconciled: false, lockRetained: lockSnapshot.exists,
+      message: "No eligible pending checkout records were found. No payment or campaign data was changed.",
+    });
+
+    const outcomes = await Promise.all(checkouts.map(async ({ id, data }) => {
+      if (data.userId !== decoded.uid || data.campaignId !== campaignId || data.txRef !== id ||
+          !data.gateway || data.gateway === "other") {
+        return { txRef: id, outcome: "unknown" };
+      }
+      const lookupUrl = new URL("https://api.flutterwave.com/v3/transactions/verify_by_reference");
+      lookupUrl.searchParams.set("tx_ref", id);
+      try {
+        const response = await fetchImpl(lookupUrl, {
+          headers: { Authorization: `Bearer ${process.env.FLW_SECRET_KEY}`, Accept: "application/json" },
+        });
+        const lookup = await response.json().catch(() => null);
+        const payment = lookup?.data || {};
+        const status = String(payment.status || "").toLowerCase();
+        if (response.ok && lookup?.status === "success" && status === "successful") {
+          const expectedCurrency = String(data.gatewayCurrency || data.currency || "USD").toUpperCase();
+          const expectedAmount = Number(data.gatewayAmount ?? data.amount);
+          const paidAmount = Number(payment.amount);
+          const paidEmail = String(payment.customer?.email || "").trim().toLowerCase();
+          const expectedEmail = String(data.customerEmail || "").trim().toLowerCase();
+          const amountMatches = Number.isFinite(expectedAmount) && Number.isFinite(paidAmount) &&
+            Math.abs(paidAmount - expectedAmount) <= (expectedCurrency === "NGN" ? 1 : 0.01);
+          const transferTotalMatches = expectedCurrency !== "NGN" ||
+            Math.abs(Number(payment.charged_amount ?? payment.amount) - Number(data.totalAmountNgn ?? expectedAmount)) <= 1;
+          if (String(payment.tx_ref || "") === id &&
+              String(payment.currency || "").toUpperCase() === expectedCurrency &&
+              amountMatches && transferTotalMatches && expectedEmail && paidEmail === expectedEmail &&
+              /^[0-9]{1,30}$/.test(String(payment.id || ""))) {
+            return { txRef: id, outcome: "successful", transactionId: String(payment.id) };
+          }
+          return { txRef: id, outcome: "unknown" };
+        }
+        if (response.ok && lookup?.status === "success" && ["failed", "cancelled", "canceled", "expired"].includes(status)) {
+          return { txRef: id, outcome: "terminal_failed", providerStatus: status };
+        }
+        if (response.ok && lookup?.status === "success" && ["pending", "processing", "queued"].includes(status)) {
+          return { txRef: id, outcome: "pending", providerStatus: status };
+        }
+        return { txRef: id, outcome: "unknown" };
+      } catch {
+        return { txRef: id, outcome: "unknown" };
+      }
+    }));
+
+    const hasSuccessful = outcomes.some((item) => item.outcome === "successful");
+    const allTerminal = !hasUnaccountedPending && outcomes.length === checkouts.length &&
+      outcomes.every((item) => item.outcome === "terminal_failed");
+    const now = new Date();
+    let lockReleased = false;
+    await db.runTransaction(async (transaction) => {
+      lockReleased = false;
+      const refs = checkouts.map(({ id }) => db.collection("advertisingPackageCheckouts").doc(id));
+      const lockRef = db.collection("advertisingPackageCheckoutLocks").doc(campaignId);
+      const [currentCampaign, ...currentRecords] = await Promise.all([
+        transaction.get(campaignRef), ...refs.map((ref) => transaction.get(ref)),
+      ]);
+      const currentLock = await transaction.get(lockRef);
+      if (!currentCampaign.exists || currentCampaign.data()?.advertiserId !== decoded.uid ||
+          currentCampaign.data()?.paymentStatus === "paid" || !currentLock.exists) return;
+      const lock = currentLock.data() || {};
+      const matching = outcomes.filter((item) => item.outcome === "terminal_failed");
+      for (const item of matching) {
+        const index = checkouts.findIndex((entry) => entry.id === item.txRef);
+        const snapshot = currentRecords[index];
+        if (snapshot?.exists && ["pending", "initialization_failed"].includes(String(snapshot.data()?.paymentStatus || snapshot.data()?.status || "").toLowerCase())) {
+          transaction.set(refs[index], {
+            paymentStatus: "failed", reconciliationStatus: "provider_confirmed_failed",
+            providerPaymentStatus: item.providerStatus, reconciledAt: now,
+          }, { merge: true });
+        }
+      }
+      if (allTerminal && !hasSuccessful && lock.paymentStatus === "pending" &&
+          outcomes.some((item) => item.txRef === lock.txRef && item.outcome === "terminal_failed")) {
+        transaction.delete(lockRef);
+        transaction.set(campaignRef, { pendingBankTransferTxRef: null, checkoutReconciledAt: now, updatedAt: now }, { merge: true });
+        lockReleased = true;
+      }
+    });
+    return res.status(200).json({
+      success: true, reconciled: true, outcomes,
+      lockRetained: lockSnapshot.exists && !lockReleased,
+      message: lockReleased
+        ? "Flutterwave confirmed every checkout failed. The matching unpaid reservation was released; the campaign remains unpaid."
+        : "Flutterwave did not conclusively confirm every checkout as failed. The reservation remains protected; do not create another payment.",
+    });
+  } catch (error) {
+    const status = Number.isInteger(error.status) ? error.status : 500;
+    if (status === 500) console.error("Advertising checkout reconciliation failed:", error);
+    return fail(res, status, status === 500 ? "Advertising checkout reconciliation could not be completed." : error.message);
+  }
+});
+
 router.post("/recover", limitPaymentVerification, async (req, res) => {
   try {
     const { decoded, record } = await verifiedUser(req);
