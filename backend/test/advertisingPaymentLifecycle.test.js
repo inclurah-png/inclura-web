@@ -1318,7 +1318,14 @@ test("expired transfer account remains locked indefinitely when both provider se
   assert.equal(h.get(`advertisements/${campaignId}`).paymentStatus, "pending");
 
   const freshQuote = await h.request("/transfer-quote", { body: { campaignId, packageId: "small" } });
-  assert.equal(freshQuote.status, 409, "a new charge cannot start while provider outcome is unresolved");
+  assert.equal(freshQuote.status, 200, "a quote may be prepared without creating a charge");
+  const freshInit = await h.request("/bank-transfer/initialize", {
+    body: {
+      campaignId, packageId: "small", quoteId: freshQuote.body.quoteId,
+      txRef: "INCLURA_BANK_TRANSFER_MUST_NOT_START_1",
+    },
+  });
+  assert.equal(freshInit.status, 409, "the unresolved active lock blocks a second charge");
   assert.equal(h.world.chargeCalls, 0);
 });
 
