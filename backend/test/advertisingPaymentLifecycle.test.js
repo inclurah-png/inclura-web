@@ -1307,8 +1307,7 @@ test("expired transfer account remains locked indefinitely when both provider se
   const resume = await h.request(`/bank-transfer/resume/${campaignId}`, { method: "GET" });
   assert.equal(resume.status, 200);
   assert.equal(resume.body.pending, true);
-  assert.equal(resume.body.lockReleased, false);
-  assert.equal(resume.body.lockRetained, true);
+  assert.equal(resume.body.needsReconciliation, true);
   assert.equal(resume.body.transfer, undefined, "expired bank details are never returned");
   assert.deepEqual(h.world.listTransactionPages, ["1", "2"]);
   assert.equal(h.world.verifyReferenceCalls, 1);
@@ -1598,8 +1597,7 @@ test("delayed webhook after an expired transfer with unresolved lookup settles o
 
   const resume = await h.request(`/bank-transfer/resume/${campaignId}`, { method: "GET" });
   assert.equal(resume.status, 200);
-  assert.equal(resume.body.lockReleased, false);
-  assert.equal(resume.body.lockRetained, true);
+  assert.equal(resume.body.needsReconciliation, true);
   assert.equal(h.get(`advertisingPackageCheckoutLocks/${campaignId}`).txRef, txRef);
   assert.equal(h.get(`advertisements/${campaignId}`).paymentStatus, "pending");
 
