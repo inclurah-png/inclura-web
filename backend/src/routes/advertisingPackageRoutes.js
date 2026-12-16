@@ -669,6 +669,120 @@ router.post("/recover-campaign-ownership", limitPaymentVerification, async (req,
 // The old client-side Flutterwave modal flow created a local checkout and then
 // charged from the browser. It is disabled so no new checkout can lack server
 // transfer verification data. Existing references remain recoverable.
+router.post("/card/initialize", limitPaymentVerification, async (req, res) => {
+  try {
+    const { decoded, record } = await verifiedUser(req);
+    const campaignId = String(req.body?.campaignId || "");
+    const packageId = String(req.body?.packageId || "");
+    const txRef = String(req.body?.txRef || "");
+    const selected = fixedPackage(packageId);
+    if (!/^[A-Za-z0-9_-]{10,150}$/.test(campaignId) ||
+        !/^[A-Za-z0-9_-]{12,150}$/.test(txRef)) {
+      return fail(res, 400, "Valid campaign and checkout references are required.");
+    }
+    if (!process.env.FLW_SECRET_KEY) return fail(res, 503, "Flutterwave is not configured on the server.");
+    const db = firestoreProvider();
+    const campaignRef = db.collection("advertisements").doc(campaignId);
+    const [campaignSnapshot, existingCheckout, lockSnapshot] = await Promise.all([
+      campaignRef.get(),
+      db.collection("advertisingPackageCheckouts").doc(txRef).get(),
+      db.collection("advertisingPackageCheckoutLocks").doc(campaignId).get(),
+    ]);
+    if (!campaignSnapshot.exists) return fail(res, 404, "Advertising campaign not found.");
+    const campaign = campaignSnapshot.data() || {};
+    validateCampaignPackage(campaign, selected, decoded.uid);
+    if (campaign.status !== "awaiting_payment" || campaign.contentApproved !== true || campaign.paymentStatus !== "pending") {
+      return fail(res, 409, "This campaign must pass administrator content review before payment.");
+    }
+    if (existingCheckout.exists) return fail(res, 409, "This checkout reference has already been used.");
+    const checkout = {
+      txRef, campaignId, packageId, userId: decoded.uid,
+      customerEmail: String(record.email || "").trim().toLowerCase(),
+      amount: Number(selected.usd), currency: "USD",
+      gatewayAmount: Number(selected.usd), gatewayCurrency: "USD",
+      packagePriceUsd: Number(selected.usd), paymentMethod: "card",
+      paymentStatus: "pending", gateway: "flutterwave",
+      checkoutProvider: "flutterwave_standard", createdAt: new Date(),
+    };
+    const checkoutRef = db.collection("advertisingPackageCheckouts").doc(txRef);
+    const lockRef = db.collection("advertisingPackageCheckoutLocks").doc(campaignId);
+    await db.runTransaction(async (transaction) => {
+      const [currentCheckout, currentLock, currentCampaign] = await Promise.all([
+        transaction.get(checkoutRef), transaction.get(lockRef), transaction.get(campaignRef),
+      ]);
+      if (currentCheckout.exists) throw new Error("This checkout reference has already been used.");
+      if (!currentCampaign.exists || currentCampaign.data()?.advertiserId !== decoded.uid ||
+          currentCampaign.data()?.paymentStatus !== "pending" || currentCampaign.data()?.status !== "awaiting_payment") {
+        throw new Error("The campaign is no longer eligible for checkout.");
+      }
+      assertAdvertisingCheckoutLock(currentLock.exists ? currentLock.data() : null, checkout);
+      transaction.create(checkoutRef, checkout);
+      if (!currentLock.exists) transaction.create(lockRef, {
+        txRef, campaignId, packageId, userId: decoded.uid,
+        paymentStatus: "pending", paymentMethod: "card", createdAt: new Date(), updatedAt: new Date(),
+      });
+    });
+
+    const appBaseUrl = String(process.env.INCLURA_APP_URL || "https://inclura-web.pages.dev").replace(/\/$/, "");
+    const redirectUrl = new URL("/advertiser-dashboard", appBaseUrl);
+    redirectUrl.searchParams.set("advertisingPayment", "1");
+    redirectUrl.searchParams.set("campaignId", campaignId);
+    let providerResponse;
+    let providerResult = {};
+    try {
+      providerResponse = await fetchImpl("https://api.flutterwave.com/v3/payments", {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${process.env.FLW_SECRET_KEY}`,
+          "Content-Type": "application/json", Accept: "application/json",
+        },
+        body: JSON.stringify({
+          tx_ref: txRef, amount: Number(selected.usd), currency: "USD",
+          redirect_url: redirectUrl.toString(),
+          customer: {
+            email: checkout.customerEmail,
+            name: String(record.displayName || record.email || "Inclura Advertiser"),
+          },
+          payment_options: "card",
+          customizations: { title: "Inclura Advertising", description: `Advertising package — ${packageId}` },
+          configuration: { session_duration: 30, max_retry_attempt: 3 },
+          meta: { campaignId, packageId, product: "inclura_advertising" },
+        }),
+      });
+      providerResult = await providerResponse.json().catch(() => ({}));
+    } catch (providerError) {
+      console.error("Flutterwave hosted card checkout request failed:", providerError?.message || providerError);
+    }
+    const hostedLink = String(providerResult?.data?.link || "");
+    let hostedUrl;
+    try { hostedUrl = new URL(hostedLink); } catch { hostedUrl = null; }
+    if (!providerResponse?.ok || providerResult.status !== "success" ||
+        hostedUrl?.protocol !== "https:" || hostedUrl?.hostname !== "checkout.flutterwave.com") {
+      await checkoutRef.set({
+        paymentStatus: "initialization_failed", initializationFailedAt: new Date(),
+        initializationFailureReason: "flutterwave_hosted_checkout_not_created",
+      }, { merge: true });
+      return fail(res, 502, "Flutterwave did not return a valid hosted checkout link. No payment was completed; the checkout reservation remains protected.");
+    }
+    await checkoutRef.set({
+      hostedCheckoutUrl: hostedUrl.toString(), hostedCheckoutCreatedAt: new Date(),
+      paymentStatus: "pending",
+    }, { merge: true });
+    return res.status(200).json({
+      success: true, txRef, campaignId, packageId,
+      amount: Number(selected.usd), currency: "USD",
+      paymentMethod: "card", provider: "Flutterwave",
+      checkoutUrl: hostedUrl.toString(),
+      message: "Flutterwave hosted checkout created. Continue to Flutterwave to complete payment.",
+    });
+  } catch (error) {
+    const status = Number.isInteger(error.status) ? error.status : 500;
+    if (status === 500) console.error("Advertising card checkout initialization failed:", error);
+    return fail(res, status, status === 500 ? "Flutterwave card checkout could not be initialized." : error.message);
+  }
+});
+
+
 router.post("/initialize", limitPaymentVerification, async (req, res) => {
   try {
     await verifiedUser(req);
