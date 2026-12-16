@@ -149,7 +149,7 @@ export async function handleFlutterwaveWebhookRequest(req, res, { firestoreProvi
     if (event.event !== "charge.completed") return res.status(200).json({ received: true, ignored: true });
     const transactionId = String(event.data?.id || "");
     const reference = String(event.data?.tx_ref || "");
-    if (!/^\d{1,30}$/.test(transactionId) || !/^[A-Za-z0-9_-]{8,120}$/.test(reference)) return res.status(400).json({ received: false });
+    if (!/^\d{1,30}$/.test(transactionId) || !/^[A-Za-z0-9_-]{8,150}$/.test(reference)) return res.status(400).json({ received: false });
     if (!process.env.FLW_SECRET_KEY) return res.status(503).json({ received: false });
 
     const database = firestoreProvider();

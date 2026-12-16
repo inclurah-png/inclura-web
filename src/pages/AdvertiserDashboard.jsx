@@ -43,45 +43,36 @@ function escapeReceiptText(value) {
   })[character]);
 }
 
-async function downloadAdvertisingReceipt(campaign) {
-  const printWindow = window.open("", "_blank");
-  if (!printWindow) {
-    window.alert("Allow pop-ups for Inclura to open your payment receipt.");
-    return;
-  }
-  printWindow.document.write("<!doctype html><title>Inclura receipt</title><p style='font-family:Arial;padding:24px'>Retrieving your verified receipt…</p>");
-  printWindow.document.close();
-  try {
-    const receipt = await getAdvertisingPackageReceipt(campaign.id);
-    const amount = new Intl.NumberFormat("en-US", {
-      minimumFractionDigits: 2, maximumFractionDigits: 2,
-    }).format(Number(receipt.amount));
-    const details = [
-      ["Receipt number", receipt.receiptNumber],
-      ["Payment status", receipt.status],
-      ["Date paid", new Date(receipt.paidAt).toLocaleString()],
-      ["Advertiser", receipt.advertiserName],
-      ["Account email", receipt.advertiserEmail],
-      ["Campaign", receipt.campaignTitle],
-      ["Package", receipt.packageName],
-      ["Package duration", receipt.packageDuration],
-      ["Package price", `USD ${amount}`],
-      ...(receipt.paymentCurrency === "NGN" ? [
-        ["Exchange rate", `1 USD = NGN ${Number(receipt.fxRate).toLocaleString("en-NG", { maximumFractionDigits: 4 })}`],
-        ["Converted package amount", `NGN ${Number(receipt.baseAmountNgn).toLocaleString("en-NG")}`],
-        ["Flutterwave fee", `NGN ${Number(receipt.providerFeeNgn).toLocaleString("en-NG")}`],
-        ["Total bank transfer", `NGN ${Number(receipt.totalAmountNgn).toLocaleString("en-NG")}`],
-      ] : [["Amount paid", `${receipt.currency} ${amount}`]]),
-      ["Payment method", receipt.paymentMethod === "bank_transfer" ? "Nigerian bank transfer" : "Flutterwave"],
-      ["Payment provider", receipt.paymentProvider],
-      ["Flutterwave transaction ID", receipt.transactionId],
-      ["Flutterwave payment reference", receipt.paymentReference],
-    ];
-    const rows = details.map(([label, value]) =>
-      `<tr><th>${escapeReceiptText(label)}</th><td>${escapeReceiptText(value)}</td></tr>`
-    ).join("");
-    printWindow.document.open();
-    printWindow.document.write(`<!doctype html>
+function buildAdvertisingReceiptHtml(receipt) {
+  const amount = new Intl.NumberFormat("en-US", {
+    minimumFractionDigits: 2, maximumFractionDigits: 2,
+  }).format(Number(receipt.amount));
+  const details = [
+    ["Receipt number", receipt.receiptNumber],
+    ["Payment status", receipt.status],
+    ["Date paid", new Date(receipt.paidAt).toLocaleString()],
+    ["Advertiser", receipt.advertiserName],
+    ["Account email", receipt.advertiserEmail],
+    ["Campaign", receipt.campaignTitle],
+    ["Package", receipt.packageName],
+    ["Package duration", receipt.packageDuration],
+    ["Package price", `USD ${amount}`],
+    ...(receipt.paymentCurrency === "NGN" ? [
+      ["Exchange rate", `1 USD = NGN ${Number(receipt.fxRate).toLocaleString("en-NG", { maximumFractionDigits: 4 })}`],
+      ["Converted package amount", `NGN ${Number(receipt.baseAmountNgn).toLocaleString("en-NG")}`],
+      ["Flutterwave fee", `NGN ${Number(receipt.providerFeeNgn).toLocaleString("en-NG")}`],
+      ["Total bank transfer", `NGN ${Number(receipt.totalAmountNgn).toLocaleString("en-NG")}`],
+      ["Amount received by Inclura", `NGN ${Number(receipt.paymentAmount).toLocaleString("en-NG")}`],
+    ] : [["Amount paid", `${receipt.currency} ${amount}`]]),
+    ["Payment method", receipt.paymentMethod === "bank_transfer" ? "Nigerian bank transfer" : "Flutterwave"],
+    ["Payment provider", receipt.paymentProvider],
+    ["Flutterwave transaction ID", receipt.transactionId],
+    ["Flutterwave payment reference", receipt.paymentReference],
+  ];
+  const rows = details.map(([label, value]) =>
+    `<tr><th>${escapeReceiptText(label)}</th><td>${escapeReceiptText(value)}</td></tr>`
+  ).join("");
+  return `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>${escapeReceiptText(receipt.receiptNumber)} — Inclura receipt</title>
 <style>
@@ -100,7 +91,40 @@ th{width:38%;color:#52645f;font-weight:600}td{font-weight:600}
 <p>This receipt confirms that Inclura's server verified the advertising package payment with Flutterwave.</p>
 <table><tbody>${rows}</tbody></table>
 <p class="note">Keep this receipt with your campaign records. This is an Inclura-issued receipt for the verified transaction shown above.</p>
-</main></body></html>`);
+</main></body></html>`;
+}
+
+async function downloadAdvertisingReceiptFile(campaign) {
+  try {
+    const receipt = await getAdvertisingPackageReceipt(campaign.id);
+    const html = buildAdvertisingReceiptHtml(receipt);
+    const blob = new Blob([html], { type: "text/html;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    const safeName = String(receipt.receiptNumber || "inclura-receipt").replace(/[^A-Za-z0-9_-]/g, "_");
+    link.href = url;
+    link.download = `${safeName}.html`;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  } catch (error) {
+    window.alert(error.message || "Your verified receipt could not be downloaded.");
+  }
+}
+
+async function printAdvertisingReceipt(campaign) {
+  const printWindow = window.open("", "_blank");
+  if (!printWindow) {
+    window.alert("Allow pop-ups for Inclura to open your payment receipt.");
+    return;
+  }
+  printWindow.document.write("<!doctype html><title>Inclura receipt</title><p style='font-family:Arial;padding:24px'>Retrieving your verified receipt…</p>");
+  printWindow.document.close();
+  try {
+    const receipt = await getAdvertisingPackageReceipt(campaign.id);
+    printWindow.document.open();
+    printWindow.document.write(buildAdvertisingReceiptHtml(receipt));
     printWindow.document.close();
     printWindow.focus();
     window.setTimeout(() => printWindow.print(), 350);
@@ -134,6 +158,22 @@ function NigerianBankTransferPayment({ campaign, onComplete }) {
         setTransfer(null);
         setTxRef("");
         setReconciliationMessage(result.message || "This checkout is reserved and needs secure reconciliation. Do not create another payment or transfer money.");
+        setReconciliationOutcomes(result.outcome === "successful" && result.transactionId
+          ? [{
+            txRef: result.txRef, outcome: "successful", providerStatus: "successful",
+            transactionId: result.transactionId,
+          }]
+          : result.outcome && result.reasonCode
+            ? [{
+              txRef: result.txRef, outcome: result.outcome, reasonCode: result.reasonCode,
+              providerStatus: result.providerStatus, httpStatus: result.httpStatus,
+              providerMessage: result.providerMessage, transferExpired: result.transferExpired,
+              transferExpiredAt: result.transferExpiredAt,
+              providerResponseStatus: result.providerResponseStatus,
+              providerTransactionListConfirmedEmpty: result.providerTransactionListConfirmedEmpty,
+              providerLookupEndpoint: result.providerLookupEndpoint,
+            }]
+            : []);
       } else if (result.pending && result.transfer) {
         if (isTemporaryTransferExpired(result)) {
           setTransfer(null);
@@ -306,15 +346,28 @@ function NigerianBankTransferPayment({ campaign, onComplete }) {
                 {reconciliationOutcomes.map((item, index) => (
                   <li key={item.txRef || index} style={{ marginTop: "8px", overflowWrap: "anywhere" }}>
                     <span>{item.txRef ? `Reference ending …${String(item.txRef).slice(-8)}` : "Checkout reference"}: </span>
-                    <strong>{item.outcome === "terminal_failed" ? (item.transferExpired ? "Expired account retired — provider confirmed payment cannot settle" : "Provider confirmed failed") : item.outcome === "legacy_client_checkout_uninitialized" ? "Old client checkout retired — no provider transaction" : item.outcome === "pending" ? `Still ${item.providerStatus || "pending"}` : item.outcome === "successful" ? "Provider reports successful — manual verification required" : "Not conclusively verified"}</strong>
+                    <strong>{item.outcome === "terminal_failed" ? (item.retirementRule === "expired_transfer_no_transaction_after_72h" ? "Expired account retired — 72-hour provider checks found no transaction" : item.retirementRule === "uninitialized_bank_transfer_no_transaction_after_24h" ? "Uninitialized checkout retired — provider checks found no transaction" : item.transferExpired ? "Expired account retired — provider confirmed payment cannot settle" : "Provider confirmed failed") : item.outcome === "legacy_client_checkout_uninitialized" ? "Old client checkout retired — no provider transaction" : item.outcome === "pending" ? `Still ${item.providerStatus || "pending"}` : item.outcome === "successful" ? "Provider reports successful — manual verification required" : "Not conclusively verified"}</strong>
                     {item.transferExpired && <span> · Temporary transfer account expired{item.transferExpiredAt ? ` ${new Date(item.transferExpiredAt).toLocaleString()}` : ""}</span>}
+                    {item.retirementEligibleAt && <span> · Post-expiry reconciliation window ends {new Date(item.retirementEligibleAt).toLocaleString()}</span>}
                     {item.reasonCode && <span> · {({
                       checkout_record_mismatch: "Local checkout record is incomplete or inconsistent",
                       checkout_record_missing: "The active reservation has no matching checkout record; it remains protected pending support reconciliation",
-                      provider_reference_not_found: `Flutterwave has no transaction for this reference (HTTP ${item.httpStatus || "error"})${item.providerMessage ? `: ${item.providerMessage}` : ""}. This is not proof of failure; the checkout stays protected`,
+                      provider_reference_not_found: `Flutterwave's reference lookup and full transaction search found no transaction (HTTP ${item.httpStatus || "error"})${item.providerMessage ? `: ${item.providerMessage}` : ""}. This alone is not proof of failure; the checkout stays protected until the time-based rule is met`,
+                      expired_transfer_no_provider_transaction: "The temporary transfer account expired. After the 72-hour post-expiry window, Flutterwave's reference lookup and complete transaction search found no transaction. The unpaid reservation was released.",
+                      uninitialized_checkout_no_provider_transaction: "This server checkout never received usable bank details. After 24 hours, Flutterwave's reference lookup and complete transaction search found no transaction. The unpaid reservation was released.",
                       legacy_client_checkout_no_provider_transaction: "This older client-side checkout never received bank-transfer details or a Flutterwave transaction. Both Flutterwave checks returned no transaction, so it was retired and recorded for audit. The campaign remains unpaid.",
                       provider_http_error: `Flutterwave returned HTTP ${item.httpStatus || "error"}${item.providerMessage ? `: ${item.providerMessage}` : ""}`,
                       provider_lookup_unconfirmed: `Flutterwave lookup response was ${item.providerResponseStatus || "unconfirmed"}${item.providerMessage ? `: ${item.providerMessage}` : ""}`,
+                      provider_id_verification_http_error: `Flutterwave could not verify the transaction by ID (HTTP ${item.httpStatus || "error"})${item.providerMessage ? `: ${item.providerMessage}` : ""}. The checkout stays protected`,
+                      provider_id_lookup_unconfirmed: `Flutterwave transaction verification response was ${item.providerResponseStatus || "unconfirmed"}${item.providerMessage ? `: ${item.providerMessage}` : ""}`,
+                      provider_transaction_mismatch: "Flutterwave returned transaction details that do not match this checkout's reference, amount, currency, customer or total. The checkout stays protected",
+                      provider_transaction_id_missing: "Flutterwave did not return a valid transaction ID. The checkout stays protected",
+                      provider_search_http_error: `Flutterwave transaction search returned HTTP ${item.httpStatus || "error"}${item.providerMessage ? `: ${item.providerMessage}` : ""}. The checkout stays protected`,
+                      provider_search_unconfirmed: `Flutterwave transaction search response was ${item.providerResponseStatus || "unconfirmed"}${item.providerMessage ? `: ${item.providerMessage}` : ""}`,
+                      provider_search_metadata_missing: "Flutterwave transaction search did not confirm that all result pages were checked. The checkout stays protected",
+                      provider_search_incomplete: "Flutterwave transaction search stopped before every page was checked. The checkout stays protected",
+                      provider_search_page_limit: "Flutterwave transaction search exceeded the safe page limit. The checkout stays protected",
+                      provider_search_metadata_mismatch: "Flutterwave transaction search returned inconsistent pagination metadata. The checkout stays protected",
                       successful_reference_mismatch: "Provider success did not match the saved campaign payment details",
                       provider_unreachable: "Flutterwave could not be reached during verification",
                       unrecognized_provider_status: `Unrecognized provider payment status: ${item.providerStatus || "unknown"}`,
@@ -820,7 +873,12 @@ function AdvertiserDashboard() {
                 <span>Payment: {campaign.paymentStatus || "Not recorded"}</span>
                 {campaign.paymentStatus === "paid" && campaign.paymentReference && <span>Flutterwave reference: {campaign.paymentReference}</span>}
                 {campaign.paymentStatus === "paid" && campaign.paymentId && <span>Flutterwave transaction ID: {campaign.paymentId}</span>}
-                {campaign.paymentStatus === "paid" && campaign.paymentId && <button type="button" onClick={() => downloadAdvertisingReceipt(campaign)} style={{ ...buttonStyle, marginTop: 0 }}>Download / Print Receipt</button>}
+                {campaign.paymentStatus === "paid" && campaign.paymentId && (
+                  <>
+                    <button type="button" onClick={() => downloadAdvertisingReceiptFile(campaign)} style={{ ...buttonStyle, marginTop: 0 }}>Download Receipt</button>
+                    <button type="button" onClick={() => printAdvertisingReceipt(campaign)} style={{ ...buttonStyle, marginTop: 0 }}>Print Receipt</button>
+                  </>
+                )}
                 <span>Impressions: {campaign.packageMetricsUnavailable ? "—" : Number(campaign.impressions || 0).toLocaleString()}</span>
                 <span>Clicks: {campaign.packageMetricsUnavailable ? "—" : Number(campaign.clicks || 0).toLocaleString()}</span>
                 <span>CTR: {!campaign.packageMetricsUnavailable && Number(campaign.impressions || 0) > 0 ? ((Number(campaign.clicks || 0) / Number(campaign.impressions || 0)) * 100).toFixed(2) + "%" : "—"}</span>
