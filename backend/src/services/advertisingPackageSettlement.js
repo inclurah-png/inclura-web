@@ -56,15 +56,43 @@ export function legacyClientCheckoutCreatedAt(checkout) {
 // Flutterwave temporary transfer accounts include an expiration timestamp.
 // A passed timestamp is only a trigger for provider verification; it is never
 // proof that the payment failed or that the checkout lock can be released.
-export function temporaryTransferExpiry(transfer) {
-  const expiresAt = transfer?.expiresAt;
-  if (!expiresAt) return null;
-  const date = expiresAt?.toDate ? expiresAt.toDate() : new Date(expiresAt);
+export const TEMPORARY_TRANSFER_DEFAULT_VALIDITY_MS = 60 * 60 * 1000;
+
+function expiryDate(value) {
+  if (!value) return null;
+  if (typeof value.toDate === "function") return expiryDate(value.toDate());
+  if (typeof value === "string") {
+    const trimmed = value.trim();
+    if (!trimmed) return null;
+    // Flutterwave's bank-transfer response has no timezone in its expiration
+    // value. Treat it as WAT (UTC+1), not the server's local timezone.
+    const naive = /^(\d{4}-\d{2}-\d{2})[ T](\d{2}:\d{2}:\d{2}(?:\.\d+)?)$/.exec(trimmed);
+    if (naive) {
+      const date = new Date(`${naive[1]}T${naive[2]}+01:00`);
+      return Number.isFinite(date.getTime()) ? date : null;
+    }
+  }
+  const date = value instanceof Date ? value : new Date(value);
   return Number.isFinite(date.getTime()) ? date : null;
 }
 
+export function temporaryTransferExpiry(transfer) {
+  return expiryDate(transfer?.expiresAt);
+}
+
+// Older checkouts may not have stored account_expiration. Dynamic temporary
+// accounts expire one hour after creation by Flutterwave's documented default.
+// Use that only as a verification trigger; the provider still decides release.
+export function checkoutTemporaryTransferExpiry(checkout) {
+  const explicit = temporaryTransferExpiry(checkout?.transfer);
+  if (explicit) return explicit;
+  if (!checkout?.transfer) return null;
+  const base = expiryDate(checkout.transferInitializedAt) || expiryDate(checkout.createdAt);
+  return base ? new Date(base.getTime() + TEMPORARY_TRANSFER_DEFAULT_VALIDITY_MS) : null;
+}
+
 export function isTemporaryTransferExpired(checkout, now = new Date()) {
-  const expiry = temporaryTransferExpiry(checkout?.transfer);
+  const expiry = checkoutTemporaryTransferExpiry(checkout);
   return Boolean(expiry && expiry.getTime() <= now.getTime());
 }
 
@@ -173,7 +201,7 @@ export async function settleVerifiedAdvertisingPayment({
         baseAmountNgn: checkout.gatewayCurrency === "NGN" ? Number(checkout.gatewayAmount) : null,
         providerFeeNgn: checkout.providerFeeNgn || 0, totalAmountNgn: checkout.totalAmountNgn || null,
         paymentStatus: "paid", gateway: "flutterwave",
-        verifiedByServer: true, createdAt: now,
+        verifiedByServer: true, createdAt: now, paidAt: now,
       });
     }
 

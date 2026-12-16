@@ -97,6 +97,10 @@ test("issues an itemized USD-priced receipt for a verified NGN bank transfer", (
   args.checkout.totalAmountNgn = 79560;
   args.payment.currency = "NGN";
   args.payment.amount = 78000;
+  args.payment.paymentMethod = "bank_transfer";
+  args.payment.fxRate = 1591.8367;
+  args.payment.providerFeeNgn = 1560;
+  args.payment.totalAmountNgn = 79560;
   const receipt = buildVerifiedAdvertisingReceipt(args);
   assert.equal(receipt.amount, 49);
   assert.equal(receipt.currency, "USD");
@@ -117,4 +121,30 @@ test("rejects an NGN receipt whose verified payment amount differs from the lock
   args.payment.currency = "NGN";
   args.payment.amount = 77000;
   assert.throws(() => buildVerifiedAdvertisingReceipt(args), /do not match/);
+});
+
+test("rejects an NGN receipt whose stored transfer total or fee differs from the locked checkout", () => {
+  const base = () => {
+    const { args } = input();
+    args.checkout.gatewayCurrency = "NGN";
+    args.checkout.gatewayAmount = 78000;
+    args.checkout.paymentMethod = "bank_transfer";
+    args.checkout.fxRate = 1591.8367;
+    args.checkout.providerFeeNgn = 1560;
+    args.checkout.totalAmountNgn = 79560;
+    args.payment.currency = "NGN";
+    args.payment.amount = 78000;
+    args.payment.paymentMethod = "bank_transfer";
+    args.payment.fxRate = 1591.8367;
+    args.payment.providerFeeNgn = 1560;
+    args.payment.totalAmountNgn = 79560;
+    return args;
+  };
+  const wrongTotal = base();
+  wrongTotal.payment.totalAmountNgn = 79561;
+  assert.throws(() => buildVerifiedAdvertisingReceipt(wrongTotal), /do not match/);
+
+  const wrongFee = base();
+  wrongFee.payment.providerFeeNgn = 1500;
+  assert.throws(() => buildVerifiedAdvertisingReceipt(wrongFee), /do not match/);
 });

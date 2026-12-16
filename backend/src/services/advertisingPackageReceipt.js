@@ -18,6 +18,8 @@ export function buildVerifiedAdvertisingReceipt({ campaign, payment, checkout, l
     fail("A verified successful payment is required before a receipt can be issued.");
   }
   if (!payment || !checkout || !lock) fail("The verified payment record is incomplete. Contact Inclura support.");
+  const gatewayCurrency = String(checkout.gatewayCurrency || checkout.currency || "USD").toUpperCase();
+  const ngnBankTransfer = gatewayCurrency === "NGN";
   if (!selected || payment.verifiedByServer !== true || payment.paymentStatus !== "paid" ||
       payment.gateway !== "flutterwave" || String(payment.transactionId) !== String(transactionId) ||
       payment.userId !== decoded.uid || payment.campaignId !== campaignId ||
@@ -29,9 +31,19 @@ export function buildVerifiedAdvertisingReceipt({ campaign, payment, checkout, l
       lock.paymentStatus !== "paid" || lock.transactionId !== transactionId ||
       lock.userId !== decoded.uid || lock.campaignId !== campaignId ||
       lock.packageId !== campaign.packageId || lock.txRef !== txRef ||
-      String(payment.currency || "").toUpperCase() !== String(checkout.gatewayCurrency || "USD").toUpperCase() ||
+      String(payment.currency || "").toUpperCase() !== gatewayCurrency ||
       !Number.isFinite(Number(payment.amount)) ||
       Math.abs(Number(payment.amount) - Number(checkout.gatewayAmount ?? selected.usd)) > 0.01 ||
+      (ngnBankTransfer && (
+        !Number.isFinite(Number(checkout.totalAmountNgn)) ||
+        Number(payment.totalAmountNgn) !== Number(checkout.totalAmountNgn) ||
+        Number(payment.providerFeeNgn || 0) !== Number(checkout.providerFeeNgn || 0) ||
+        (checkout.fxRate != null && Number(payment.fxRate) !== Number(checkout.fxRate)) ||
+        (campaign.paymentTotalNgn != null && Number(campaign.paymentTotalNgn) !== Number(checkout.totalAmountNgn)) ||
+        (campaign.paymentBaseAmountNgn != null && Number(campaign.paymentBaseAmountNgn) !== Number(checkout.gatewayAmount)) ||
+        (campaign.paymentAmount != null && Number(campaign.paymentAmount) !== Number(payment.amount)) ||
+        (payment.paymentMethod || "card") !== "bank_transfer"
+      )) ||
       Number(campaign.packagePriceUsd) !== Number(selected.usd) ||
       !accountEmail || String(checkout.customerEmail || "").trim().toLowerCase() !== accountEmail) {
     fail("The payment records do not match this advertiser, campaign and package.");
