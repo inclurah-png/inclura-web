@@ -7,7 +7,7 @@ import { assertAdvertisingCheckoutLock } from "../services/advertisingPackageChe
 import { normalizeAdvertisingLocation } from "../services/advertisingLocation.js";
 import { buildVerifiedAdvertisingReceipt } from "../services/advertisingPackageReceipt.js";
 import { getRecoverableFlutterwaveTransaction } from "../services/advertisingPackageRecovery.js";
-import { extractFlutterwaveProviderMessage, isFlutterwaveReferenceNotFound, settleVerifiedAdvertisingPayment } from "../services/advertisingPackageSettlement.js";
+import { extractFlutterwaveProviderMessage, isFlutterwaveReferenceNotFound, isLegacyClientCheckoutWithoutProviderData, LEGACY_CLIENT_CHECKOUT_MIN_AGE_MS, legacyClientCheckoutCreatedAt, settleVerifiedAdvertisingPayment } from "../services/advertisingPackageSettlement.js";
 import { syncCampaignDeliveryProjection } from "../services/advertisementDeliveryProjection.js";
 
 export function createAdvertisingPackageRouter({
@@ -654,6 +654,38 @@ router.post("/reconcile-checkouts", limitPaymentVerification, async (req, res) =
         if (!response.ok) {
           const providerMessage = extractFlutterwaveProviderMessage(lookup);
           const referenceNotFound = isFlutterwaveReferenceNotFound({ httpStatus: response.status, lookup });
+          if (referenceNotFound && id !== lockedTxRef && isLegacyClientCheckoutWithoutProviderData(data)) {
+            const createdAt = legacyClientCheckoutCreatedAt(data);
+            const oldEnough = createdAt && Date.now() - createdAt.getTime() >= LEGACY_CLIENT_CHECKOUT_MIN_AGE_MS;
+            if (oldEnough) {
+              const from = new Date(createdAt.getTime() - 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+              const to = new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+              const listUrl = new URL("https://api.flutterwave.com/v3/transactions");
+              listUrl.searchParams.set("from", from);
+              listUrl.searchParams.set("to", to);
+              listUrl.searchParams.set("tx_ref", id);
+              try {
+                const listResponse = await fetchImpl(listUrl, {
+                  headers: { Authorization: `Bearer ${process.env.FLW_SECRET_KEY}`, Accept: "application/json" },
+                });
+                const listLookup = await listResponse.json().catch(() => null);
+                const listConfirmedEmpty = listResponse.ok && listLookup?.status === "success" &&
+                  Array.isArray(listLookup?.data) && listLookup.data.length === 0;
+                if (listConfirmedEmpty) {
+                  return {
+                    txRef: id, outcome: "legacy_client_checkout_uninitialized",
+                    reasonCode: "legacy_client_checkout_no_provider_transaction",
+                    httpStatus: response.status,
+                    ...(providerMessage ? { providerMessage } : {}),
+                    providerLookupEndpoint: "verify_by_reference+transactions",
+                    providerTransactionListConfirmedEmpty: true,
+                  };
+                }
+              } catch {
+                // A failed second provider check is inconclusive; keep the record protected.
+              }
+            }
+          }
           return {
             txRef: id, outcome: "unknown",
             reasonCode: referenceNotFound ? "provider_reference_not_found" : "provider_http_error",
@@ -712,13 +744,13 @@ router.post("/reconcile-checkouts", limitPaymentVerification, async (req, res) =
         checkoutDocumentExists: !recordMissing,
         campaignId,
         activeLockReferenceMatches: Boolean(lockedTxRef && lockedTxRef === checkout.id),
-        providerLookupEndpoint: recordMissing || recordMismatch ? null : "verify_by_reference",
+        providerLookupEndpoint: item.providerLookupEndpoint || (recordMissing || recordMismatch ? null : "verify_by_reference"),
       };
     });
 
     const hasSuccessful = diagnosticOutcomes.some((item) => item.outcome === "successful");
-    const allTerminal = !hasUnaccountedPending && diagnosticOutcomes.length === checkouts.length &&
-      diagnosticOutcomes.every((item) => item.outcome === "terminal_failed");
+    const allResolved = !hasUnaccountedPending && diagnosticOutcomes.length === checkouts.length &&
+      diagnosticOutcomes.every((item) => item.outcome === "terminal_failed" || item.outcome === "legacy_client_checkout_uninitialized");
     const now = new Date();
     let lockReleased = false;
     await db.runTransaction(async (transaction) => {
@@ -743,7 +775,23 @@ router.post("/reconcile-checkouts", limitPaymentVerification, async (req, res) =
           }, { merge: true });
         }
       }
-      if (allTerminal && !hasSuccessful && lock.paymentStatus === "pending" &&
+      const legacyRetired = diagnosticOutcomes.filter((item) => item.outcome === "legacy_client_checkout_uninitialized");
+      for (const item of legacyRetired) {
+        const index = checkouts.findIndex((entry) => entry.id === item.txRef);
+        const snapshot = currentRecords[index];
+        if (snapshot?.exists && ["pending", "initialization_failed"].includes(String(snapshot.data()?.paymentStatus || snapshot.data()?.status || "").toLowerCase())) {
+          transaction.set(refs[index], {
+            paymentStatus: "void",
+            reconciliationStatus: "legacy_client_checkout_no_provider_transaction",
+            providerPaymentStatus: "not_found",
+            providerLookupHttpStatus: item.httpStatus,
+            ...(item.providerMessage ? { providerLookupMessage: item.providerMessage } : {}),
+            retirementReason: "legacy_client_checkout_without_transfer_details",
+            retiredAt: now, reconciledAt: now,
+          }, { merge: true });
+        }
+      }
+      if (allResolved && !hasSuccessful && lock.paymentStatus === "pending" &&
           diagnosticOutcomes.some((item) => item.txRef === lock.txRef && item.outcome === "terminal_failed")) {
         transaction.delete(lockRef);
         transaction.set(campaignRef, { pendingBankTransferTxRef: null, checkoutReconciledAt: now, updatedAt: now }, { merge: true });
@@ -754,7 +802,7 @@ router.post("/reconcile-checkouts", limitPaymentVerification, async (req, res) =
       success: true, reconciled: true, outcomes: diagnosticOutcomes, lockReleased,
       lockRetained: lockSnapshot.exists && !lockReleased,
       message: lockReleased
-        ? "Flutterwave confirmed every checkout failed. The matching unpaid reservation was released; the campaign remains unpaid."
+        ? "Flutterwave confirmed the reserved checkout failed and any older client checkout has no provider transaction. The unpaid reservation was released; the campaign remains unpaid."
         : "Flutterwave did not conclusively confirm every checkout as failed. The reservation remains protected; do not create another payment.",
     });
   } catch (error) {

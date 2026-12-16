@@ -26,6 +26,32 @@ export function isFlutterwaveReferenceNotFound({ httpStatus, lookup }) {
   return /no transaction (was )?found|transaction (was )?not found|reference (was )?not found|does not exist/.test(message);
 }
 
+// The older advertiser checkout flow created a local USD checkout document and
+// then opened the client-side Flutterwave modal. It never persisted transfer
+// authorization data or a server-side provider transaction ID. Such records
+// can only be retired after an independent provider lookup and a minimum age,
+// and never when they own the active campaign reservation.
+export const LEGACY_CLIENT_CHECKOUT_MIN_AGE_MS = 24 * 60 * 60 * 1000;
+
+export function isLegacyClientCheckoutWithoutProviderData(checkout) {
+  if (!checkout || typeof checkout !== "object") return false;
+  return checkout.gateway === "flutterwave" &&
+    String(checkout.currency || "").toUpperCase() === "USD" &&
+    Number.isFinite(Number(checkout.amount)) && Number(checkout.amount) > 0 &&
+    !checkout.paymentMethod &&
+    !checkout.transfer && !checkout.transferInitializedAt &&
+    !checkout.initializationFailedAt &&
+    !checkout.transactionId && !checkout.paidAt && !checkout.verifiedByServer &&
+    !checkout.quoteId && checkout.gatewayAmount === undefined &&
+    checkout.gatewayCurrency === undefined && checkout.totalAmountNgn === undefined;
+}
+
+export function legacyClientCheckoutCreatedAt(checkout) {
+  const createdAt = checkout?.createdAt;
+  const date = createdAt?.toDate ? createdAt.toDate() : new Date(createdAt);
+  return Number.isFinite(date.getTime()) ? date : null;
+}
+
 export function isVerifiedFlutterwavePaymentForCheckout({
   responseOk, verification, payment, checkout, expectedAmount, expectedCurrency,
   expectedEmail, expectedUid,
