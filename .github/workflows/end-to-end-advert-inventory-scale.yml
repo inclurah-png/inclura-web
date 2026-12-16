@@ -1,0 +1,50 @@
+name: End-to-end advert inventory scale trial
+
+on:
+  push:
+    branches:
+      - test/end-to-end-advert-inventory-scale
+  workflow_dispatch:
+    inputs:
+      inventory:
+        description: "Full canonical campaigns plus delivery projections to seed in isolated Firestore Emulator"
+        required: true
+        type: choice
+        options:
+          - "750000"
+          - "1000000"
+        default: "750000"
+
+permissions:
+  contents: read
+
+jobs:
+  end-to-end-advert-scale:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+      - name: Install locked backend dependencies
+        run: npm ci --prefix backend
+      - name: Set up Java for Firestore Emulator
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 21
+      - name: Seed canonical campaigns and projections, then exercise real HTTP feed
+        env:
+          AD_E2E_INVENTORY: ${{ inputs.inventory || '750000' }}
+          AD_E2E_REQUESTS: "8"
+          AD_E2E_CONCURRENCY: "8"
+        run: >-
+          npx --yes firebase-tools@latest emulators:exec
+          --only firestore
+          --project demo-inclura-advert-e2e-scale
+          "cd backend && GCLOUD_PROJECT=demo-inclura-advert-e2e-scale FIRESTORE_EMULATOR_HOST=127.0.0.1:8080 AD_DELIVERY_PROJECTION_ENABLED=true AD_E2E_INVENTORY=$AD_E2E_INVENTORY AD_E2E_REQUESTS=$AD_E2E_REQUESTS AD_E2E_CONCURRENCY=$AD_E2E_CONCURRENCY node scripts/endToEndAdvertisementInventoryScale.js"
