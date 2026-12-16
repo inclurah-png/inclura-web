@@ -7,7 +7,7 @@ import { assertAdvertisingCheckoutLock } from "../services/advertisingPackageChe
 import { normalizeAdvertisingLocation } from "../services/advertisingLocation.js";
 import { buildVerifiedAdvertisingReceipt } from "../services/advertisingPackageReceipt.js";
 import { getRecoverableFlutterwaveTransaction } from "../services/advertisingPackageRecovery.js";
-import { extractFlutterwaveProviderMessage, isFlutterwaveReferenceNotFound, isLegacyClientCheckoutWithoutProviderData, LEGACY_CLIENT_CHECKOUT_MIN_AGE_MS, legacyClientCheckoutCreatedAt, settleVerifiedAdvertisingPayment } from "../services/advertisingPackageSettlement.js";
+import { extractFlutterwaveProviderMessage, isFlutterwaveReferenceNotFound, isLegacyClientCheckoutWithoutProviderData, isTemporaryTransferExpired, LEGACY_CLIENT_CHECKOUT_MIN_AGE_MS, legacyClientCheckoutCreatedAt, settleVerifiedAdvertisingPayment, temporaryTransferExpiry } from "../services/advertisingPackageSettlement.js";
 import { syncCampaignDeliveryProjection } from "../services/advertisementDeliveryProjection.js";
 
 export function createAdvertisingPackageRouter({
@@ -59,6 +59,96 @@ function fixedPackage(packageId) {
     throw error;
   }
   return selected;
+}
+
+async function lookupFlutterwaveCheckoutOutcome({ fetchImpl, txRef, checkout, lockedTxRef }) {
+  const lookupUrl = new URL("https://api.flutterwave.com/v3/transactions/verify_by_reference");
+  lookupUrl.searchParams.set("tx_ref", txRef);
+  try {
+    const response = await fetchImpl(lookupUrl, {
+      headers: { Authorization: `Bearer ${process.env.FLW_SECRET_KEY}`, Accept: "application/json" },
+    });
+    const lookup = await response.json().catch(() => null);
+    const payment = lookup?.data || {};
+    const status = String(payment.status || "").toLowerCase();
+    if (!response.ok) {
+      const providerMessage = extractFlutterwaveProviderMessage(lookup);
+      const referenceNotFound = isFlutterwaveReferenceNotFound({ httpStatus: response.status, lookup });
+      if (referenceNotFound && txRef !== lockedTxRef && isLegacyClientCheckoutWithoutProviderData(checkout)) {
+        const createdAt = legacyClientCheckoutCreatedAt(checkout);
+        const oldEnough = createdAt && Date.now() - createdAt.getTime() >= LEGACY_CLIENT_CHECKOUT_MIN_AGE_MS;
+        if (oldEnough) {
+          const from = new Date(createdAt.getTime() - 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+          const to = new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+          const listUrl = new URL("https://api.flutterwave.com/v3/transactions");
+          listUrl.searchParams.set("from", from);
+          listUrl.searchParams.set("to", to);
+          listUrl.searchParams.set("tx_ref", txRef);
+          try {
+            const listResponse = await fetchImpl(listUrl, {
+              headers: { Authorization: `Bearer ${process.env.FLW_SECRET_KEY}`, Accept: "application/json" },
+            });
+            const listLookup = await listResponse.json().catch(() => null);
+            const listConfirmedEmpty = listResponse.ok && listLookup?.status === "success" &&
+              Array.isArray(listLookup?.data) && listLookup.data.length === 0;
+            if (listConfirmedEmpty) {
+              return {
+                txRef, outcome: "legacy_client_checkout_uninitialized",
+                reasonCode: "legacy_client_checkout_no_provider_transaction",
+                httpStatus: response.status,
+                ...(providerMessage ? { providerMessage } : {}),
+                providerLookupEndpoint: "verify_by_reference+transactions",
+                providerTransactionListConfirmedEmpty: true,
+              };
+            }
+          } catch {
+            // A failed second provider check is inconclusive; keep the record protected.
+          }
+        }
+      }
+      return {
+        txRef, outcome: "unknown",
+        reasonCode: referenceNotFound ? "provider_reference_not_found" : "provider_http_error",
+        httpStatus: response.status,
+        ...(providerMessage ? { providerMessage } : {}),
+      };
+    }
+    if (lookup?.status !== "success") {
+      const providerMessage = extractFlutterwaveProviderMessage(lookup);
+      return {
+        txRef, outcome: "unknown", reasonCode: "provider_lookup_unconfirmed",
+        providerResponseStatus: String(lookup?.status || "missing").slice(0, 40),
+        ...(providerMessage ? { providerMessage } : {}),
+      };
+    }
+    if (status === "successful") {
+      const expectedCurrency = String(checkout.gatewayCurrency || checkout.currency || "USD").toUpperCase();
+      const expectedAmount = Number(checkout.gatewayAmount ?? checkout.amount);
+      const paidAmount = Number(payment.amount);
+      const paidEmail = String(payment.customer?.email || "").trim().toLowerCase();
+      const expectedEmail = String(checkout.customerEmail || "").trim().toLowerCase();
+      const amountMatches = Number.isFinite(expectedAmount) && Number.isFinite(paidAmount) &&
+        Math.abs(paidAmount - expectedAmount) <= (expectedCurrency === "NGN" ? 1 : 0.01);
+      const transferTotalMatches = expectedCurrency !== "NGN" ||
+        Math.abs(Number(payment.charged_amount ?? payment.amount) - Number(checkout.totalAmountNgn ?? expectedAmount)) <= 1;
+      if (String(payment.tx_ref || "") === txRef &&
+          String(payment.currency || "").toUpperCase() === expectedCurrency &&
+          amountMatches && transferTotalMatches && expectedEmail && paidEmail === expectedEmail &&
+          /^[0-9]{1,30}$/.test(String(payment.id || ""))) {
+        return { txRef, outcome: "successful", transactionId: String(payment.id) };
+      }
+      return { txRef, outcome: "unknown", reasonCode: "successful_reference_mismatch" };
+    }
+    if (["failed", "cancelled", "canceled", "expired"].includes(status)) {
+      return { txRef, outcome: "terminal_failed", providerStatus: status };
+    }
+    if (["pending", "processing", "queued"].includes(status)) {
+      return { txRef, outcome: "pending", providerStatus: status };
+    }
+    return { txRef, outcome: "unknown", reasonCode: status ? "unrecognized_provider_status" : "provider_status_missing", providerStatus: status || undefined };
+  } catch {
+    return { txRef, outcome: "unknown", reasonCode: "provider_unreachable" };
+  }
 }
 
 function validateCampaignPackage(campaign, selected, userId) {
@@ -306,6 +396,14 @@ router.get("/bank-transfer/pending/:campaignId", limitPaymentVerification, async
         checkout.paymentMethod !== "bank_transfer" || checkout.paymentStatus !== "pending" || !checkout.transfer) {
       return res.status(200).json({ success: true, pending: false });
     }
+    const transferExpiry = temporaryTransferExpiry(checkout.transfer);
+    if (transferExpiry && transferExpiry.getTime() <= Date.now()) {
+      return res.status(200).json({
+        success: true, pending: true, needsReconciliation: true, txRef, campaignId,
+        transferExpired: true, transferExpiredAt: transferExpiry.toISOString(),
+        message: "The temporary transfer account expired. Flutterwave must confirm the reference before a new checkout can be created. Do not send money.",
+      });
+    }
     return res.status(200).json({
       success: true, pending: true, txRef, campaignId, packageId: checkout.packageId,
       packagePriceUsd: checkout.packagePriceUsd, fxRate: checkout.fxRate,
@@ -374,8 +472,92 @@ router.get("/bank-transfer/resume/:campaignId", limitPaymentVerification, async 
         message: "The existing checkout is reserved, but verified bank details are not available to display. Inclura must reconcile this reference with Flutterwave before retrying.",
       });
     }
+    const now = new Date();
+    if (isTemporaryTransferExpired(checkout, now)) {
+      const transferExpiredAt = temporaryTransferExpiry(checkout.transfer).toISOString();
+      const expiredBase = {
+        success: true, pending: true, needsReconciliation: true, txRef, campaignId,
+        transferExpired: true, transferExpiredAt,
+      };
+      if (!process.env.FLW_SECRET_KEY) {
+        return res.status(200).json({
+          ...expiredBase, reasonCode: "provider_not_configured",
+          message: "The temporary transfer account expired. Flutterwave verification is unavailable, so the reservation remains protected. Do not create another payment or transfer money.",
+        });
+      }
+      // The expiry timestamp alone never changes the checkout or releases the lock.
+      // Flutterwave must confirm whether the old transfer can still settle.
+      const outcome = await lookupFlutterwaveCheckoutOutcome({ fetchImpl, txRef, checkout, lockedTxRef: txRef });
+      if (outcome.outcome === "terminal_failed") {
+        let retired = false;
+        await db.runTransaction(async (transaction) => {
+          retired = false;
+          const checkoutRef = db.collection("advertisingPackageCheckouts").doc(txRef);
+          const lockRef = db.collection("advertisingPackageCheckoutLocks").doc(campaignId);
+          const [currentCampaign, currentCheckout, currentLock] = await Promise.all([
+            transaction.get(campaignRef), transaction.get(checkoutRef), transaction.get(lockRef),
+          ]);
+          if (!currentCampaign.exists || currentCampaign.data()?.advertiserId !== decoded.uid ||
+              currentCampaign.data()?.status !== "awaiting_payment" ||
+              currentCampaign.data()?.paymentStatus !== "pending" ||
+              !currentCheckout.exists || currentCheckout.data()?.userId !== decoded.uid ||
+              currentCheckout.data()?.campaignId !== campaignId ||
+              !currentLock.exists || currentLock.data()?.paymentStatus !== "pending" ||
+              String(currentLock.data()?.txRef || "") !== txRef) return;
+          transaction.set(checkoutRef, {
+            paymentStatus: "failed",
+            reconciliationStatus: "provider_confirmed_failed",
+            providerPaymentStatus: outcome.providerStatus,
+            retirementReason: "temporary_transfer_account_expired",
+            transferExpiredAt,
+            retiredAt: now, reconciledAt: now,
+          }, { merge: true });
+          transaction.delete(lockRef);
+          transaction.set(campaignRef, {
+            pendingBankTransferTxRef: null, checkoutReconciledAt: now, updatedAt: now,
+          }, { merge: true });
+          retired = true;
+        });
+        if (retired) {
+          return res.status(200).json({
+            success: true, pending: false, lockReleased: true, lockRetained: false,
+            retired: true, transferExpired: true, transferExpiredAt, txRef, campaignId,
+            providerStatus: outcome.providerStatus,
+            message: "The temporary transfer account expired and Flutterwave confirmed that the payment cannot settle. The unpaid reservation was released. Request a fresh transfer quote.",
+          });
+        }
+        return res.status(200).json({
+          ...expiredBase,
+          reasonCode: "reservation_changed_during_verification",
+          providerStatus: outcome.providerStatus,
+          message: "Flutterwave confirmed that the old payment cannot settle, but the reservation changed during verification. Refresh the campaign before creating a new payment.",
+        });
+      }
+      if (outcome.outcome === "successful") {
+        return res.status(200).json({
+          ...expiredBase, outcome: "successful", providerStatus: "successful",
+          transactionId: outcome.transactionId,
+          message: "The temporary transfer account expired, but Flutterwave reports a successful payment for this reference. Do not transfer money again. Verify and activate the existing payment before creating a new checkout.",
+        });
+      }
+      if (outcome.outcome === "pending") {
+        return res.status(200).json({
+          ...expiredBase, outcome: "pending", providerStatus: outcome.providerStatus,
+          message: "The temporary transfer account expired, but Flutterwave still reports this payment as pending. The reservation remains protected. Do not create another payment or transfer money.",
+        });
+      }
+      return res.status(200).json({
+        ...expiredBase, outcome: "unknown",
+        ...(outcome.reasonCode ? { reasonCode: outcome.reasonCode } : {}),
+        ...(outcome.httpStatus ? { httpStatus: outcome.httpStatus } : {}),
+        ...(outcome.providerStatus ? { providerStatus: outcome.providerStatus } : {}),
+        ...(outcome.providerResponseStatus ? { providerResponseStatus: outcome.providerResponseStatus } : {}),
+        ...(outcome.providerMessage ? { providerMessage: outcome.providerMessage } : {}),
+        message: "The temporary transfer account expired, but Flutterwave did not conclusively confirm that the old transfer cannot settle. The reservation remains protected. Do not create another payment or transfer money.",
+      });
+    }
     if (campaign.pendingBankTransferTxRef !== txRef) {
-      await campaignRef.set({ pendingBankTransferTxRef: txRef, updatedAt: new Date() }, { merge: true });
+      await campaignRef.set({ pendingBankTransferTxRef: txRef, updatedAt: now }, { merge: true });
     }
     return res.status(200).json({
       success: true, pending: true, needsReconciliation: false,
@@ -524,62 +706,17 @@ router.post("/recover-campaign-ownership", limitPaymentVerification, async (req,
   }
 });
 
+// The old client-side Flutterwave modal flow created a local checkout and then
+// charged from the browser. It is disabled so no new checkout can lack server
+// transfer verification data. Existing references remain recoverable.
 router.post("/initialize", limitPaymentVerification, async (req, res) => {
   try {
-    const { decoded, record } = await verifiedUser(req);
-    const packageId = String(req.body?.packageId || "");
-    const campaignId = String(req.body?.campaignId || "");
-    const txRef = String(req.body?.txRef || "");
-    const selected = fixedPackage(packageId);
-    if (!/^[A-Za-z0-9_-]{10,150}$/.test(campaignId) || !/^[A-Za-z0-9_-]{12,150}$/.test(txRef)) {
-      return fail(res, 400, "A valid campaign and checkout reference are required.");
-    }
-    if (!process.env.FLW_SECRET_KEY) return fail(res, 503, "Flutterwave is not configured on the server.");
-    const db = firestoreProvider();
-    const campaignRef = db.collection("advertisements").doc(campaignId);
-    const campaignSnapshot = await campaignRef.get();
-    if (!campaignSnapshot.exists) return fail(res, 404, "Advertising campaign not found.");
-    const campaign = campaignSnapshot.data() || {};
-    try {
-      validateCampaignPackage(campaign, selected, decoded.uid);
-    } catch (validationError) {
-      return fail(res, validationError.status || 409, validationError.message);
-    }
-    if (campaign.status !== "awaiting_payment" || campaign.contentApproved !== true || campaign.paymentStatus !== "pending") {
-      return fail(res, 409, "This campaign must pass administrator content review before package payment.");
-    }
-    const checkoutRef = db.collection("advertisingPackageCheckouts").doc(txRef);
-    const checkoutLockRef = db.collection("advertisingPackageCheckoutLocks").doc(campaignId);
-    const checkout = {
-      txRef, campaignId, packageId, userId: decoded.uid,
-      customerEmail: String(record.email || "").trim().toLowerCase(),
-      amount: Number(selected.usd), currency: "USD",
-      paymentStatus: "pending", gateway: "flutterwave",
-      createdAt: new Date(),
-    };
-    await db.runTransaction(async (transaction) => {
-      const [existing, lockSnapshot] = await Promise.all([
-        transaction.get(checkoutRef), transaction.get(checkoutLockRef),
-      ]);
-      if (existing.exists) {
-        const prior = existing.data();
-        if (prior.userId !== decoded.uid || prior.campaignId !== campaignId || prior.packageId !== packageId ||
-            Number(prior.amount) !== checkout.amount || prior.paymentStatus !== "pending") {
-          throw new Error("This checkout reference has already been used.");
-        }
-      }
-      assertAdvertisingCheckoutLock(lockSnapshot.exists ? lockSnapshot.data() : null, checkout);
-      if (!existing.exists) transaction.create(checkoutRef, checkout);
-      if (!lockSnapshot.exists) transaction.create(checkoutLockRef, {
-        txRef, campaignId, packageId, userId: decoded.uid,
-        paymentStatus: "pending", createdAt: checkout.createdAt, updatedAt: checkout.createdAt,
-      });
-    });
-    return res.status(200).json({ success: true, txRef, amount: checkout.amount, currency: checkout.currency, email: checkout.customerEmail });
+    await verifiedUser(req);
+    return fail(res, 410, "Client-side Flutterwave checkout is no longer available. Use the Nigerian bank-transfer checkout.");
   } catch (error) {
     const status = Number.isInteger(error.status) ? error.status : 500;
-    if (status === 500) console.error("Advertising package checkout initialization failed:", error);
-    return fail(res, status, status === 500 ? "Advertising checkout could not be initialized." : error.message);
+    if (status === 500) console.error("Disabled advertising checkout route failed closed:", error);
+    return fail(res, status, status === 500 ? "Advertising checkout is not available." : error.message);
   }
 });
 
@@ -642,93 +779,12 @@ router.post("/reconcile-checkouts", limitPaymentVerification, async (req, res) =
           !data.gateway || data.gateway === "other") {
         return { txRef: id, outcome: "unknown", reasonCode: "checkout_record_mismatch" };
       }
-      const lookupUrl = new URL("https://api.flutterwave.com/v3/transactions/verify_by_reference");
-      lookupUrl.searchParams.set("tx_ref", id);
-      try {
-        const response = await fetchImpl(lookupUrl, {
-          headers: { Authorization: `Bearer ${process.env.FLW_SECRET_KEY}`, Accept: "application/json" },
-        });
-        const lookup = await response.json().catch(() => null);
-        const payment = lookup?.data || {};
-        const status = String(payment.status || "").toLowerCase();
-        if (!response.ok) {
-          const providerMessage = extractFlutterwaveProviderMessage(lookup);
-          const referenceNotFound = isFlutterwaveReferenceNotFound({ httpStatus: response.status, lookup });
-          if (referenceNotFound && id !== lockedTxRef && isLegacyClientCheckoutWithoutProviderData(data)) {
-            const createdAt = legacyClientCheckoutCreatedAt(data);
-            const oldEnough = createdAt && Date.now() - createdAt.getTime() >= LEGACY_CLIENT_CHECKOUT_MIN_AGE_MS;
-            if (oldEnough) {
-              const from = new Date(createdAt.getTime() - 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
-              const to = new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
-              const listUrl = new URL("https://api.flutterwave.com/v3/transactions");
-              listUrl.searchParams.set("from", from);
-              listUrl.searchParams.set("to", to);
-              listUrl.searchParams.set("tx_ref", id);
-              try {
-                const listResponse = await fetchImpl(listUrl, {
-                  headers: { Authorization: `Bearer ${process.env.FLW_SECRET_KEY}`, Accept: "application/json" },
-                });
-                const listLookup = await listResponse.json().catch(() => null);
-                const listConfirmedEmpty = listResponse.ok && listLookup?.status === "success" &&
-                  Array.isArray(listLookup?.data) && listLookup.data.length === 0;
-                if (listConfirmedEmpty) {
-                  return {
-                    txRef: id, outcome: "legacy_client_checkout_uninitialized",
-                    reasonCode: "legacy_client_checkout_no_provider_transaction",
-                    httpStatus: response.status,
-                    ...(providerMessage ? { providerMessage } : {}),
-                    providerLookupEndpoint: "verify_by_reference+transactions",
-                    providerTransactionListConfirmedEmpty: true,
-                  };
-                }
-              } catch {
-                // A failed second provider check is inconclusive; keep the record protected.
-              }
-            }
-          }
-          return {
-            txRef: id, outcome: "unknown",
-            reasonCode: referenceNotFound ? "provider_reference_not_found" : "provider_http_error",
-            httpStatus: response.status,
-            ...(providerMessage ? { providerMessage } : {}),
-          };
-        }
-        if (lookup?.status !== "success") {
-          const providerMessage = extractFlutterwaveProviderMessage(lookup);
-          return {
-            txRef: id, outcome: "unknown", reasonCode: "provider_lookup_unconfirmed",
-            providerResponseStatus: String(lookup?.status || "missing").slice(0, 40),
-            ...(providerMessage ? { providerMessage } : {}),
-          };
-        }
-        if (status === "successful") {
-          const expectedCurrency = String(data.gatewayCurrency || data.currency || "USD").toUpperCase();
-          const expectedAmount = Number(data.gatewayAmount ?? data.amount);
-          const paidAmount = Number(payment.amount);
-          const paidEmail = String(payment.customer?.email || "").trim().toLowerCase();
-          const expectedEmail = String(data.customerEmail || "").trim().toLowerCase();
-          const amountMatches = Number.isFinite(expectedAmount) && Number.isFinite(paidAmount) &&
-            Math.abs(paidAmount - expectedAmount) <= (expectedCurrency === "NGN" ? 1 : 0.01);
-          const transferTotalMatches = expectedCurrency !== "NGN" ||
-            Math.abs(Number(payment.charged_amount ?? payment.amount) - Number(data.totalAmountNgn ?? expectedAmount)) <= 1;
-          if (String(payment.tx_ref || "") === id &&
-              String(payment.currency || "").toUpperCase() === expectedCurrency &&
-              amountMatches && transferTotalMatches && expectedEmail && paidEmail === expectedEmail &&
-              /^[0-9]{1,30}$/.test(String(payment.id || ""))) {
-            return { txRef: id, outcome: "successful", transactionId: String(payment.id) };
-          }
-          return { txRef: id, outcome: "unknown", reasonCode: "successful_reference_mismatch" };
-        }
-        if (["failed", "cancelled", "canceled", "expired"].includes(status)) {
-          return { txRef: id, outcome: "terminal_failed", providerStatus: status };
-        }
-        if (["pending", "processing", "queued"].includes(status)) {
-          return { txRef: id, outcome: "pending", providerStatus: status };
-        }
-        return { txRef: id, outcome: "unknown", reasonCode: status ? "unrecognized_provider_status" : "provider_status_missing", providerStatus: status || undefined };
-      } catch {
-        return { txRef: id, outcome: "unknown", reasonCode: "provider_unreachable" };
-      }
+      const outcome = await lookupFlutterwaveCheckoutOutcome({ fetchImpl, txRef: id, checkout: data, lockedTxRef });
+      const transferExpiredAt = temporaryTransferExpiry(data.transfer);
+      const transferExpired = Boolean(transferExpiredAt && transferExpiredAt.getTime() <= Date.now());
+      return transferExpired
+        ? { ...outcome, transferExpired: true, transferExpiredAt: transferExpiredAt.toISOString() }
+        : outcome;
     }));
 
     // Return a safe provenance record for every reference. This identifies the
@@ -772,6 +828,10 @@ router.post("/reconcile-checkouts", limitPaymentVerification, async (req, res) =
           transaction.set(refs[index], {
             paymentStatus: "failed", reconciliationStatus: "provider_confirmed_failed",
             providerPaymentStatus: item.providerStatus, reconciledAt: now,
+            ...(item.transferExpired ? {
+              retirementReason: "temporary_transfer_account_expired",
+              transferExpiredAt: new Date(item.transferExpiredAt), retiredAt: now,
+            } : {}),
           }, { merge: true });
         }
       }
@@ -798,12 +858,21 @@ router.post("/reconcile-checkouts", limitPaymentVerification, async (req, res) =
         lockReleased = true;
       }
     });
+    const expiredOutcomes = diagnosticOutcomes.filter((item) => item.transferExpired);
+    const expiredPending = expiredOutcomes.some((item) => item.outcome === "pending");
+    const expiredTerminal = expiredOutcomes.some((item) => item.outcome === "terminal_failed");
     return res.status(200).json({
       success: true, reconciled: true, outcomes: diagnosticOutcomes, lockReleased,
       lockRetained: lockSnapshot.exists && !lockReleased,
       message: lockReleased
-        ? "Flutterwave confirmed the reserved checkout failed and any older client checkout has no provider transaction. The unpaid reservation was released; the campaign remains unpaid."
-        : "Flutterwave did not conclusively confirm every checkout as failed. The reservation remains protected; do not create another payment.",
+        ? expiredTerminal
+          ? "The temporary transfer account expired and Flutterwave confirmed that the payment cannot settle. The unpaid reservation was released; the campaign remains unpaid. Request a fresh transfer quote."
+          : "Flutterwave confirmed the reserved checkout failed and any older client checkout has no provider transaction. The unpaid reservation was released; the campaign remains unpaid."
+        : expiredPending
+          ? "The temporary transfer account expired, but Flutterwave still reports the payment as pending. The reservation remains protected; do not create another payment or transfer money."
+          : expiredOutcomes.length
+            ? "The temporary transfer account expired, but Flutterwave did not conclusively confirm that the old transfer cannot settle. The reservation remains protected; do not create another payment or transfer money."
+            : "Flutterwave did not conclusively confirm every checkout as failed. The reservation remains protected; do not create another payment.",
     });
   } catch (error) {
     const status = Number.isInteger(error.status) ? error.status : 500;

@@ -28,16 +28,8 @@ async function request(path, payload) {
   return result;
 }
 
-export function initializeAdvertisingPackagePayment(payload) {
-  return request("initialize", payload);
-}
-
 export function verifyAdvertisingPackagePayment(payload) {
   return request("verify", payload);
-}
-
-export function recoverAdvertisingPackagePayment(payload) {
-  return request("recover", payload);
 }
 
 export function reconcileAdvertisingPackageCheckouts(payload) {

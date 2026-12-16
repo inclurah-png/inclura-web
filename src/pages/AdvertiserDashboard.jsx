@@ -1,5 +1,4 @@
 import { useEffect, useState } from "react";
-import { useFlutterwave, closePaymentModal } from "flutterwave-react-v3";
 import { addDoc, collection, getDocs, query, serverTimestamp, Timestamp, where } from "firebase/firestore";
 import { onAuthStateChanged } from "firebase/auth";
 import { useTranslation } from "react-i18next";
@@ -7,7 +6,7 @@ import DashboardLayout from "../components/DashboardLayout";
 import { auth, db } from "../firebase";
 import { uploadAdvertisementMediaToCloudinary } from "../services/cloudinaryUpload";
 import advertising from "../config/pricing/advertising";
-import { initializeAdvertisingPackagePayment, verifyAdvertisingPackagePayment, recoverAdvertisingPackagePayment, reconcileAdvertisingPackageCheckouts, getAdvertisingPackageReceipt, getAdvertisingBankTransferQuote, initializeAdvertisingBankTransfer, verifyAdvertisingBankTransferReference, resumeAdvertisingBankTransfer } from "../services/advertisingPackagePayment";
+import { verifyAdvertisingPackagePayment, reconcileAdvertisingPackageCheckouts, getAdvertisingPackageReceipt, getAdvertisingBankTransferQuote, initializeAdvertisingBankTransfer, verifyAdvertisingBankTransferReference, resumeAdvertisingBankTransfer } from "../services/advertisingPackagePayment";
 
 // Resolve reporting through the same Cloudflare runtime configuration as checkout
 // and receipts. Production remains pinned to the canonical live IFSE service by
@@ -24,6 +23,18 @@ async function getIFSEApiBaseUrl() {
 }
 
 const makeAdTxRef = (uid, campaignId) => `INCLURA-AD-${uid || "USER"}-${campaignId || "CAMPAIGN"}`;
+
+function temporaryTransferExpiry(transferResult) {
+  const value = transferResult?.transfer?.expiresAt;
+  if (!value) return null;
+  const date = value?.toDate ? value.toDate() : new Date(value);
+  return Number.isFinite(date.getTime()) ? date : null;
+}
+
+function isTemporaryTransferExpired(transferResult, nowMs = Date.now()) {
+  const expiry = temporaryTransferExpiry(transferResult);
+  return Boolean(expiry && expiry.getTime() <= nowMs);
+}
 
 
 function escapeReceiptText(value) {
@@ -104,122 +115,6 @@ function toLocalInput(date) {
   return local.toISOString().slice(0, 16);
 }
 
-function ResumePackagePayment({ campaign, onComplete }) {
-  const [busy, setBusy] = useState(false);
-  const [txRef, setTxRef] = useState(() => makeAdTxRef(auth.currentUser?.uid, campaign.id));
-  // Runtime Pages config enforces sandbox credentials on preview deployments.
-  const [publicKey, setPublicKey] = useState("");
-  const selected = advertising.find((item) => item.id === campaign.packageId && Number(item.usd) > 0);
-
-  useEffect(() => {
-    let active = true;
-    fetch("/api/checkout-config", { cache: "no-store" })
-      .then((response) => {
-        if (!response.ok) throw new Error("Checkout configuration is unavailable.");
-        return response.json();
-      })
-      .then((config) => {
-        const runtimePublicKey = String(config.publicKey || "").trim();
-        const runtimeApiBaseUrl = String(config.apiBaseUrl || "").trim();
-        if (!runtimePublicKey || !runtimeApiBaseUrl) {
-          throw new Error("Secure checkout is not configured for this environment.");
-        }
-        if (active) setPublicKey(runtimePublicKey);
-      })
-      .catch((error) => {
-        console.error("Flutterwave public checkout configuration could not be loaded:", error);
-        // Keep the build-time public key if the optional runtime endpoint is unavailable.
-      });
-    return () => { active = false; };
-  }, []);
-
-  const handler = useFlutterwave({
-    public_key: publicKey,
-    tx_ref: txRef,
-    amount: Number(selected?.usd || 0),
-    currency: "USD",
-    payment_options: "card,ussd",
-    customer: { email: auth.currentUser?.email || "", name: auth.currentUser?.displayName || "Inclura Advertiser" },
-    customizations: { title: "Inclura Advertising", description: selected?.name || "Advertising package" },
-  });
-
-  async function resume() {
-    if (!selected || !auth.currentUser) return;
-    setBusy(true);
-    try {
-      const initialized = await initializeAdvertisingPackagePayment({
-        packageId: campaign.packageId, campaignId: campaign.id, txRef,
-      });
-      if (Number(initialized.amount) !== Number(selected.usd) || initialized.currency !== "USD") {
-        throw new Error("The secure checkout does not match this package.");
-      }
-      handler({
-        callback: async (response) => {
-          try {
-            if (response.status !== "successful" || !response.transaction_id) {
-              throw new Error("Flutterwave did not report a successful payment.");
-            }
-            await verifyAdvertisingPackagePayment({
-              campaignId: campaign.id, packageId: campaign.packageId,
-              transactionId: String(response.transaction_id), txRef: response.tx_ref || txRef,
-            });
-            await onComplete?.();
-          } catch (error) {
-            window.alert(error.message || "Payment verification is pending.");
-          } finally {
-            setBusy(false);
-            closePaymentModal();
-            setTxRef(makeAdTxRef(auth.currentUser?.uid, campaign.id));
-          }
-        },
-        onClose: () => {
-          setBusy(false);
-          setTxRef(makeAdTxRef(auth.currentUser?.uid, campaign.id));
-        },
-      });
-    } catch (error) {
-      window.alert(error.message || "Secure checkout could not be initialized.");
-      setBusy(false);
-    }
-  }
-
-  async function recoverPreviousPayment() {
-    if (!selected || !auth.currentUser) return;
-    setBusy(true);
-    try {
-      const recovered = await recoverAdvertisingPackagePayment({
-        campaignId: campaign.id, packageId: campaign.packageId, txRef,
-      });
-      await verifyAdvertisingPackagePayment({
-        campaignId: campaign.id, packageId: campaign.packageId,
-        transactionId: recovered.transactionId, txRef: recovered.txRef,
-      });
-      await onComplete?.();
-      window.alert("Payment recovered and verified. Your campaign is activated; the verified receipt is now available below.");
-    } catch (error) {
-      window.alert(error.message || "No matching successful payment could be recovered.");
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  if (!selected || campaign.status !== "awaiting_payment" || campaign.paymentStatus === "paid") return null;
-  return (
-    <div style={{ display: "flex", flexWrap: "wrap", gap: "10px", alignItems: "center" }}>
-      <button type="button" onClick={resume} disabled={busy || !publicKey} style={buttonStyle}>
-        {busy ? "Preparing secure checkout..." : publicKey ? `Complete payment — USD ${Number(selected.usd).toLocaleString()}` : "Payment temporarily unavailable — contact Inclura"}
-      </button>
-      <button type="button" onClick={recoverPreviousPayment} disabled={busy} style={{ ...buttonStyle, background: "#0f766e", color: "#ffffff" }}>
-        {busy ? "Checking payment..." : "Recover a previous payment"}
-      </button>
-      <small style={{ flexBasis: "100%", color: "#cbd5e1" }}>
-        Use recovery if you completed Flutterwave checkout but Inclura did not return to the dashboard. This checks the existing reference and does not initiate another charge.
-      </small>
-    </div>
-  );
-}
-
-
 function NigerianBankTransferPayment({ campaign, onComplete }) {
   const [busy, setBusy] = useState(false);
   const [quote, setQuote] = useState(null);
@@ -227,6 +122,8 @@ function NigerianBankTransferPayment({ campaign, onComplete }) {
   const [txRef, setTxRef] = useState("");
   const [reconciliationMessage, setReconciliationMessage] = useState("");
   const [reconciliationOutcomes, setReconciliationOutcomes] = useState([]);
+  const [checkoutNotice, setCheckoutNotice] = useState("");
+  const [clockNow, setClockNow] = useState(() => Date.now());
   const selected = advertising.find((item) => item.id === campaign.packageId && Number(item.usd) > 0);
 
   useEffect(() => {
@@ -234,10 +131,26 @@ function NigerianBankTransferPayment({ campaign, onComplete }) {
     resumeAdvertisingBankTransfer(campaign.id).then((result) => {
       if (!active) return;
       if (result.pending && result.needsReconciliation) {
+        setTransfer(null);
+        setTxRef("");
         setReconciliationMessage(result.message || "This checkout is reserved and needs secure reconciliation. Do not create another payment or transfer money.");
       } else if (result.pending && result.transfer) {
-        setTransfer(result);
-        setTxRef(result.txRef);
+        if (isTemporaryTransferExpired(result)) {
+          setTransfer(null);
+          setTxRef("");
+          setReconciliationMessage("The temporary transfer account expired. Do not send money to those details. Flutterwave must confirm the payment reference before a new checkout can be created.");
+        } else {
+          setTransfer(result);
+          setTxRef(result.txRef);
+          setReconciliationMessage("");
+          setCheckoutNotice("");
+        }
+      } else if (result.lockReleased) {
+        setTransfer(null);
+        setTxRef("");
+        setQuote(null);
+        setReconciliationMessage("");
+        setCheckoutNotice(result.message || "The expired temporary transfer account was safely released. The campaign remains unpaid; request a fresh transfer quote.");
       }
     }).catch((error) => {
       console.warn("Reserved advertiser bank transfer could not be resumed:", error);
@@ -245,6 +158,11 @@ function NigerianBankTransferPayment({ campaign, onComplete }) {
     });
     return () => { active = false; };
   }, [campaign.id]);
+
+  useEffect(() => {
+    const timer = window.setInterval(() => setClockNow(Date.now()), 15_000);
+    return () => window.clearInterval(timer);
+  }, []);
 
   async function reconcileExistingCheckouts() {
     if (!auth.currentUser || busy) return;
@@ -254,12 +172,18 @@ function NigerianBankTransferPayment({ campaign, onComplete }) {
       setReconciliationOutcomes(Array.isArray(result.outcomes) ? result.outcomes : []);
       if (result.lockReleased) {
         setReconciliationMessage("");
+        setTransfer(null);
+        setTxRef("");
         setQuote(null);
-        window.alert("Flutterwave confirmed that every existing checkout failed. The reservation has been safely released. The campaign is still unpaid; you may now request a fresh transfer quote.");
+        setCheckoutNotice(result.message || "Flutterwave confirmed that the existing expired or failed checkout cannot settle. The reservation has been safely released. The campaign is still unpaid; you may now request a fresh transfer quote.");
+        window.alert("Flutterwave confirmed that every existing checkout failed or expired. The reservation has been safely released. The campaign is still unpaid; you may now request a fresh transfer quote.");
       } else {
         const foundSuccessful = (result.outcomes || []).some((item) => item.outcome === "successful");
+        setTransfer(null);
+        setTxRef("");
+        setCheckoutNotice("");
         setReconciliationMessage(foundSuccessful
-          ? "Flutterwave found a successful payment reference, but it has not yet been applied to the campaign. Do not create another payment; support verification is required."
+          ? "Flutterwave found a successful payment reference, but it has not yet been applied to the campaign. Do not create another payment; verify the existing payment."
           : result.message || "Flutterwave could not conclusively confirm every existing checkout as failed. The reservation remains protected. Do not create another payment or transfer money.");
       }
     } catch (error) {
@@ -289,7 +213,7 @@ function NigerianBankTransferPayment({ campaign, onComplete }) {
   }
 
   async function requestQuote() {
-    if (!selected || !auth.currentUser || busy || reconciliationMessage) return;
+    if (!selected || !auth.currentUser || busy || reconciliationMessage || transfer) return;
     setBusy(true);
     setTransfer(null);
     try {
@@ -297,6 +221,7 @@ function NigerianBankTransferPayment({ campaign, onComplete }) {
         campaignId: campaign.id, packageId: campaign.packageId,
       });
       setQuote(result);
+      setCheckoutNotice("");
     } catch (error) {
       window.alert(error.message || "A live transfer quote could not be obtained.");
     } finally {
@@ -315,6 +240,7 @@ function NigerianBankTransferPayment({ campaign, onComplete }) {
       });
       setTransfer(result);
       setTxRef(result.txRef);
+      setCheckoutNotice("");
     } catch (error) {
       try {
         const resumed = await resumeAdvertisingBankTransfer(campaign.id);
@@ -334,7 +260,7 @@ function NigerianBankTransferPayment({ campaign, onComplete }) {
   }
 
   async function confirmTransfer() {
-    if (!transfer || !txRef || busy) return;
+    if (!transfer || isTemporaryTransferExpired(transfer, clockNow) || !txRef || busy) return;
     setBusy(true);
     try {
       const found = await verifyAdvertisingBankTransferReference({ txRef });
@@ -354,13 +280,22 @@ function NigerianBankTransferPayment({ campaign, onComplete }) {
   }
 
   if (!selected || campaign.status !== "awaiting_payment" || campaign.paymentStatus === "paid") return null;
+  const transferExpired = Boolean(transfer && isTemporaryTransferExpired(transfer, clockNow));
+  const visibleTransfer = transfer && !transferExpired ? transfer : null;
+  const expiryNotice = transferExpired
+    ? `The temporary transfer account expired${temporaryTransferExpiry(transfer) ? ` at ${temporaryTransferExpiry(transfer).toLocaleString()}` : ""}. Do not send money to those details. Flutterwave must confirm the payment reference before a new checkout can be created.`
+    : "";
+  const displayedReconciliationMessage = reconciliationMessage || expiryNotice;
   return (
     <section style={{ marginTop: "14px", padding: "14px", border: "1px solid #0f766e", borderRadius: "12px" }}>
       <strong>Nigerian bank transfer (NGN)</strong>
       <p style={{ color: "#cbd5e1", fontSize: "13px" }}>The USD package price is converted using the current published USD/NGN reference rate. Inclura sends the converted package amount to Flutterwave; Flutterwave adds its quoted bank-transfer fee once to the amount shown for you to transfer.</p>
-      {reconciliationMessage && !transfer && (
+      {checkoutNotice && !displayedReconciliationMessage && !visibleTransfer && (
+        <p role="status" style={{ color: "#99f6e4", fontSize: "13px" }}>{checkoutNotice}</p>
+      )}
+      {displayedReconciliationMessage && !visibleTransfer && (
         <>
-          <p role="alert" style={{ color: "#fbbf24", fontSize: "13px" }}>{reconciliationMessage} Do not create another checkout or send money until Inclura confirms the existing Flutterwave reference.</p>
+          <p role="alert" style={{ color: "#fbbf24", fontSize: "13px" }}>{displayedReconciliationMessage} Do not create another checkout or send money until Inclura confirms the existing Flutterwave reference.</p>
           <button type="button" disabled={busy} onClick={reconcileExistingCheckouts} style={{ ...buttonStyle, background: "#0f766e", color: "#fff" }}>
             {busy ? "Checking existing Flutterwave references…" : "Check existing payment references"}
           </button>
@@ -371,7 +306,8 @@ function NigerianBankTransferPayment({ campaign, onComplete }) {
                 {reconciliationOutcomes.map((item, index) => (
                   <li key={item.txRef || index} style={{ marginTop: "8px", overflowWrap: "anywhere" }}>
                     <span>{item.txRef ? `Reference ending …${String(item.txRef).slice(-8)}` : "Checkout reference"}: </span>
-                    <strong>{item.outcome === "terminal_failed" ? "Provider confirmed failed" : item.outcome === "legacy_client_checkout_uninitialized" ? "Old client checkout retired — no provider transaction" : item.outcome === "pending" ? `Still ${item.providerStatus || "pending"}` : item.outcome === "successful" ? "Provider reports successful — manual verification required" : "Not conclusively verified"}</strong>
+                    <strong>{item.outcome === "terminal_failed" ? (item.transferExpired ? "Expired account retired — provider confirmed payment cannot settle" : "Provider confirmed failed") : item.outcome === "legacy_client_checkout_uninitialized" ? "Old client checkout retired — no provider transaction" : item.outcome === "pending" ? `Still ${item.providerStatus || "pending"}` : item.outcome === "successful" ? "Provider reports successful — manual verification required" : "Not conclusively verified"}</strong>
+                    {item.transferExpired && <span> · Temporary transfer account expired{item.transferExpiredAt ? ` ${new Date(item.transferExpiredAt).toLocaleString()}` : ""}</span>}
                     {item.reasonCode && <span> · {({
                       checkout_record_mismatch: "Local checkout record is incomplete or inconsistent",
                       checkout_record_missing: "The active reservation has no matching checkout record; it remains protected pending support reconciliation",
@@ -401,12 +337,12 @@ function NigerianBankTransferPayment({ campaign, onComplete }) {
           )}
         </>
       )}
-      {!reconciliationMessage && !quote && !transfer && (
+      {!displayedReconciliationMessage && !quote && !transfer && (
         <button type="button" disabled={busy} onClick={requestQuote} style={{ ...buttonStyle, background: "#0f766e", color: "#fff" }}>
           {busy ? "Getting current rate and fee…" : "Get naira transfer amount"}
         </button>
       )}
-      {!reconciliationMessage && quote && !transfer && (
+      {!displayedReconciliationMessage && quote && !transfer && (
         <div style={{ color: "#e2e8f0", fontSize: "14px" }}>
           <p>Package price: USD {Number(quote.packagePriceUsd).toFixed(2)}</p>
           <p>Exchange rate: 1 USD = NGN {Number(quote.fxRate).toLocaleString("en-NG", { maximumFractionDigits: 4 })}</p>
@@ -419,12 +355,12 @@ function NigerianBankTransferPayment({ campaign, onComplete }) {
           </button>
         </div>
       )}
-      {transfer && (
+      {visibleTransfer && (
         <div style={{ color: "#e2e8f0", fontSize: "14px" }}>
-          <p><strong>Bank:</strong> {transfer.transfer.bank}</p>
-          <p><strong>Account number:</strong> {transfer.transfer.accountNumber}</p>
-          <p><strong>Exact amount:</strong> NGN {Number(transfer.totalAmountNgn).toLocaleString("en-NG")}</p>
-          {transfer.transfer.expiresAt && <p><strong>Account expires:</strong> {new Date(transfer.transfer.expiresAt).toLocaleString()}</p>}
+          <p><strong>Bank:</strong> {visibleTransfer.transfer.bank}</p>
+          <p><strong>Account number:</strong> {visibleTransfer.transfer.accountNumber}</p>
+          <p><strong>Exact amount:</strong> NGN {Number(visibleTransfer.totalAmountNgn).toLocaleString("en-NG")}</p>
+          {visibleTransfer.transfer.expiresAt && <p><strong>Account expires:</strong> {new Date(visibleTransfer.transfer.expiresAt).toLocaleString()}</p>}
           <p>Transfer the exact amount to this temporary account. Do not transfer to any other account.</p>
           <button type="button" disabled={busy} onClick={confirmTransfer} style={{ ...buttonStyle, background: "#0f766e", color: "#fff" }}>
             {busy ? "Checking Flutterwave…" : "I have transferred — verify payment"}
@@ -875,7 +811,6 @@ function AdvertiserDashboard() {
               {campaign.packageId && campaign.status === "awaiting_payment" && campaign.paymentStatus !== "paid" && (
                 <div style={{ margin: "10px 0" }}>
                   <p style={{ color: "#99f6e4" }}>Content review passed. Complete payment to activate your full package duration.</p>
-                  <ResumePackagePayment campaign={{ ...campaign, id: campaign.id }} onComplete={loadCampaigns} />
                   <NigerianBankTransferPayment campaign={{ ...campaign, id: campaign.id }} onComplete={loadCampaigns} />
                 </div>
               )}
