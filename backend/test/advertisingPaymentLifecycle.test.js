@@ -1338,7 +1338,7 @@ test("expired transfer account with no provider transaction is not retired befor
   assert.equal(resume.body.reasonCode, "provider_reference_not_found");
   assert.equal(resume.body.transferExpired, true);
   assert.equal(resume.body.transfer, undefined);
-  assert.equal(resume.body.retirementEligibleAt, new Date(expiry.getTime() + 72 * 60 * 60 * 1000).toISOString());
+  assert.equal(resume.body.retirementEligibleAt, undefined);
   assert.equal(h.world.listTransactionCalls, 1);
   assert.equal(h.world.chargeCalls, 0);
   assert.equal(h.get(`advertisingPackageCheckoutLocks/${campaignId}`).paymentStatus, "pending");
@@ -1590,7 +1590,7 @@ test("bank-transfer initialization requests a one-hour expiry, normalizes Flutte
   }
 });
 
-test("delayed webhook after an expired checkout was conclusively retired settles once and issues a verified receipt", async (t) => {
+test("delayed webhook after an expired transfer with unresolved lookup settles once and issues a verified receipt", async (t) => {
   const h = await createHarness();
   t.after(() => h.close());
   h.seed({ checkout: { transfer: expiredTransfer(new Date(Date.now() - 4 * 24 * 60 * 60 * 1000)) } });
@@ -1598,8 +1598,9 @@ test("delayed webhook after an expired checkout was conclusively retired settles
 
   const resume = await h.request(`/bank-transfer/resume/${campaignId}`, { method: "GET" });
   assert.equal(resume.status, 200);
-  assert.equal(resume.body.lockReleased, true);
-  assert.equal(h.get(`advertisingPackageCheckoutLocks/${campaignId}`), undefined);
+  assert.equal(resume.body.lockReleased, false);
+  assert.equal(resume.body.lockRetained, true);
+  assert.equal(h.get(`advertisingPackageCheckoutLocks/${campaignId}`).txRef, txRef);
   assert.equal(h.get(`advertisements/${campaignId}`).paymentStatus, "pending");
 
   const first = await h.deliverWebhook(webhookPayload());
