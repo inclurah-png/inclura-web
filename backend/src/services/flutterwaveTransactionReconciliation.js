@@ -4,16 +4,7 @@ import {
   TEMPORARY_TRANSFER_DEFAULT_VALIDITY_MS,
 } from "./advertisingPackageSettlement.js";
 
-// Flutterwave settles Nigerian local payments on the next business day (T+1).
-// Three calendar days after a temporary account expires covers a weekend and
-// the next business day. No transaction may be retired before this window.
-export const EXPIRED_TRANSFER_RETIREMENT_GRACE_MS = 72 * 60 * 60 * 1000;
-
-// A server-created checkout that never received usable bank details could not
-// have been paid by the advertiser. Keep it protected for one day before the
-// two independent provider checks can retire it.
-export const UNINITIALIZED_CHECKOUT_RETIREMENT_AGE_MS = 24 * 60 * 60 * 1000;
-
+// Pagination is bounded so an incomplete provider search always remains inconclusive.
 export const FLUTTERWAVE_TRANSACTION_SEARCH_MAX_PAGES = 50;
 
 const DAY_MS = 24 * 60 * 60 * 1000;

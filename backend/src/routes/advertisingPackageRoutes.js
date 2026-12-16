@@ -7,7 +7,7 @@ import { assertAdvertisingCheckoutLock } from "../services/advertisingPackageChe
 import { normalizeAdvertisingLocation } from "../services/advertisingLocation.js";
 import { buildVerifiedAdvertisingReceipt } from "../services/advertisingPackageReceipt.js";
 import { checkoutTemporaryTransferExpiry, extractFlutterwaveProviderMessage, isFlutterwaveReferenceNotFound, isLegacyClientCheckoutWithoutProviderData, isTemporaryTransferExpired, LEGACY_CLIENT_CHECKOUT_MIN_AGE_MS, legacyClientCheckoutCreatedAt, settleVerifiedAdvertisingPayment } from "../services/advertisingPackageSettlement.js";
-import { EXPIRED_TRANSFER_RETIREMENT_GRACE_MS, UNINITIALIZED_CHECKOUT_RETIREMENT_AGE_MS, fallbackTemporaryTransferExpiry, lookupFlutterwaveCheckoutOutcome as lookupProviderCheckoutOutcome, normalizeTemporaryTransferExpiryValue } from "../services/flutterwaveTransactionReconciliation.js";
+import { fallbackTemporaryTransferExpiry, lookupFlutterwaveCheckoutOutcome as lookupProviderCheckoutOutcome, normalizeTemporaryTransferExpiryValue } from "../services/flutterwaveTransactionReconciliation.js";
 import { syncCampaignDeliveryProjection } from "../services/advertisementDeliveryProjection.js";
 
 export function createAdvertisingPackageRouter({
@@ -63,11 +63,13 @@ function fixedPackage(packageId) {
 
 async function lookupFlutterwaveCheckoutOutcome({ fetchImpl, txRef, checkout, lockedTxRef, now = new Date() }) {
   const providerOutcome = await lookupProviderCheckoutOutcome({ fetchImpl, txRef, checkout, now });
-  const transferExpiry = checkoutTemporaryTransferExpiry(checkout);
   if (providerOutcome.outcome !== "not_found") return providerOutcome;
 
-  // Both documented provider checks agreed that no transaction exists. A missing
-  // transaction is still not enough by itself: a time-based rule must also pass.
+  // A complete empty transaction search is diagnostic evidence, not a terminal
+  // payment status. Flutterwave does not document a maximum late-credit window
+  // after virtual-account expiry. Never release an active reservation based
+  // only on elapsed time plus an empty search; require a provider-confirmed
+  // terminal transaction status or an audited provider support resolution.
   if (txRef !== lockedTxRef && isLegacyClientCheckoutWithoutProviderData(checkout)) {
     const createdAt = legacyClientCheckoutCreatedAt(checkout);
     if (createdAt && now.getTime() - createdAt.getTime() >= LEGACY_CLIENT_CHECKOUT_MIN_AGE_MS) {
@@ -84,45 +86,17 @@ async function lookupFlutterwaveCheckoutOutcome({ fetchImpl, txRef, checkout, lo
       };
     }
   }
-  const createdAt = legacyClientCheckoutCreatedAt(checkout);
-  if (checkout.paymentMethod === "bank_transfer" && !checkout.transfer && createdAt &&
-      now.getTime() - createdAt.getTime() >= UNINITIALIZED_CHECKOUT_RETIREMENT_AGE_MS) {
-    return {
-      txRef, outcome: "terminal_failed", providerStatus: "not_found",
-      reasonCode: "uninitialized_checkout_no_provider_transaction",
-      retirementRule: "uninitialized_bank_transfer_no_transaction_after_24h",
-      httpStatus: providerOutcome.httpStatus,
-      ...(providerOutcome.providerMessage ? { providerMessage: providerOutcome.providerMessage } : {}),
-      providerLookupEndpoint: "verify_by_reference+transactions",
-      providerTransactionListConfirmedEmpty: true,
-      providerTransactionSearchPages: providerOutcome.providerTransactionSearchPages,
-      providerSearchFrom: providerOutcome.providerSearchFrom,
-      providerSearchTo: providerOutcome.providerSearchTo,
-    };
-  }
-  if (checkout.transfer && transferExpiry &&
-      now.getTime() >= transferExpiry.getTime() + EXPIRED_TRANSFER_RETIREMENT_GRACE_MS) {
-    return {
-      txRef, outcome: "terminal_failed", providerStatus: "not_found",
-      reasonCode: "expired_transfer_no_provider_transaction",
-      retirementRule: "expired_transfer_no_transaction_after_72h",
-      transferExpired: true, transferExpiredAt: transferExpiry.toISOString(),
-      httpStatus: providerOutcome.httpStatus,
-      ...(providerOutcome.providerMessage ? { providerMessage: providerOutcome.providerMessage } : {}),
-      providerLookupEndpoint: "verify_by_reference+transactions",
-      providerTransactionListConfirmedEmpty: true,
-      providerTransactionSearchPages: providerOutcome.providerTransactionSearchPages,
-      providerSearchFrom: providerOutcome.providerSearchFrom,
-      providerSearchTo: providerOutcome.providerSearchTo,
-    };
-  }
+
   return {
     ...providerOutcome,
     outcome: "unknown",
     reasonCode: "provider_reference_not_found",
-    ...(checkout.transfer && transferExpiry && transferExpiry.getTime() <= now.getTime()
-      ? { retirementEligibleAt: new Date(transferExpiry.getTime() + EXPIRED_TRANSFER_RETIREMENT_GRACE_MS).toISOString() }
+    providerTransactionListConfirmedEmpty: true,
+    ...(checkout.transfer ? { transferExpired: isTemporaryTransferExpired(checkout, now) } : {}),
+    ...(checkout.transfer && isTemporaryTransferExpired(checkout, now)
+      ? { transferExpiredAt: checkoutTemporaryTransferExpiry(checkout)?.toISOString() }
       : {}),
+    message: "Flutterwave found no transaction, but has not confirmed a terminal failed or expired transaction status. The reservation remains protected; contact Flutterwave support for authoritative confirmation.",
   };
 }
 
