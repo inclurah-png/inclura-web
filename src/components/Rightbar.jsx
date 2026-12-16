@@ -9,6 +9,7 @@ import {
   limit,
   orderBy,
   query,
+  startAfter,
   where,
 } from "firebase/firestore";
 import { auth, db } from "../firebase";
@@ -111,31 +112,50 @@ function Rightbar() {
         if (active) setPostsLoading(false);
       });
 
-      const membersTask = getDocs(query(
-        collection(db, "memberDirectory"),
-        where("discoverable", "==", true),
-        limit(60)
-      )).then((snapshot) => {
-        if (!active) return;
-        setMembers(snapshot.docs.map((memberDoc) => ({
-          uid: memberDoc.id,
-          ...memberDoc.data(),
-        })));
-        setMembersError(false);
+      const profileTask = getDoc(doc(db, "users", user.uid)).then((snapshot) => {
+        if (!active) return {};
+        const data = snapshot.exists() ? snapshot.data() : {};
+        setCurrentProfile(data);
+        setFollowing(Array.isArray(data.following) ? data.following : []);
+        return data;
+      }).catch((error) => {
+        console.error("Following/profile loading failed:", error);
+        return {};
+      });
+
+      // Start with 60 opted-in directory entries. If filtering out the current
+      // member, existing follows and unusable names leaves fewer than three
+      // suggestions, continue through at most two more bounded pages.
+      const membersTask = profileTask.then(async (profile) => {
+        const excluded = new Set([user.uid, ...(Array.isArray(profile.following) ? profile.following : [])]);
+        const discovered = [];
+        let pageCursor = null;
+        for (let page = 0; page < 3; page += 1) {
+          const directoryQuery = pageCursor
+            ? query(collection(db, "memberDirectory"), where("discoverable", "==", true), startAfter(pageCursor), limit(60))
+            : query(collection(db, "memberDirectory"), where("discoverable", "==", true), limit(60));
+          const snapshot = await getDocs(directoryQuery);
+          if (!active) return;
+          snapshot.docs.forEach((memberDoc) => {
+            const member = { uid: memberDoc.id, ...memberDoc.data() };
+            const name = typeof member.fullName === "string" ? member.fullName.trim()
+              : typeof member.name === "string" ? member.name.trim() : "";
+            if (name && !excluded.has(member.uid) && isUsableName(name)) {
+              discovered.push({ ...member, name });
+            }
+          });
+          pageCursor = snapshot.docs[snapshot.docs.length - 1] || null;
+          if (discovered.length >= 3 || snapshot.size < 60 || !pageCursor) break;
+        }
+        if (active) {
+          setMembers(discovered);
+          setMembersError(false);
+        }
       }).catch((error) => {
         console.error("Member directory loading failed:", error);
         if (active) setMembersError(true);
       }).finally(() => {
         if (active) setMembersLoading(false);
-      });
-
-      const profileTask = getDoc(doc(db, "users", user.uid)).then((snapshot) => {
-        if (!active) return;
-        const data = snapshot.exists() ? snapshot.data() : {};
-        setCurrentProfile(data);
-        setFollowing(Array.isArray(data.following) ? data.following : []);
-      }).catch((error) => {
-        console.error("Following/profile loading failed:", error);
       });
 
       const mutualTask = user.getIdToken().then((token) =>
