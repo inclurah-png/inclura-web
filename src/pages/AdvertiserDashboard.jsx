@@ -6,7 +6,7 @@ import DashboardLayout from "../components/DashboardLayout";
 import { auth, db } from "../firebase";
 import { uploadAdvertisementMediaToCloudinary } from "../services/cloudinaryUpload";
 import advertising from "../config/pricing/advertising";
-import { verifyAdvertisingPackagePayment, reconcileAdvertisingPackageCheckouts, getAdvertisingPackageReceipt, getAdvertisingBankTransferQuote, initializeAdvertisingBankTransfer, verifyAdvertisingBankTransferReference, resumeAdvertisingBankTransfer, initializeAdvertisingCardCheckout } from "../services/advertisingPackagePayment";
+import { verifyAdvertisingPackagePayment, reconcileAdvertisingPackageCheckouts, getAdvertisingPackageReceipt, getAdvertisingBankTransferQuote, initializeAdvertisingBankTransfer, verifyAdvertisingBankTransferReference, resumeAdvertisingBankTransfer, initializeAdvertisingCardCheckout, resumeAdvertisingCardCheckout } from "../services/advertisingPackagePayment";
 
 // Resolve reporting through the same Cloudflare runtime configuration as checkout
 // and receipts. Production remains pinned to the canonical live IFSE service by
@@ -142,7 +142,42 @@ function toLocalInput(date) {
 function FlutterwaveCardPayment({ campaign, onComplete }) {
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState("");
+  const [savedCheckoutUrl, setSavedCheckoutUrl] = useState("");
+  const [checkoutBlocked, setCheckoutBlocked] = useState(false);
   const selected = advertising.find((item) => item.id === campaign.packageId && Number(item.usd) > 0);
+
+  useEffect(() => {
+    let active = true;
+    resumeAdvertisingCardCheckout(campaign.id).then(async (reservation) => {
+      if (!active || !reservation.pending) return;
+      if (reservation.paymentMethod === "card" && reservation.checkoutUrl) {
+        setSavedCheckoutUrl(reservation.checkoutUrl);
+        setNotice("Your existing Flutterwave card checkout is ready. You can resume it without creating another payment reference.");
+        return;
+      }
+      if (reservation.paymentMethod === "bank_transfer") {
+        setCheckoutBlocked(true);
+        try {
+          const transfer = await resumeAdvertisingBankTransfer(campaign.id);
+          if (!active) return;
+          if (transfer.lockReleased || transfer.pending === false) {
+            setCheckoutBlocked(false);
+            setNotice("Flutterwave has confirmed the previous checkout is no longer reserved. You can now start a new card checkout.");
+          } else {
+            setNotice(transfer.message || reservation.message || "The older bank-transfer checkout still needs Flutterwave reconciliation. No new payment has been started.");
+          }
+        } catch (error) {
+          if (active) setNotice(error.message || reservation.message || "The previous checkout needs reconciliation before card payment can continue.");
+        }
+        return;
+      }
+      setCheckoutBlocked(true);
+      setNotice(reservation.message || "An existing checkout needs reconciliation before a new card checkout can be created.");
+    }).catch((error) => {
+      if (active) setNotice(error.message || "The existing checkout status could not be retrieved.");
+    });
+    return () => { active = false; };
+  }, [campaign.id]);
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
@@ -171,7 +206,11 @@ function FlutterwaveCardPayment({ campaign, onComplete }) {
   }, [campaign.id, campaign.packageId, onComplete]);
 
   async function continueToFlutterwave() {
-    if (!selected || !auth.currentUser || busy) return;
+    if (!selected || !auth.currentUser || busy || checkoutBlocked) return;
+    if (savedCheckoutUrl) {
+      window.location.assign(savedCheckoutUrl);
+      return;
+    }
     setBusy(true);
     setNotice("");
     try {
@@ -197,9 +236,9 @@ function FlutterwaveCardPayment({ campaign, onComplete }) {
         Package: {selected.name || selected.id} · USD {Number(selected.usd).toFixed(2)}. Inclura will open Flutterwave's hosted checkout. Your campaign is activated and your Inclura receipt is issued only after server-side payment verification.
       </p>
       {notice && <p role="status" aria-live="polite" style={{ color: "#99f6e4", fontSize: "13px" }}>{notice}</p>}
-      <button type="button" disabled={busy} onClick={continueToFlutterwave}
-        style={{ ...buttonStyle, background: "#0f766e", color: "#fff" }}>
-        {busy ? "Connecting to Flutterwave…" : `Continue to Flutterwave — USD ${Number(selected.usd).toFixed(2)}`}
+      <button type="button" disabled={busy || checkoutBlocked} onClick={continueToFlutterwave}
+        style={{ ...buttonStyle, background: "#0f766e", color: "#fff", opacity: checkoutBlocked ? 0.55 : 1 }}>
+        {busy ? "Connecting to Flutterwave…" : savedCheckoutUrl ? "Resume existing Flutterwave card checkout" : `Continue to Flutterwave — USD ${Number(selected.usd).toFixed(2)}`}
       </button>
     </section>
   );
