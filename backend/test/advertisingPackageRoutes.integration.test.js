@@ -123,6 +123,21 @@ function createFixture() {
     if (address === "https://open.er-api.com/v6/latest/USD") {
       return { ok: true, json: async () => ({ result: "success", time_last_update_utc: "test rate", rates: { NGN: 1500 } }) };
     }
+    if (address === "https://api.flutterwave.com/v3/payments") {
+      const body = JSON.parse(options.body || "{}");
+      assert.equal(body.currency, "USD");
+      assert.equal(body.amount, 49);
+      assert.equal(body.payment_options, "card");
+      assert.match(body.redirect_url, /advertiser-dashboard/);
+      assert.equal(options.headers.Authorization, "Bearer integration-test-secret");
+      return {
+        ok: true,
+        json: async () => ({
+          status: "success",
+          data: { link: "https://checkout.flutterwave.com/v3/hosted/pay/test-hosted-link" },
+        }),
+      };
+    }
     if (address.includes("/v3/transactions/fee")) {
       return { ok: true, json: async () => ({ status: "success", data: { charge_amount: 75000, fee: 1500 } }) };
     }
@@ -224,6 +239,43 @@ test.after(async () => {
   }
   if (originalSecret === undefined) delete process.env.FLW_SECRET_KEY;
   else process.env.FLW_SECRET_KEY = originalSecret;
+});
+
+test("advertiser card checkout creates a Flutterwave hosted link without marking the campaign paid", async () => {
+  const cardCampaignId = "CARD_CAMPAIGN_12345";
+  const cardTxRef = "INCLURA_CARD_CHECKOUT_12345";
+  const startAt = new Date(Date.now() + 60_000);
+  fixture.records.set(`advertisements/${cardCampaignId}`, {
+    advertiserId: uid, advertiserEmail: email, advertiserName: "Example Advertiser",
+    title: "Card checkout test", packageId: "small", budget: 49,
+    packagePriceUsd: 49, packageDurationDays: 7, startAt,
+    endAt: new Date(startAt.getTime() + 7 * 24 * 60 * 60 * 1000),
+    status: "awaiting_payment", contentApproved: true, paymentStatus: "pending",
+  });
+  const response = await fetch(`${baseUrl}/card/initialize`, {
+    method: "POST",
+    headers: { "content-type": "application/json", authorization: "Bearer integration-user-token" },
+    body: JSON.stringify({ campaignId: cardCampaignId, packageId: "small", txRef: cardTxRef }),
+  });
+  assert.equal(response.status, 200);
+  const result = await response.json();
+  assert.equal(result.success, true);
+  assert.equal(result.provider, "Flutterwave");
+  assert.equal(result.paymentMethod, "card");
+  assert.equal(result.amount, 49);
+  assert.equal(result.currency, "USD");
+  assert.equal(result.checkoutUrl, "https://checkout.flutterwave.com/v3/hosted/pay/test-hosted-link");
+  const checkout = fixture.records.get(`advertisingPackageCheckouts/${cardTxRef}`);
+  assert.equal(checkout.paymentStatus, "pending");
+  assert.equal(checkout.gatewayCurrency, "USD");
+  assert.equal(checkout.paymentMethod, "card");
+  assert.equal(checkout.hostedCheckoutUrl, result.checkoutUrl);
+  const lock = fixture.records.get(`advertisingPackageCheckoutLocks/${cardCampaignId}`);
+  assert.equal(lock.txRef, cardTxRef);
+  assert.equal(lock.paymentStatus, "pending");
+  const campaign = fixture.records.get(`advertisements/${cardCampaignId}`);
+  assert.equal(campaign.paymentStatus, "pending");
+  assert.equal(campaign.status, "awaiting_payment");
 });
 
 test("receipt and recovery HTTP routes reject unauthenticated requests", async () => {
