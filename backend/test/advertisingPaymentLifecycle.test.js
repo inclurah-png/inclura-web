@@ -30,6 +30,8 @@ async function createHarness() {
     chargeBodies: [],
     quoteFeeCalls: 0,
     listTransactionCalls: 0,
+    verifyReferenceCalls: 0,
+    verifyReferenceRefs: [],
     provider: {
       fee: () => okJson({ status: "success", data: { charge_amount: 75000, fee: 1500 } }),
       charge: () => okJson({
@@ -158,6 +160,8 @@ async function createHarness() {
     }
     if (address.includes("verify_by_reference")) {
       const referenceValue = new URL(address).searchParams.get("tx_ref");
+      world.verifyReferenceCalls += 1;
+      world.verifyReferenceRefs.push(referenceValue);
       return world.provider.verifyByReference(referenceValue);
     }
     const verifyMatch = address.match(/\/v3\/transactions\/(\d+)\/verify$/);
@@ -987,6 +991,223 @@ test("failed initialization cannot trigger a second charge on retry or with a ne
   assert.equal(resume.body.pending, true);
   assert.equal(resume.body.needsReconciliation, true);
   assert.equal(h.world.chargeCalls, 1);
+});
+
+const expiredTransfer = (expiresAt = new Date(Date.now() - 60_000)) => ({
+  bank: "Flutterwave Test Bank", accountNumber: "0123456789",
+  amountNgn: 75000, transferReference: "TRANSFER-REFERENCE-1",
+  note: "Test transfer note", expiresAt,
+});
+
+for (const providerStatus of ["failed", "cancelled", "expired"]) {
+  test(`expired transfer account is retired only after Flutterwave confirms ${providerStatus} and allows a fresh quote`, async (t) => {
+    const h = await createHarness();
+    t.after(() => h.close());
+    h.seed({ checkout: { transfer: expiredTransfer() } });
+    h.world.provider.verifyByReference = (referenceValue) => okJson({
+      status: "success",
+      data: {
+        id: 12345, tx_ref: referenceValue, status: providerStatus,
+        amount: 73500, charged_amount: 75000, currency: "NGN", customer: { email },
+      },
+    });
+
+    const resume = await h.request(`/bank-transfer/resume/${campaignId}`, { method: "GET" });
+    assert.equal(resume.status, 200);
+    assert.equal(resume.body.pending, false);
+    assert.equal(resume.body.lockReleased, true);
+    assert.equal(resume.body.retired, true);
+    assert.equal(resume.body.transferExpired, true);
+    assert.equal(resume.body.providerStatus, providerStatus);
+    assert.equal(resume.body.transfer, undefined, "expired bank details are never returned");
+    assert.equal(h.world.verifyReferenceCalls, 1, "Flutterwave was checked before release");
+    assert.equal(h.world.chargeCalls, 0, "no new charge is created");
+    assert.equal(h.get(`advertisingPackageCheckoutLocks/${campaignId}`), undefined);
+    const checkout = h.get(`advertisingPackageCheckouts/${txRef}`);
+    assert.equal(checkout.paymentStatus, "failed");
+    assert.equal(checkout.reconciliationStatus, "provider_confirmed_failed");
+    assert.equal(checkout.providerPaymentStatus, providerStatus);
+    assert.equal(checkout.retirementReason, "temporary_transfer_account_expired");
+    assert.ok(checkout.retiredAt);
+    const campaign = h.get(`advertisements/${campaignId}`);
+    assert.equal(campaign.paymentStatus, "pending");
+    assert.equal(campaign.status, "awaiting_payment");
+    assert.equal(campaign.pendingBankTransferTxRef, null);
+
+    const freshQuote = await h.request("/transfer-quote", { body: { campaignId, packageId: "small" } });
+    assert.equal(freshQuote.status, 200);
+    assert.equal(h.world.chargeCalls, 0);
+    assert.equal(h.get(`advertisements/${campaignId}`).paymentStatus, "pending");
+  });
+}
+
+test("expired transfer account keeps the lock when Flutterwave still reports pending", async (t) => {
+  const h = await createHarness();
+  t.after(() => h.close());
+  h.seed({ checkout: { transfer: expiredTransfer() } });
+
+  const resume = await h.request(`/bank-transfer/resume/${campaignId}`, { method: "GET" });
+  assert.equal(resume.status, 200);
+  assert.equal(resume.body.pending, true);
+  assert.equal(resume.body.needsReconciliation, true);
+  assert.equal(resume.body.transferExpired, true);
+  assert.equal(resume.body.outcome, "pending");
+  assert.equal(resume.body.providerStatus, "pending");
+  assert.equal(resume.body.transfer, undefined, "expired bank details are hidden");
+  assert.match(resume.body.message, /still reports this payment as pending/i);
+  assert.equal(h.world.verifyReferenceCalls, 1);
+  assert.equal(h.world.chargeCalls, 0);
+  assert.equal(h.get(`advertisingPackageCheckoutLocks/${campaignId}`).paymentStatus, "pending");
+  assert.equal(h.get(`advertisingPackageCheckouts/${txRef}`).paymentStatus, "pending");
+  assert.equal(h.get(`advertisements/${campaignId}`).paymentStatus, "pending");
+
+  const reconciliation = await h.request("/reconcile-checkouts", { body: { campaignId } });
+  assert.equal(reconciliation.status, 200);
+  assert.equal(reconciliation.body.outcomes[0].outcome, "pending");
+  assert.equal(reconciliation.body.outcomes[0].transferExpired, true);
+  assert.equal(reconciliation.body.lockReleased, false);
+  assert.equal(reconciliation.body.lockRetained, true);
+  assert.match(reconciliation.body.message, /still reports the payment as pending/i);
+  assert.equal(h.get(`advertisingPackageCheckoutLocks/${campaignId}`).paymentStatus, "pending");
+  assert.equal(h.get(`advertisements/${campaignId}`).paymentStatus, "pending");
+});
+
+test("expired transfer account keeps the lock when Flutterwave status is inconclusive", async (t) => {
+  const scenarios = [
+    ["provider_http_error", () => okJson({ status: "error", message: "Provider unavailable" }, 500)],
+    ["provider_reference_not_found", () => okJson({ status: "error", message: "No transaction was found for this id" }, 400)],
+    ["provider_unreachable", () => { throw new Error("network down"); }],
+  ];
+  for (const [reasonCode, verifyByReference] of scenarios) {
+    const h = await createHarness();
+    try {
+      h.seed({ checkout: { transfer: expiredTransfer() } });
+      h.world.provider.verifyByReference = verifyByReference;
+
+      const resume = await h.request(`/bank-transfer/resume/${campaignId}`, { method: "GET" });
+      assert.equal(resume.status, 200, reasonCode);
+      assert.equal(resume.body.pending, true, reasonCode);
+      assert.equal(resume.body.needsReconciliation, true, reasonCode);
+      assert.equal(resume.body.transferExpired, true, reasonCode);
+      assert.equal(resume.body.outcome, "unknown", reasonCode);
+      assert.equal(resume.body.reasonCode, reasonCode, reasonCode);
+      assert.equal(resume.body.transfer, undefined, `${reasonCode}: expired bank details are hidden`);
+      assert.match(resume.body.message, /did not conclusively confirm that the old transfer cannot settle/i);
+      assert.equal(h.world.verifyReferenceCalls, 1, reasonCode);
+      assert.equal(h.world.chargeCalls, 0, reasonCode);
+      assert.equal(h.get(`advertisingPackageCheckoutLocks/${campaignId}`).paymentStatus, "pending", reasonCode);
+      assert.equal(h.get(`advertisingPackageCheckouts/${txRef}`).paymentStatus, "pending", reasonCode);
+      assert.equal(h.get(`advertisements/${campaignId}`).paymentStatus, "pending", reasonCode);
+
+      const reconciliation = await h.request("/reconcile-checkouts", { body: { campaignId } });
+      assert.equal(reconciliation.status, 200, reasonCode);
+      assert.equal(reconciliation.body.outcomes[0].outcome, "unknown", reasonCode);
+      assert.equal(reconciliation.body.outcomes[0].reasonCode, reasonCode, reasonCode);
+      assert.equal(reconciliation.body.outcomes[0].transferExpired, true, reasonCode);
+      assert.equal(reconciliation.body.lockReleased, false, reasonCode);
+      assert.equal(reconciliation.body.lockRetained, true, reasonCode);
+      assert.match(reconciliation.body.message, /temporary transfer account expired/i);
+      assert.equal(h.get(`advertisingPackageCheckoutLocks/${campaignId}`).paymentStatus, "pending", reasonCode);
+      assert.equal(h.get(`advertisements/${campaignId}`).paymentStatus, "pending", reasonCode);
+    } finally {
+      await h.close();
+    }
+  }
+});
+
+test("expired transfer account with a provider-confirmed successful payment keeps the lock until server verification", async (t) => {
+  const h = await createHarness();
+  t.after(() => h.close());
+  h.seed({ checkout: { transfer: expiredTransfer() } });
+  const successfulId = "123456789";
+  h.world.provider.verifyByReference = (referenceValue) => okJson({
+    status: "success",
+    data: {
+      id: Number(successfulId), tx_ref: referenceValue, status: "successful",
+      amount: 73500, charged_amount: 75000, currency: "NGN", customer: { email },
+    },
+  });
+
+  const resume = await h.request(`/bank-transfer/resume/${campaignId}`, { method: "GET" });
+  assert.equal(resume.status, 200);
+  assert.equal(resume.body.pending, true);
+  assert.equal(resume.body.needsReconciliation, true);
+  assert.equal(resume.body.transferExpired, true);
+  assert.equal(resume.body.outcome, "successful");
+  assert.equal(resume.body.transactionId, successfulId);
+  assert.equal(resume.body.transfer, undefined, "expired bank details are hidden");
+  assert.match(resume.body.message, /do not transfer money again/i);
+  assert.equal(h.get(`advertisingPackageCheckoutLocks/${campaignId}`).paymentStatus, "pending");
+  assert.equal(h.get(`advertisements/${campaignId}`).paymentStatus, "pending");
+  assert.equal(h.world.chargeCalls, 0);
+
+  h.world.provider.verifyTransaction = (id) => okJson({
+    status: "success",
+    data: {
+      id: Number(id), tx_ref: txRef, status: "successful", amount: 73500,
+      charged_amount: 75000, currency: "NGN", customer: { email },
+    },
+  });
+  const verification = await h.request("/verify", {
+    body: { campaignId, packageId: "small", txRef, transactionId: successfulId },
+  });
+  assert.equal(verification.status, 200);
+  assert.equal(verification.body.verified, true);
+  assert.equal(h.get(`advertisements/${campaignId}`).paymentStatus, "paid");
+  assert.equal(h.world.chargeCalls, 0);
+});
+
+test("reconciliation retires an expired temporary transfer checkout only after provider terminal confirmation", async (t) => {
+  const h = await createHarness();
+  t.after(() => h.close());
+  h.seed({ checkout: { transfer: expiredTransfer() } });
+  h.world.provider.verifyByReference = (referenceValue) => okJson({
+    status: "success",
+    data: {
+      id: 12345, tx_ref: referenceValue, status: "failed",
+      amount: 73500, charged_amount: 75000, currency: "NGN", customer: { email },
+    },
+  });
+
+  const reconciliation = await h.request("/reconcile-checkouts", { body: { campaignId } });
+  assert.equal(reconciliation.status, 200);
+  assert.equal(reconciliation.body.outcomes[0].outcome, "terminal_failed");
+  assert.equal(reconciliation.body.outcomes[0].transferExpired, true);
+  assert.ok(reconciliation.body.outcomes[0].transferExpiredAt);
+  assert.equal(reconciliation.body.lockReleased, true);
+  assert.equal(reconciliation.body.lockRetained, false);
+  assert.match(reconciliation.body.message, /temporary transfer account expired/i);
+  assert.equal(h.world.verifyReferenceCalls, 1);
+  assert.equal(h.world.chargeCalls, 0);
+  const checkout = h.get(`advertisingPackageCheckouts/${txRef}`);
+  assert.equal(checkout.paymentStatus, "failed");
+  assert.equal(checkout.retirementReason, "temporary_transfer_account_expired");
+  assert.ok(checkout.retiredAt);
+  assert.equal(h.get(`advertisingPackageCheckoutLocks/${campaignId}`), undefined);
+  assert.equal(h.get(`advertisements/${campaignId}`).paymentStatus, "pending");
+  assert.equal(h.get(`advertisements/${campaignId}`).status, "awaiting_payment");
+  assert.equal(h.get(`advertisements/${campaignId}`).pendingBankTransferTxRef, null);
+
+  const freshQuote = await h.request("/transfer-quote", { body: { campaignId, packageId: "small" } });
+  assert.equal(freshQuote.status, 200);
+  assert.equal(h.world.chargeCalls, 0);
+});
+
+test("obsolete client-side Flutterwave checkout initialization is disabled", async (t) => {
+  const h = await createHarness();
+  t.after(() => h.close());
+  h.seed({ checkout: false, lock: false, campaign: { pendingBankTransferTxRef: null } });
+
+  const initialize = await h.request("/initialize", {
+    body: { campaignId, packageId: "small", txRef },
+  });
+  assert.equal(initialize.status, 410);
+  assert.equal(initialize.body.success, false);
+  assert.match(initialize.body.message, /no longer available/i);
+  assert.equal(h.world.chargeCalls, 0);
+  assert.equal(h.get(`advertisingPackageCheckouts/${txRef}`), undefined);
+  assert.equal(h.get(`advertisingPackageCheckoutLocks/${campaignId}`), undefined);
+  assert.equal(h.get(`advertisements/${campaignId}`).paymentStatus, "pending");
 });
 
 test("an expired transfer quote cannot be reused", async (t) => {

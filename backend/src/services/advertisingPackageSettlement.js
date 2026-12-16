@@ -53,6 +53,21 @@ export function legacyClientCheckoutCreatedAt(checkout) {
   return Number.isFinite(date.getTime()) ? date : null;
 }
 
+// Flutterwave temporary transfer accounts include an expiration timestamp.
+// A passed timestamp is only a trigger for provider verification; it is never
+// proof that the payment failed or that the checkout lock can be released.
+export function temporaryTransferExpiry(transfer) {
+  const expiresAt = transfer?.expiresAt;
+  if (!expiresAt) return null;
+  const date = expiresAt?.toDate ? expiresAt.toDate() : new Date(expiresAt);
+  return Number.isFinite(date.getTime()) ? date : null;
+}
+
+export function isTemporaryTransferExpired(checkout, now = new Date()) {
+  const expiry = temporaryTransferExpiry(checkout?.transfer);
+  return Boolean(expiry && expiry.getTime() <= now.getTime());
+}
+
 export function isVerifiedFlutterwavePaymentForCheckout({
   responseOk, verification, payment, checkout, expectedAmount, expectedCurrency,
   expectedEmail, expectedUid,
