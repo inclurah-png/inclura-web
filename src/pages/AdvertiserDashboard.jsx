@@ -144,7 +144,43 @@ function FlutterwaveCardPayment({ campaign, onComplete }) {
   const [notice, setNotice] = useState("");
   const [savedCheckoutUrl, setSavedCheckoutUrl] = useState("");
   const [checkoutBlocked, setCheckoutBlocked] = useState(false);
+  const [reconciling, setReconciling] = useState(false);
   const selected = advertising.find((item) => item.id === campaign.packageId && Number(item.usd) > 0);
+
+  async function retryCheckoutReconciliation() {
+    if (reconciling || busy) return;
+    setReconciling(true);
+    setNotice("Checking the previous checkout directly with Flutterwave…");
+    try {
+      const reservation = await resumeAdvertisingCardCheckout(campaign.id);
+      if (!reservation.pending) {
+        setCheckoutBlocked(false);
+        setSavedCheckoutUrl("");
+        setNotice("The previous checkout is no longer reserved. You can now continue with card checkout.");
+        return;
+      }
+      if (reservation.paymentMethod === "card" && reservation.checkoutUrl) {
+        setSavedCheckoutUrl(reservation.checkoutUrl);
+        setCheckoutBlocked(false);
+        setNotice("Your existing Flutterwave card checkout is ready to resume.");
+        return;
+      }
+      const result = await resumeAdvertisingBankTransfer(campaign.id);
+      if (result.lockReleased || result.pending === false) {
+        setCheckoutBlocked(false);
+        setSavedCheckoutUrl("");
+        setNotice("Flutterwave has confirmed the previous checkout is no longer reserved. You can now continue with card checkout.");
+      } else {
+        setCheckoutBlocked(true);
+        setNotice(result.message || reservation.message || "Flutterwave has not yet conclusively resolved the previous checkout. No new payment has been started.");
+      }
+    } catch (error) {
+      setCheckoutBlocked(true);
+      setNotice(error.message || "The previous checkout could not yet be reconciled. No payment has been started.");
+    } finally {
+      setReconciling(false);
+    }
+  }
 
   useEffect(() => {
     let active = true;
@@ -240,6 +276,12 @@ function FlutterwaveCardPayment({ campaign, onComplete }) {
         style={{ ...buttonStyle, background: "#0f766e", color: "#fff", opacity: checkoutBlocked ? 0.55 : 1 }}>
         {busy ? "Connecting to Flutterwave…" : savedCheckoutUrl ? "Resume existing Flutterwave card checkout" : `Continue to Flutterwave — USD ${Number(selected.usd).toFixed(2)}`}
       </button>
+      {checkoutBlocked && (
+        <button type="button" disabled={busy || reconciling} onClick={retryCheckoutReconciliation}
+          style={{ ...buttonStyle, marginTop: "10px", background: "#334155", color: "#fff", opacity: reconciling ? 0.7 : 1 }}>
+          {reconciling ? "Checking Flutterwave…" : "Retry secure checkout status check"}
+        </button>
+      )}
     </section>
   );
 }
