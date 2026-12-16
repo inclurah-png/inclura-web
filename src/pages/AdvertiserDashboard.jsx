@@ -6,7 +6,7 @@ import DashboardLayout from "../components/DashboardLayout";
 import { auth, db } from "../firebase";
 import { uploadAdvertisementMediaToCloudinary } from "../services/cloudinaryUpload";
 import advertising from "../config/pricing/advertising";
-import { verifyAdvertisingPackagePayment, reconcileAdvertisingPackageCheckouts, getAdvertisingPackageReceipt, getAdvertisingBankTransferQuote, initializeAdvertisingBankTransfer, verifyAdvertisingBankTransferReference, resumeAdvertisingBankTransfer } from "../services/advertisingPackagePayment";
+import { verifyAdvertisingPackagePayment, reconcileAdvertisingPackageCheckouts, getAdvertisingPackageReceipt, initializeAdvertisingCardCheckout } from "../services/advertisingPackagePayment";
 
 // Resolve reporting through the same Cloudflare runtime configuration as checkout
 // and receipts. Production remains pinned to the canonical live IFSE service by
@@ -137,6 +137,72 @@ async function printAdvertisingReceipt(campaign) {
 function toLocalInput(date) {
   const local = new Date(date.getTime() - date.getTimezoneOffset() * 60000);
   return local.toISOString().slice(0, 16);
+}
+
+function FlutterwaveCardPayment({ campaign, onComplete }) {
+  const [busy, setBusy] = useState(false);
+  const [notice, setNotice] = useState("");
+  const selected = advertising.find((item) => item.id === campaign.packageId && Number(item.usd) > 0);
+
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("advertisingPayment") !== "1" || params.get("campaignId") !== campaign.id) return;
+    const txRef = String(params.get("tx_ref") || "");
+    const transactionId = String(params.get("transaction_id") || "");
+    const status = String(params.get("status") || "").toLowerCase();
+    if (!txRef || !/^\d{1,30}$/.test(transactionId) || status !== "successful") {
+      setNotice(status === "cancelled" || status === "failed"
+        ? "Flutterwave checkout was not completed. Your campaign remains unpaid."
+        : "Flutterwave returned without a confirmed successful payment. Your campaign remains unpaid.");
+      return;
+    }
+    let active = true;
+    setBusy(true);
+    verifyAdvertisingPackagePayment({
+      campaignId: campaign.id, packageId: campaign.packageId, txRef, transactionId,
+    }).then(async () => {
+      if (!active) return;
+      setNotice("Flutterwave confirmed your payment. Your Inclura receipt is ready.");
+      await onComplete?.();
+    }).catch((error) => {
+      if (active) setNotice(error.message || "Flutterwave payment could not be verified. Your campaign remains unpaid.");
+    }).finally(() => { if (active) setBusy(false); });
+    return () => { active = false; };
+  }, [campaign.id, campaign.packageId, onComplete]);
+
+  async function continueToFlutterwave() {
+    if (!selected || !auth.currentUser || busy) return;
+    setBusy(true);
+    setNotice("");
+    try {
+      const txRef = `${makeAdTxRef(auth.currentUser.uid, campaign.id)}-CARD-${Date.now()}`;
+      const result = await initializeAdvertisingCardCheckout({
+        campaignId: campaign.id, packageId: campaign.packageId, txRef,
+      });
+      if (!result.checkoutUrl || !result.checkoutUrl.startsWith("https://checkout.flutterwave.com/")) {
+        throw new Error("Inclura did not receive a valid Flutterwave hosted checkout link.");
+      }
+      window.location.assign(result.checkoutUrl);
+    } catch (error) {
+      setNotice(error.message || "Flutterwave checkout could not be opened.");
+      setBusy(false);
+    }
+  }
+
+  if (!selected || campaign.status !== "awaiting_payment" || campaign.paymentStatus === "paid") return null;
+  return (
+    <section style={{ marginTop: "14px", padding: "14px", border: "1px solid #0f766e", borderRadius: "12px" }}>
+      <strong>Pay securely with card via Flutterwave</strong>
+      <p style={{ color: "#cbd5e1", fontSize: "13px" }}>
+        Package: {selected.name || selected.id} · USD {Number(selected.usd).toFixed(2)}. Inclura will open Flutterwave's hosted checkout. Your campaign is activated and your Inclura receipt is issued only after server-side payment verification.
+      </p>
+      {notice && <p role="status" aria-live="polite" style={{ color: "#99f6e4", fontSize: "13px" }}>{notice}</p>}
+      <button type="button" disabled={busy} onClick={continueToFlutterwave}
+        style={{ ...buttonStyle, background: "#0f766e", color: "#fff" }}>
+        {busy ? "Connecting to Flutterwave…" : `Continue to Flutterwave — USD ${Number(selected.usd).toFixed(2)}`}
+      </button>
+    </section>
+  );
 }
 
 function NigerianBankTransferPayment({ campaign, onComplete }) {
@@ -864,7 +930,7 @@ function AdvertiserDashboard() {
               {campaign.packageId && campaign.status === "awaiting_payment" && campaign.paymentStatus !== "paid" && (
                 <div style={{ margin: "10px 0" }}>
                   <p style={{ color: "#99f6e4" }}>Content review passed. Complete payment to activate your full package duration.</p>
-                  <NigerianBankTransferPayment campaign={{ ...campaign, id: campaign.id }} onComplete={loadCampaigns} />
+                  <FlutterwaveCardPayment campaign={{ ...campaign, id: campaign.id }} onComplete={loadCampaigns} />
                 </div>
               )}
               <div style={stats}>
