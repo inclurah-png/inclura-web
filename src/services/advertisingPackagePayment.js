@@ -94,3 +94,7 @@ export async function getPendingAdvertisingBankTransfer(campaignId) {
   if (!response.ok || result.success !== true) throw new Error(result.message || "Pending transfer details could not be retrieved.");
   return result;
 }
+
+export function initializeAdvertisingCardCheckout(payload) {
+  return request("card/initialize", payload);
+}
