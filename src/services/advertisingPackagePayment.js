@@ -95,6 +95,21 @@ export async function getPendingAdvertisingBankTransfer(campaignId) {
   return result;
 }
 
+export async function resumeAdvertisingCardCheckout(campaignId) {
+  const user = auth.currentUser;
+  if (!user) throw new Error("Please sign in again to retrieve your reserved card checkout.");
+  const token = await user.getIdToken();
+  const apiUrl = await getIFSEApiUrl();
+  const response = await fetch(`${apiUrl}/api/advertising-packages/card/resume/${encodeURIComponent(campaignId)}`, {
+    method: "GET",
+    headers: { Authorization: `Bearer ${token}` },
+    cache: "no-store",
+  });
+  const result = await response.json().catch(() => ({}));
+  if (!response.ok || result.success !== true) throw new Error(result.message || "Reserved card checkout could not be retrieved.");
+  return result;
+}
+
 export function initializeAdvertisingCardCheckout(payload) {
   return request("card/initialize", payload);
 }
