@@ -29,6 +29,7 @@ async function createHarness() {
     chargeCalls: 0,
     chargeBodies: [],
     quoteFeeCalls: 0,
+    listTransactionCalls: 0,
     provider: {
       fee: () => okJson({ status: "success", data: { charge_amount: 75000, fee: 1500 } }),
       charge: () => okJson({
@@ -51,6 +52,7 @@ async function createHarness() {
           amount: 73500, currency: "NGN", customer: { email },
         },
       }),
+      listTransactions: () => okJson({ status: "success", data: [] }),
       verifyTransaction: (id) => okJson({
         status: "success",
         data: {
@@ -149,6 +151,10 @@ async function createHarness() {
       const body = JSON.parse(options.body || "{}");
       world.chargeBodies.push(body);
       return world.provider.charge(body);
+    }
+    if (address.startsWith("https://api.flutterwave.com/v3/transactions?")) {
+      world.listTransactionCalls += 1;
+      return world.provider.listTransactions(new URL(address));
     }
     if (address.includes("verify_by_reference")) {
       const referenceValue = new URL(address).searchParams.get("tx_ref");
@@ -320,6 +326,122 @@ test("Flutterwave HTTP 400 is reported with its sanitized message and never rele
   assert.equal(lookup.body.code, "provider_reference_not_found");
   assert.match(lookup.body.message, /does not confirm failure/i);
   assert.equal(h.get(`advertisements/${campaignId}`).paymentStatus, "pending");
+});
+
+const legacyRef = "INCLURA-AD-advertiser-1-1796829159040-8pcl31q4";
+const legacyCheckout = () => ({
+  txRef: legacyRef, campaignId, packageId: "small", userId: uid, customerEmail: email,
+  amount: 49, currency: "USD", paymentStatus: "pending", gateway: "flutterwave",
+  createdAt: new Date(Date.now() - 3 * 24 * 60 * 60 * 1000),
+});
+
+test("reconciliation retires an old non-lock client checkout after both provider checks confirm no transaction", async (t) => {
+  const h = await createHarness();
+  t.after(() => h.close());
+  h.put(`advertisingPackageCheckouts/${legacyRef}`, legacyCheckout());
+  h.world.provider.verifyByReference = (referenceValue) => referenceValue === txRef
+    ? okJson({
+      status: "success",
+      data: { id: 12345, tx_ref: referenceValue, status: "failed", amount: 73500, currency: "NGN", customer: { email } },
+    })
+    : okJson({ status: "error", message: "No transaction was found for this id" }, 400);
+  h.world.provider.listTransactions = (url) => {
+    assert.equal(url.searchParams.get("tx_ref"), legacyRef);
+    assert.ok(url.searchParams.get("from") <= url.searchParams.get("to"));
+    return okJson({ status: "success", data: [], meta: { page_info: { total: 0, current_page: 1, total_pages: 0 } } });
+  };
+
+  const reconciliation = await h.request("/reconcile-checkouts", { body: { campaignId } });
+  assert.equal(reconciliation.status, 200);
+  assert.equal(reconciliation.body.lockReleased, true);
+  assert.equal(reconciliation.body.lockRetained, false);
+  const legacyOutcome = reconciliation.body.outcomes.find((item) => item.txRef === legacyRef);
+  assert.equal(legacyOutcome.outcome, "legacy_client_checkout_uninitialized");
+  assert.equal(legacyOutcome.reasonCode, "legacy_client_checkout_no_provider_transaction");
+  assert.equal(legacyOutcome.httpStatus, 400);
+  assert.equal(legacyOutcome.activeLockReferenceMatches, false);
+  assert.equal(legacyOutcome.providerLookupEndpoint, "verify_by_reference+transactions");
+  assert.equal(legacyOutcome.providerTransactionListConfirmedEmpty, true);
+  assert.equal(h.world.listTransactionCalls, 1);
+  assert.equal(h.get(`advertisingPackageCheckouts/${txRef}`).paymentStatus, "failed");
+  const retired = h.get(`advertisingPackageCheckouts/${legacyRef}`);
+  assert.equal(retired.paymentStatus, "void");
+  assert.equal(retired.reconciliationStatus, "legacy_client_checkout_no_provider_transaction");
+  assert.equal(retired.providerPaymentStatus, "not_found");
+  assert.equal(retired.providerLookupHttpStatus, 400);
+  assert.equal(retired.retirementReason, "legacy_client_checkout_without_transfer_details");
+  assert.ok(retired.retiredAt);
+  assert.equal(h.get(`advertisements/${campaignId}`).paymentStatus, "pending");
+  assert.equal(h.get(`advertisements/${campaignId}`).status, "awaiting_payment");
+  assert.equal(h.get(`advertisingPackageCheckoutLocks/${campaignId}`), undefined);
+
+  const repeated = await h.request("/reconcile-checkouts", { body: { campaignId } });
+  assert.equal(repeated.body.reconciled, false);
+  assert.equal(repeated.body.lockRetained, false);
+});
+
+test("reconciliation keeps the lock when the provider transaction list has a matching transaction", async (t) => {
+  const h = await createHarness();
+  t.after(() => h.close());
+  h.put(`advertisingPackageCheckouts/${legacyRef}`, legacyCheckout());
+  h.world.provider.verifyByReference = (referenceValue) => referenceValue === txRef
+    ? okJson({ status: "success", data: { id: 12345, tx_ref: referenceValue, status: "failed", amount: 73500, currency: "NGN", customer: { email } } })
+    : okJson({ status: "error", message: "No transaction was found for this id" }, 400);
+  h.world.provider.listTransactions = () => okJson({
+    status: "success",
+    data: [{ id: 99, tx_ref: legacyRef, status: "pending", amount: 49, currency: "USD" }],
+  });
+
+  const reconciliation = await h.request("/reconcile-checkouts", { body: { campaignId } });
+  assert.equal(reconciliation.status, 200);
+  assert.equal(reconciliation.body.lockReleased, false);
+  assert.equal(reconciliation.body.lockRetained, true);
+  const legacyOutcome = reconciliation.body.outcomes.find((item) => item.txRef === legacyRef);
+  assert.equal(legacyOutcome.outcome, "unknown");
+  assert.equal(legacyOutcome.reasonCode, "provider_reference_not_found");
+  assert.equal(h.get(`advertisingPackageCheckouts/${legacyRef}`).paymentStatus, "pending");
+  assert.equal(h.get(`advertisingPackageCheckoutLocks/${campaignId}`).paymentStatus, "pending");
+});
+
+test("reconciliation never retires the active lock reference even when it has legacy client shape", async (t) => {
+  const h = await createHarness();
+  t.after(() => h.close());
+  h.put(`advertisingPackageCheckouts/${txRef}`, {
+    txRef, campaignId, packageId: "small", userId: uid, customerEmail: email,
+    amount: 49, currency: "USD", paymentStatus: "pending", gateway: "flutterwave",
+    createdAt: new Date(Date.now() - 3 * 24 * 60 * 60 * 1000),
+  });
+  h.world.provider.verifyByReference = () => okJson({ status: "error", message: "No transaction was found for this id" }, 400);
+
+  const reconciliation = await h.request("/reconcile-checkouts", { body: { campaignId } });
+  assert.equal(reconciliation.status, 200);
+  assert.equal(reconciliation.body.lockReleased, false);
+  assert.equal(reconciliation.body.lockRetained, true);
+  assert.equal(reconciliation.body.outcomes[0].outcome, "unknown");
+  assert.equal(reconciliation.body.outcomes[0].reasonCode, "provider_reference_not_found");
+  assert.equal(reconciliation.body.outcomes[0].activeLockReferenceMatches, true);
+  assert.equal(h.world.listTransactionCalls, 0);
+  assert.equal(h.get(`advertisingPackageCheckouts/${txRef}`).paymentStatus, "pending");
+  assert.equal(h.get(`advertisingPackageCheckoutLocks/${campaignId}`).paymentStatus, "pending");
+});
+
+test("reconciliation does not retire a recent legacy client checkout", async (t) => {
+  const h = await createHarness();
+  t.after(() => h.close());
+  h.put(`advertisingPackageCheckouts/${legacyRef}`, {
+    ...legacyCheckout(), createdAt: new Date(Date.now() - 60 * 60 * 1000),
+  });
+  h.world.provider.verifyByReference = (referenceValue) => referenceValue === txRef
+    ? okJson({ status: "success", data: { id: 12345, tx_ref: referenceValue, status: "failed", amount: 73500, currency: "NGN", customer: { email } } })
+    : okJson({ status: "error", message: "No transaction was found for this id" }, 400);
+
+  const reconciliation = await h.request("/reconcile-checkouts", { body: { campaignId } });
+  assert.equal(reconciliation.status, 200);
+  assert.equal(reconciliation.body.lockReleased, false);
+  assert.equal(reconciliation.body.lockRetained, true);
+  assert.equal(h.world.listTransactionCalls, 0);
+  assert.equal(h.get(`advertisingPackageCheckouts/${legacyRef}`).paymentStatus, "pending");
+  assert.equal(h.get(`advertisingPackageCheckoutLocks/${campaignId}`).paymentStatus, "pending");
 });
 
 for (const providerStatus of ["failed", "cancelled", "expired"]) {

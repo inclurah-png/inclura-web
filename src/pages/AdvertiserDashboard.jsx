@@ -371,11 +371,12 @@ function NigerianBankTransferPayment({ campaign, onComplete }) {
                 {reconciliationOutcomes.map((item, index) => (
                   <li key={item.txRef || index} style={{ marginTop: "8px", overflowWrap: "anywhere" }}>
                     <span>{item.txRef ? `Reference ending …${String(item.txRef).slice(-8)}` : "Checkout reference"}: </span>
-                    <strong>{item.outcome === "terminal_failed" ? "Provider confirmed failed" : item.outcome === "pending" ? `Still ${item.providerStatus || "pending"}` : item.outcome === "successful" ? "Provider reports successful — manual verification required" : "Not conclusively verified"}</strong>
+                    <strong>{item.outcome === "terminal_failed" ? "Provider confirmed failed" : item.outcome === "legacy_client_checkout_uninitialized" ? "Old client checkout retired — no provider transaction" : item.outcome === "pending" ? `Still ${item.providerStatus || "pending"}` : item.outcome === "successful" ? "Provider reports successful — manual verification required" : "Not conclusively verified"}</strong>
                     {item.reasonCode && <span> · {({
                       checkout_record_mismatch: "Local checkout record is incomplete or inconsistent",
                       checkout_record_missing: "The active reservation has no matching checkout record; it remains protected pending support reconciliation",
                       provider_reference_not_found: `Flutterwave has no transaction for this reference (HTTP ${item.httpStatus || "error"})${item.providerMessage ? `: ${item.providerMessage}` : ""}. This is not proof of failure; the checkout stays protected`,
+                      legacy_client_checkout_no_provider_transaction: "This older client-side checkout never received bank-transfer details or a Flutterwave transaction. Both Flutterwave checks returned no transaction, so it was retired and recorded for audit. The campaign remains unpaid.",
                       provider_http_error: `Flutterwave returned HTTP ${item.httpStatus || "error"}${item.providerMessage ? `: ${item.providerMessage}` : ""}`,
                       provider_lookup_unconfirmed: `Flutterwave lookup response was ${item.providerResponseStatus || "unconfirmed"}${item.providerMessage ? `: ${item.providerMessage}` : ""}`,
                       successful_reference_mismatch: "Provider success did not match the saved campaign payment details",
