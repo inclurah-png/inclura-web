@@ -31,6 +31,7 @@ export function isFlutterwaveReferenceNotFound({ httpStatus, lookup }) {
 // authorization data or a server-side provider transaction ID. Such records
 // can only be retired after an independent provider lookup and a minimum age,
 // and never when they own the active campaign reservation.
+// Both the reference lookup and transaction-list check must agree.
 export const LEGACY_CLIENT_CHECKOUT_MIN_AGE_MS = 24 * 60 * 60 * 1000;
 
 export function isLegacyClientCheckoutWithoutProviderData(checkout) {
