@@ -3,6 +3,28 @@ import { Link } from "react-router-dom";
 import Logo from "../components/Logo";
 import LanguageSelector from "../components/LanguageSelector";
 
+const navigationLinkStyle = {
+  display: "inline-flex",
+  alignItems: "center",
+  justifyContent: "center",
+  minHeight: "44px",
+  boxSizing: "border-box",
+  padding: "12px 22px",
+  borderRadius: "12px",
+  border: "none",
+  textDecoration: "none",
+  cursor: "pointer",
+  fontWeight: "600",
+  lineHeight: 1.2,
+};
+
+const heroLinkStyle = {
+  ...navigationLinkStyle,
+  padding: "14px 28px",
+  borderRadius: "14px",
+  fontWeight: "700",
+};
+
 function Home() {
   const { t } = useTranslation();
   return (
@@ -16,19 +38,21 @@ function Home() {
     >
       {/* NAVBAR */}
 
-      <div
+      <header
         style={{
           display: "flex",
           justifyContent: "space-between",
           alignItems: "center",
-          padding: "24px 40px",
+          flexWrap: "wrap",
+          gap: "16px",
+          padding: "20px 24px",
           borderBottom:
             "1px solid rgba(255,255,255,0.08)",
         }}
       >
         <Logo />
 
-        <div
+        <nav
           style={{
             display: "flex",
             gap: "14px",
@@ -37,190 +61,169 @@ function Home() {
           }}
         >
           <LanguageSelector />
-          <Link to="/login">
-            <button
+          <Link
+            to="/login"
+            style={{
+              ...navigationLinkStyle,
+              background: "white",
+              color: "#020617",
+            }}
+          >
+            {t("login")}
+          </Link>
+
+          <Link
+            to="/signup"
+            style={{
+              ...navigationLinkStyle,
+              background: "#38bdf8",
+              color: "#020617",
+            }}
+          >
+            {t("signup")}
+          </Link>
+        </nav>
+      </header>
+
+      <main id="inclura-main-content" tabIndex={-1}>
+        {/* HERO */}
+
+        <section
+          style={{
+            textAlign: "center",
+            padding: "100px 24px 80px",
+          }}
+        >
+          <h1
+            style={{
+              fontSize: "clamp(36px, 8vw, 56px)",
+              marginBottom: "20px",
+              lineHeight: 1.15,
+            }}
+          >
+            {t("welcome")}
+          </h1>
+
+          <p
+            style={{
+              maxWidth: "800px",
+              margin: "0 auto",
+              color: "#94a3b8",
+              fontSize: "18px",
+              lineHeight: "1.7",
+            }}
+          >
+            {t("slogan")}
+          </p>
+
+          <div
+            style={{
+              marginTop: "40px",
+              display: "flex",
+              justifyContent: "center",
+              gap: "16px",
+              flexWrap: "wrap",
+            }}
+          >
+            <Link
+              to="/signup"
               style={{
-                padding: "12px 22px",
-                borderRadius: "12px",
-                border: "none",
-                background: "white",
+                ...heroLinkStyle,
+                background: "#38bdf8",
                 color: "#020617",
-                cursor: "pointer",
-                fontWeight: "600",
-              }}
-            >
-              {t("login")}
-            </button>
-          </Link>
-
-          <Link to="/signup">
-            <button
-              style={{
-                padding: "12px 22px",
-                borderRadius: "12px",
-                border: "none",
-                background: "#38bdf8",
-                color: "white",
-                cursor: "pointer",
-                fontWeight: "600",
-              }}
-            >
-              {t("signup")}
-            </button>
-          </Link>
-        </div>
-      </div>
-
-      {/* HERO */}
-
-      <section
-        style={{
-          textAlign: "center",
-          padding: "100px 24px 80px",
-        }}
-      >
-        <h1
-          style={{
-            fontSize: "56px",
-            marginBottom: "20px",
-          }}
-        >
-          {t("welcome")}
-        </h1>
-
-        <p
-          style={{
-            maxWidth: "800px",
-            margin: "0 auto",
-            color: "#94a3b8",
-            fontSize: "18px",
-            lineHeight: "1.7",
-          }}
-        >
-          {t("slogan")}
-        </p>
-
-        <div
-          style={{
-            marginTop: "40px",
-            display: "flex",
-            justifyContent: "center",
-            gap: "16px",
-            flexWrap: "wrap",
-          }}
-        >
-          <Link to="/signup">
-            <button
-              style={{
-                padding: "14px 28px",
-                borderRadius: "14px",
-                border: "none",
-                background: "#38bdf8",
-                color: "white",
-                cursor: "pointer",
-                fontWeight: "700",
               }}
             >
               {t("createAccount")}
-            </button>
-          </Link>
+            </Link>
 
-          <Link to="/identity/biometric-verification">
-            <button
+            <Link
+              to="/identity/biometric-verification"
               style={{
-                padding: "14px 28px",
-                borderRadius: "14px",
+                ...heroLinkStyle,
                 border: "1px solid rgba(255,255,255,0.2)",
                 background: "transparent",
                 color: "white",
-                cursor: "pointer",
-                fontWeight: "700",
               }}
             >
               Try camera preview and passkeys
-            </button>
-          </Link>
+            </Link>
 
-          <Link to="/about">
-            <button
-              type="button"
+            <Link
+              to="/about"
               style={{
-                padding: "14px 28px",
-                borderRadius: "14px",
-                border:
-                  "1px solid rgba(255,255,255,0.2)",
+                ...heroLinkStyle,
+                border: "1px solid rgba(255,255,255,0.2)",
                 background: "transparent",
                 color: "white",
-                cursor: "pointer",
-                fontWeight: "700",
               }}
             >
               {t("learnMore")}
-            </button>
-          </Link>
-        </div>
-      </section>
+            </Link>
+          </div>
+        </section>
 
-      {/* FEATURES */}
+        {/* FEATURES */}
 
-      <section
-        style={{
-          padding: "20px 24px 80px",
-          maxWidth: "1200px",
-          margin: "0 auto",
-        }}
-      >
-        <div
+        <section
+          aria-label={t("features", { defaultValue: "Features" })}
           style={{
-            display: "grid",
-            gridTemplateColumns:
-              "repeat(auto-fit,minmax(250px,1fr))",
-            gap: "20px",
+            padding: "20px 24px 80px",
+            maxWidth: "1200px",
+            margin: "0 auto",
           }}
         >
-          <FeatureCard
-            to="/accessibility"
-            icon="♿"
-            title={t("accessibilityHub")}
-            description={t("featureAccessibility")}
-          />
+          <div
+            style={{
+              display: "grid",
+              gridTemplateColumns:
+                "repeat(auto-fit,minmax(250px,1fr))",
+              gap: "20px",
+            }}
+          >
+            <FeatureCard
+              to="/accessibility"
+              icon="♿"
+              title={t("accessibilityHub")}
+              description={t("featureAccessibility")}
+            />
 
-          <FeatureCard
-            to="/opportunities"
-            icon="💼"
-            title={t("jobs")}
-            description={t("featureJobs")}
-          />
+            <FeatureCard
+              to="/opportunities"
+              icon="💼"
+              title={t("jobs")}
+              description={t("featureJobs")}
+            />
 
-          <FeatureCard
-            to="/mentor-hub"
-            icon="🎓"
-            title={t("mentorHub")}
-            description={t("featureMentorship")}
-          />
+            <FeatureCard
+              to="/mentor-hub"
+              icon="🎓"
+              title={t("mentorHub")}
+              description={t("featureMentorship")}
+            />
 
-          <FeatureCard
-            to="/marketplace"
-            icon="🛒"
-            title={t("marketplace")}
-            description={t("featureMarketplace")}
-          />
+            <FeatureCard
+              to="/marketplace"
+              icon="🛒"
+              title={t("marketplace")}
+              description={t("featureMarketplace")}
+            />
 
-          <FeatureCard
-            to="/sos"
-            icon="🚨"
-            title={t("sos")}
-            description={t("featureSOS")}
-          />
+            <FeatureCard
+              to="/sos"
+              icon="🚨"
+              title={t("sos")}
+              description={t("featureSOS")}
+            />
 
-          <FeatureCard
-            to="/community-alerts"
-            icon="🌍"
-            title={t("community")}
-            description={t("featureCommunity")}
-          />
-        </div>
-      </section>
+            <FeatureCard
+              to="/community-alerts"
+              icon="🌍"
+              title={t("community")}
+              description={t("featureCommunity")}
+            />
+          </div>
+        </section>
+      </main>
 
       {/* FOOTER */}
 
@@ -233,7 +236,7 @@ function Home() {
           color: "#94a3b8",
         }}
       >
-© 2026 Inclura. {t("footerText")}
+        © 2026 Inclura. {t("footerText")}
       </footer>
     </div>
   );
@@ -256,33 +259,41 @@ function FeatureCard({
     >
       <div
         style={{
-        background: "#0f172a",
-        borderRadius: "24px",
-        padding: "24px",
-        border:
-          "1px solid rgba(255,255,255,0.08)",
-      }}
-    >
-      <div
-        style={{
-          fontSize: "40px",
-          marginBottom: "14px",
+          background: "#0f172a",
+          borderRadius: "24px",
+          padding: "24px",
+          border:
+            "1px solid rgba(255,255,255,0.08)",
         }}
       >
-        {icon}
-      </div>
-
-      <h3>{title}</h3>
-
-      <p
-        style={{
-          color: "#94a3b8",
-          lineHeight: "1.6",
-        }}
-      >
-        {description}
-      </p>
+        <div
+          aria-hidden="true"
+          style={{
+            fontSize: "40px",
+            marginBottom: "14px",
+          }}
+        >
+          {icon}
         </div>
+
+        <h2
+          style={{
+            fontSize: "20px",
+            marginBottom: "8px",
+          }}
+        >
+          {title}
+        </h2>
+
+        <p
+          style={{
+            color: "#94a3b8",
+            lineHeight: "1.6",
+          }}
+        >
+          {description}
+        </p>
+      </div>
     </Link>
   );
 }
