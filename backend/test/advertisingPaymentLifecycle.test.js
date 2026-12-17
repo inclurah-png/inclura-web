@@ -1402,6 +1402,66 @@ test("expired transfer account with no provider transaction is not retired befor
   assert.equal(h.get(`advertisingPackageCheckoutLocks/${campaignId}`).paymentStatus, "pending");
 });
 
+test("Flutterwave empty transaction search metadata with current_page 0 releases an expired transfer", async (t) => {
+  const h = await createHarness();
+  t.after(() => h.close());
+  const expiry = new Date(Date.now() - 30 * 60 * 1000);
+  h.seed({ checkout: { transfer: expiredTransfer(expiry) } });
+  h.world.provider.verifyByReference = () => okJson({ status: "error", message: "No transaction was found for this id" }, 400);
+  h.world.provider.listTransactions = (url) => {
+    assert.equal(url.searchParams.get("tx_ref"), txRef);
+    return okJson({
+      status: "success", data: [],
+      meta: { page_info: { total: 0, current_page: 0, total_pages: 0 } },
+    });
+  };
+
+  const reconciliation = await h.request("/reconcile-checkouts", { body: { campaignId } });
+  assert.equal(reconciliation.status, 200);
+  assert.equal(reconciliation.body.lockReleased, true);
+  assert.equal(reconciliation.body.lockRetained, false);
+  const outcome = reconciliation.body.outcomes[0];
+  assert.equal(outcome.outcome, "terminal_failed");
+  assert.equal(outcome.providerTransactionListConfirmedEmpty, true);
+  assert.equal(outcome.retirementRule, "expired_transfer_no_transaction_after_grace");
+  assert.match(reconciliation.body.message, /found no transaction/i);
+  assert.equal(h.world.chargeCalls, 0);
+  assert.equal(h.get(`advertisingPackageCheckoutLocks/${campaignId}`), undefined);
+  const checkout = h.get(`advertisingPackageCheckouts/${txRef}`);
+  assert.equal(checkout.paymentStatus, "failed");
+  assert.equal(checkout.lateSettlementWatch, true);
+  assert.ok(checkout.retiredAt);
+  assert.equal(h.get(`advertisements/${campaignId}`).paymentStatus, "pending");
+});
+
+test("Flutterwave 400 no-records transaction search is a complete empty result", async (t) => {
+  const bodies = [
+    {},
+    { status: "error", message: "No transaction found in this range", data: [] },
+  ];
+  for (const body of bodies) {
+    const h = await createHarness();
+    try {
+      const expiry = new Date(Date.now() - 30 * 60 * 1000);
+      h.seed({ checkout: { transfer: expiredTransfer(expiry) } });
+      h.world.provider.verifyByReference = () => okJson({ status: "error", message: "No transaction was found for this id" }, 400);
+      h.world.provider.listTransactions = () => okJson(body, 400);
+
+      const resume = await h.request(`/bank-transfer/resume/${campaignId}`, { method: "GET" });
+      assert.equal(resume.status, 200);
+      assert.equal(resume.body.lockReleased, true);
+      assert.equal(resume.body.retired, true);
+      assert.equal(resume.body.retirementRule, "expired_transfer_no_transaction_after_grace");
+      assert.equal(h.world.chargeCalls, 0);
+      assert.equal(h.get(`advertisingPackageCheckoutLocks/${campaignId}`), undefined);
+      assert.equal(h.get(`advertisingPackageCheckouts/${txRef}`).paymentStatus, "failed");
+      assert.equal(h.get(`advertisements/${campaignId}`).paymentStatus, "pending");
+    } finally {
+      await h.close();
+    }
+  }
+});
+
 test("lookup verifies every matching transaction by ID and keeps the lock when ID verification is inconclusive or mismatched", async (t) => {
   const cases = [
     ["provider_transaction_mismatch", () => okJson({

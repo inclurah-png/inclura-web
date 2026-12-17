@@ -133,6 +133,18 @@ async function verifyTransactionById({ fetchImpl, transactionId, checkout, txRef
   };
 }
 
+function isEmptyTransactionSearchResponse({ response, lookup, providerMessage, page }) {
+  if (page !== 1 || ![400, 404].includes(Number(response?.status))) return false;
+  if (!lookup || typeof lookup !== "object" || Array.isArray(lookup)) return false;
+  if (Array.isArray(lookup.data) && lookup.data.length > 0) return false;
+  // Flutterwave v3 documents a bare {} body for "no records in this range"
+  // on GET /v3/transactions. Genuine parameter errors carry a message.
+  if (Object.keys(lookup).length === 0) return true;
+  const message = String(providerMessage || "").toLowerCase();
+  return /no\s+(?:transaction|record)s?\b.*\bfound\b/.test(message) ||
+    /no\s+(?:records?|transactions?)\s+(?:in|for)\s+(?:this|the)\s+(?:range|period|query)/.test(message);
+}
+
 /**
  * Search all pages for one exact merchant reference. Flutterwave documents
  * page-based pagination on GET /v3/transactions with meta.page_info. A search
@@ -166,6 +178,12 @@ export async function searchFlutterwaveTransactionsByReference({
     const lookup = await response.json().catch(() => null);
     const providerMessage = extractFlutterwaveProviderMessage(lookup);
     if (!response.ok) {
+      if (isEmptyTransactionSearchResponse({ response, lookup, providerMessage, page })) {
+        return {
+          complete: true, matches, pagesVisited: pagesVisited + 1, totalPages: 0,
+          from, to, httpStatus: response.status,
+        };
+      }
       return {
         complete: false, matches, pagesVisited,
         reasonCode: "provider_search_http_error", httpStatus: response.status,
@@ -187,8 +205,16 @@ export async function searchFlutterwaveTransactionsByReference({
     const pageInfo = lookup?.meta?.page_info;
     const totalPages = Number(pageInfo?.total_pages);
     const currentPage = Number(pageInfo?.current_page ?? page);
+    // Flutterwave returns total_pages=0 and current_page=0 for an empty list.
+    // That is a complete empty result for page 1, not missing pagination.
+    const emptyPageMetadata = lookup.data.length === 0 && totalPages === 0 &&
+      Number.isInteger(currentPage) && (currentPage === 0 || currentPage === page);
+    const totalCount = pageInfo && pageInfo.total !== undefined ? Number(pageInfo.total) : null;
+    const consistentTotal = totalPages !== 0 || totalCount === null || !Number.isFinite(totalCount) ||
+      totalCount === 0;
     const validMetadata = pageInfo && Number.isInteger(totalPages) && totalPages >= 0 &&
-      Number.isInteger(currentPage) && currentPage === page;
+      Number.isInteger(currentPage) && (currentPage === page || emptyPageMetadata) &&
+      consistentTotal;
     if (!validMetadata) {
       return {
         complete: false, matches, pagesVisited: pagesVisited + 1,
