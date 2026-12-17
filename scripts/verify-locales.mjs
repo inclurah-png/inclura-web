@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { SUPPORTED_LANGUAGES } from "../src/config/languages.js";
 
-const localeCodes = ["en", "fr", "yo", "ig", "ha", "sw", "pt", "es", "ar", "zh"];
+const localeCodes = ["en", "fr", "yo", "ig", "ha", "sw", "pt", "es", "ar", "zh", "pcm", "am", "zu"];
 const configuredCodes = SUPPORTED_LANGUAGES.map(({ code }) => code);
 
 assert.deepEqual(

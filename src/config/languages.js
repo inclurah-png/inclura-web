@@ -138,6 +138,31 @@ export const SUPPORTED_LANGUAGES = Object.freeze([
 
 
 
+
+  Object.freeze({
+    code: "pcm",
+    name: "Nigerian Pidgin",
+    nativeName: "Naijá",
+    direction: "ltr",
+    flag: "🇳🇬",
+  }),
+
+  Object.freeze({
+    code: "am",
+    name: "Amharic",
+    nativeName: "አማርኛ",
+    direction: "ltr",
+    flag: "🇪🇹",
+  }),
+
+  Object.freeze({
+    code: "zu",
+    name: "Zulu",
+    nativeName: "isiZulu",
+    direction: "ltr",
+    flag: "🇿🇦",
+  }),
+
 ]);
 
 /**

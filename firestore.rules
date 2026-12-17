@@ -177,7 +177,7 @@ service cloud.firestore {
                         || (
                           request.resource.data.videoUrl.size() > 0
                           && request.resource.data.get('captionsUrl', '').matches('https://res\\.cloudinary\\.com/.*')
-                          && request.resource.data.get('captionsLanguage', '') in ['en', 'fr', 'yo', 'ig', 'ha', 'sw', 'pt', 'es', 'ar', 'zh']
+                          && request.resource.data.get('captionsLanguage', '') in ['en', 'fr', 'yo', 'ig', 'ha', 'sw', 'pt', 'es', 'ar', 'zh', 'pcm', 'am', 'zu']
                         ))
                     && request.resource.data.mediaProvider is string
                     && (
@@ -1823,7 +1823,7 @@ service cloud.firestore {
       allow create: if isActiveAccount()
         && request.auth != null
         && request.resource.data.userId == request.auth.uid
-        && request.resource.data.language in ['en', 'fr', 'yo', 'ig', 'ha', 'sw', 'pt', 'es', 'ar', 'zh']
+        && request.resource.data.language in ['en', 'fr', 'yo', 'ig', 'ha', 'sw', 'pt', 'es', 'ar', 'zh', 'pcm', 'am', 'zu']
         && request.resource.data.page is string
         && request.resource.data.page.size() <= 160
         && request.resource.data.barrier is string
