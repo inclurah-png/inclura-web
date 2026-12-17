@@ -57,10 +57,10 @@ export function legacyClientCheckoutCreatedAt(checkout) {
 // A passed timestamp is only a trigger for provider verification; it is never
 // proof that the payment failed or that the checkout lock can be released.
 export const TEMPORARY_TRANSFER_DEFAULT_VALIDITY_MS = 60 * 60 * 1000;
-export const EXPIRED_TRANSFER_RETIREMENT_GRACE_MS = 72 * 60 * 60 * 1000;
-export const UNINITIALIZED_CHECKOUT_RETIREMENT_GRACE_MS = 24 * 60 * 60 * 1000;
+export const EXPIRED_TRANSFER_RETIREMENT_GRACE_MS = 10 * 60 * 1000;
+export const UNINITIALIZED_CHECKOUT_RETIREMENT_GRACE_MS = 10 * 60 * 1000;
 export const CARD_HOSTED_SESSION_DURATION_MS = 30 * 60 * 1000;
-export const CARD_SESSION_RETIREMENT_GRACE_MS = 24 * 60 * 60 * 1000;
+export const CARD_SESSION_RETIREMENT_GRACE_MS = 2 * 60 * 1000;
 
 function expiryDate(value) {
   if (!value) return null;
@@ -123,7 +123,7 @@ export function cardHostedSessionEndsAt(checkout) {
  * settlement monitoring.
  */
 export function noTransactionRetirementDecision({
-  checkout, activeLock, now = new Date(), confirmedEmpty,
+  checkout, activeLock, now = new Date(), confirmedEmpty, cardSessionClosed = false,
 }) {
   if (!checkout || !confirmedEmpty) return null;
   const created = legacyClientCheckoutCreatedAt(checkout);
@@ -152,7 +152,7 @@ export function noTransactionRetirementDecision({
   if (isLegacyClientCheckoutWithoutProviderData(checkout)) {
     const eligibleAt = at(created, UNINITIALIZED_CHECKOUT_RETIREMENT_GRACE_MS);
     if (activeLock) {
-      return result("legacy_active_checkout_no_transaction_after_24h", eligibleAt,
+      return result("legacy_active_checkout_no_transaction_after_grace", eligibleAt,
         "legacy_active_checkout_no_provider_transaction");
     }
     return result("legacy_client_checkout_without_transfer_details", eligibleAt,
@@ -162,13 +162,13 @@ export function noTransactionRetirementDecision({
   if (checkout.paymentMethod === "bank_transfer") {
     const expiry = checkoutTemporaryTransferExpiry(checkout);
     if (hasUsableBankTransferDetails(checkout) && expiry) {
-      return result("expired_transfer_no_transaction_after_72h",
+      return result("expired_transfer_no_transaction_after_grace",
         at(expiry, EXPIRED_TRANSFER_RETIREMENT_GRACE_MS),
         "temporary_transfer_account_expired_no_provider_transaction");
     }
     const failedAt = legacyClientCheckoutCreatedAt({ createdAt: checkout.initializationFailedAt });
     const base = created || failedAt || legacyClientCheckoutCreatedAt({ createdAt: checkout.transferInitializedAt });
-    return result("uninitialized_bank_transfer_no_transaction_after_24h",
+    return result("uninitialized_bank_transfer_no_transaction_after_grace",
       at(base, UNINITIALIZED_CHECKOUT_RETIREMENT_GRACE_MS),
       "uninitialized_bank_transfer_checkout_no_provider_transaction");
   }
@@ -176,15 +176,21 @@ export function noTransactionRetirementDecision({
   if (checkout.paymentMethod === "card" || checkout.checkoutProvider === "flutterwave_standard") {
     const hostedAt = legacyClientCheckoutCreatedAt({ createdAt: checkout.hostedCheckoutCreatedAt });
     const hostedUrl = String(checkout.hostedCheckoutUrl || "");
-    if (checkout.paymentStatus === "initialization_failed" && !hostedUrl) {
+    if (!hostedUrl) {
       const failedAt = legacyClientCheckoutCreatedAt({ createdAt: checkout.initializationFailedAt });
-      const base = created || failedAt;
-      return result("card_initialization_failed_no_transaction_after_24h",
-        at(base, UNINITIALIZED_CHECKOUT_RETIREMENT_GRACE_MS),
+      const base = failedAt || created || hostedAt;
+      const immediateAt = base && base.getTime() <= now.getTime() ? base : now;
+      return result("card_initialization_failed_no_transaction", immediateAt,
         "card_initialization_failed_no_provider_transaction");
     }
+    if (cardSessionClosed) {
+      const base = hostedAt || created;
+      const immediateAt = base && base.getTime() <= now.getTime() ? base : now;
+      return result("card_session_abandoned_no_transaction", immediateAt,
+        "card_session_closed_no_provider_transaction");
+    }
     const sessionEnd = cardHostedSessionEndsAt(checkout);
-    return result("card_session_abandoned_no_transaction_after_24h",
+    return result("card_session_abandoned_no_transaction",
       sessionEnd ? new Date(sessionEnd.getTime() + CARD_SESSION_RETIREMENT_GRACE_MS) : null,
       "card_session_abandoned_no_provider_transaction");
   }
