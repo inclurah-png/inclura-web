@@ -39,6 +39,18 @@ const CONSENT_COPY = {
     title: "允许其他已登录的 Inclura 会员找到我的个人资料",
     description: "启用后，您的姓名、头像、位置、类别和个人简介可能会显示在会员搜索、消息和社区发现中。您可以随时在“编辑个人资料”中关闭此选项。",
   },
+  pcm: {
+    title: "Allow other signed-in Inclura members to find my profile",
+    description: "If enabled, your name, profile photo, location, category and bio may appear in member search, messaging and community discovery. You can turn this off at any time in Edit Profile.",
+  },
+  am: {
+    title: "ሌሎች የገቡ የ Inclura አባላት የእኔን መገለጫ እንዲያገኙ ፍቀድ",
+    description: "ይህ ባህሪ ከተገበረ፣ የእርስዎ ስም፣ የመገለጫ ፎቶ፣ አካባቢ፣ ምድብ እና ባዮ በአባል ፍለጋ፣ በመልእክት መላላኪያ እና በማህበረሰብ ግኝት ውስጥ ሊታዩ ይችላሉ። ይህንን በማንኛውም ጊዜ በ መገለጫ አርትዕ ውስጥ ማሰናከል ይችላሉ።",
+  },
+  zu: {
+    title: "Vumela amanye amalungu e-Inclura angene ngemvume ukuba athole iphrofayela yami",
+    description: "Uma inikwe amandla, igama lakho, isithombe sephrofayela, indawo, isigaba kanye ne-bio kungavela ekusesheni kwamalungu, imiyalezo kanye nokutholwa komphakathi. Ungakuvala lokhu nganoma yisiphi isikhathi ku-Hlela iphrofayela.",
+  },
 };
 
 export function getMemberDirectoryConsentCopy(languageCode) {

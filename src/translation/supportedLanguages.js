@@ -192,6 +192,14 @@ export const SUPPORTED_LANGUAGES = [
     rtl: false,
   },
   {
+    code: "pcm",
+    name: "Nigerian Pidgin",
+    nativeName: "Naijá",
+    voice: false,
+    speech: false,
+    rtl: false,
+  },
+  {
     code: "am",
     name: "Amharic",
     nativeName: "አማርኛ",
