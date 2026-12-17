@@ -8,16 +8,21 @@ function Logo() {
       }}
     >
       <img
-        src="/logo.png"
-        alt="Inclura Logo"
+        src="/logo-icon.svg"
+        alt=""
+        width="48"
+        height="48"
+        decoding="async"
         style={{
           width: "48px",
           height: "48px",
           borderRadius: "14px",
+          objectFit: "cover",
+          flexShrink: 0,
         }}
       />
 
-      <h1
+      <span
         style={{
           color: "#38bdf8",
           fontSize: "42px",
@@ -26,7 +31,7 @@ function Logo() {
         }}
       >
         Inclura
-      </h1>
+      </span>
     </div>
   );
 }
