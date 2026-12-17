@@ -12,6 +12,7 @@ import {
   startAfter,
 } from "firebase/firestore";
 import { auth, db } from "../firebase";
+import { useAuth } from "../context/AuthContext";
 import Icon from "./Icon";
 import FollowButton from "./FollowButton";
 
@@ -20,6 +21,7 @@ const DISPLAY_SIZE = 8;
 
 function CommunityHighlights() {
   const { t } = useTranslation();
+  const { user, loading: authLoading } = useAuth();
   const [members, setMembers] = useState([]);
   const [loading, setLoading] = useState(true);
   const [loadingMore, setLoadingMore] = useState(false);
@@ -31,8 +33,8 @@ function CommunityHighlights() {
   const [displayOffset, setDisplayOffset] = useState(0);
 
   const fetchPage = useCallback(async (reset = false) => {
-    const user = auth.currentUser;
-    if (!user) {
+    const activeUser = user || auth.currentUser;
+    if (!activeUser) {
       setLoading(false);
       setHasMore(false);
       return;
@@ -50,7 +52,7 @@ function CommunityHighlights() {
     try {
       let profileFollowing = following;
       if (reset) {
-        const profile = await getDoc(doc(db, "users", user.uid));
+        const profile = await getDoc(doc(db, "users", activeUser.uid));
         const data = profile.exists() ? profile.data() : {};
         profileFollowing = Array.isArray(data.following) ? data.following : [];
         setFollowing(profileFollowing);
@@ -68,7 +70,16 @@ function CommunityHighlights() {
         ? query(directory, limit(PAGE_SIZE))
         : query(directory, startAfter(cursor), limit(PAGE_SIZE));
 
-      const snapshot = await getDocs(pageQuery);
+      let snapshot;
+      try {
+        snapshot = await getDocs(pageQuery);
+      } catch (firstError) {
+        // Transient mobile/network failures should not show the error panel
+        // immediately. Permission errors are not retried.
+        if (String(firstError?.code || "") === "permission-denied") throw firstError;
+        await new Promise((resolve) => window.setTimeout(resolve, 600));
+        snapshot = await getDocs(pageQuery);
+      }
       if (!snapshot.size) {
         setHasMore(false);
         return;
@@ -76,7 +87,7 @@ function CommunityHighlights() {
 
       const alreadySeen = new Set(reset ? [] : seenIds);
       const nextSeen = [...(reset ? [] : seenIds)];
-      const excluded = new Set([user.uid, ...profileFollowing]);
+      const excluded = new Set([activeUser.uid, ...profileFollowing]);
       const nextMembers = [];
       snapshot.docs.forEach((memberDoc) => {
         if (alreadySeen.has(memberDoc.id)) return;
@@ -108,11 +119,21 @@ function CommunityHighlights() {
       setLoading(false);
       setLoadingMore(false);
     }
-  }, [cursor, following, seenIds]);
+  }, [cursor, following, seenIds, user]);
 
   useEffect(() => {
+    if (authLoading) return;
+    if (!user) {
+      setMembers([]);
+      setLoading(false);
+      setHasMore(false);
+      setLoadError(false);
+      return;
+    }
     fetchPage(true);
-  }, []); // Initial bounded page; more pages are fetched only on request.
+    // Initial bounded page after auth is ready; more pages are fetched only on request.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [authLoading, user?.uid]);
 
   const featuredMembers = members.slice(displayOffset, displayOffset + DISPLAY_SIZE);
 

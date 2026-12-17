@@ -13,6 +13,7 @@ import {
   where,
 } from "firebase/firestore";
 import { auth, db } from "../firebase";
+import { useAuth } from "../context/AuthContext";
 import FollowButton from "./FollowButton";
 import Icon from "./Icon";
 
@@ -69,8 +70,27 @@ function getPostTopics(post) {
   return [...topics];
 }
 
+// A bounded fallback keeps the panel working when legacy posts lack
+// createdAt ordering or the ordered query fails.
+async function loadRecentPostSummaries() {
+  try {
+    return await getDocs(query(
+      collection(db, "posts"),
+      orderBy("createdAt", "desc"),
+      limit(100)
+    ));
+  } catch (orderedError) {
+    console.warn("Community activity ordered query fallback:", orderedError);
+    return getDocs(query(
+      collection(db, "posts"),
+      limit(100)
+    ));
+  }
+}
+
 function Rightbar() {
   const { t } = useTranslation();
+  const { user, loading: authLoading } = useAuth();
   const [posts, setPosts] = useState([]);
   const [following, setFollowing] = useState([]);
   const [members, setMembers] = useState([]);
@@ -80,25 +100,37 @@ function Rightbar() {
   const [postsError, setPostsError] = useState(false);
   const [membersError, setMembersError] = useState(false);
   const [currentProfile, setCurrentProfile] = useState({});
+  const [reloadToken, setReloadToken] = useState(0);
 
   useEffect(() => {
     let active = true;
-    const user = auth.currentUser;
+
+    // Wait for Firebase to restore the session so the panels do not lock into
+    // an empty state on a page refresh.
+    if (authLoading) return undefined;
 
     if (!user) {
+      setPosts([]);
+      setMembers([]);
+      setMutualMembers([]);
+      setFollowing([]);
+      setCurrentProfile({});
+      setPostsError(false);
+      setMembersError(false);
       setPostsLoading(false);
       setMembersLoading(false);
       return undefined;
     }
 
+    setPostsLoading(true);
+    setMembersLoading(true);
+    setPostsError(false);
+    setMembersError(false);
+
     // One bounded read per dataset avoids keeping three live Firestore
     // listeners mounted throughout the social feed.
     async function loadCommunityPanels() {
-      const postsTask = getDocs(query(
-        collection(db, "posts"),
-        orderBy("createdAt", "desc"),
-        limit(100)
-      )).then((snapshot) => {
+      const postsTask = loadRecentPostSummaries().then((snapshot) => {
         if (!active) return;
         setPosts(snapshot.docs.map((postDoc) => ({
           id: postDoc.id,
@@ -180,7 +212,7 @@ function Rightbar() {
     return () => {
       active = false;
     };
-  }, []);
+  }, [authLoading, user?.uid, reloadToken]);
 
   const trendingTopics = useMemo(() => {
     const counts = new Map();
@@ -197,7 +229,7 @@ function Rightbar() {
   }, [posts]);
 
   const suggestedPeople = useMemo(() => {
-    const currentUid = auth.currentUser?.uid;
+    const currentUid = user?.uid || auth.currentUser?.uid;
     const excluded = new Set([currentUid, ...following]);
     const ownCategory = typeof currentProfile.category === "string"
       ? currentProfile.category.trim().toLowerCase()
@@ -245,7 +277,7 @@ function Rightbar() {
       })
       .sort((a, b) => b.score - a.score)
       .slice(0, 3);
-  }, [members, mutualMembers, following, currentProfile]);
+  }, [members, mutualMembers, following, currentProfile, user?.uid]);
 
   const panel = {
     background: "#0f172a",
@@ -255,6 +287,16 @@ function Rightbar() {
     border: "1px solid #1e293b",
     color: "white",
   };
+
+  const retryButton = (
+    <button
+      type="button"
+      onClick={() => setReloadToken((value) => value + 1)}
+      style={{ marginTop: "8px", minHeight: "40px", padding: "8px 14px", borderRadius: "10px", border: "1px solid #475569", background: "#1e293b", color: "#fff", cursor: "pointer" }}
+    >
+      {t("retry", { defaultValue: "Retry" })}
+    </button>
+  );
 
   return (
     <aside
@@ -274,6 +316,11 @@ function Rightbar() {
         </h3>
         {postsLoading ? (
           <p role="status">{t("loading")}</p>
+        ) : postsError ? (
+          <div>
+            <p role="alert" style={mutedStyle}>{t("error")}</p>
+            {retryButton}
+          </div>
         ) : trendingTopics.length > 0 ? (
           <ul aria-label={t("communityTrending")} style={listStyle}>
             {trendingTopics.map(({ topic, count }) => (
@@ -285,7 +332,7 @@ function Rightbar() {
           </ul>
         ) : (
           <p style={mutedStyle}>
-            {postsError ? t("error") : t("noResults")}
+            {t("noResults")}
           </p>
         )}
       </section>
@@ -299,6 +346,11 @@ function Rightbar() {
         </h3>
         {membersLoading ? (
           <p role="status">{t("loading")}</p>
+        ) : membersError ? (
+          <div>
+            <p role="alert" style={mutedStyle}>{t("error")}</p>
+            {retryButton}
+          </div>
         ) : suggestedPeople.length > 0 ? (
           <ul aria-label={t("communitySuggestedConnections")} style={listStyle}>
             {suggestedPeople.map((person) => (
@@ -331,7 +383,7 @@ function Rightbar() {
           </ul>
         ) : (
           <p style={mutedStyle}>
-            {membersError ? t("error") : t("noResults")}
+            {t("noResults")}
           </p>
         )}
       </section>
