@@ -95,12 +95,13 @@ export async function getPendingAdvertisingBankTransfer(campaignId) {
   return result;
 }
 
-export async function resumeAdvertisingCardCheckout(campaignId) {
+export async function resumeAdvertisingCardCheckout(campaignId, { closed = false } = {}) {
   const user = auth.currentUser;
   if (!user) throw new Error("Please sign in again to retrieve your reserved card checkout.");
   const token = await user.getIdToken();
   const apiUrl = await getIFSEApiUrl();
-  const response = await fetch(`${apiUrl}/api/advertising-packages/card/resume/${encodeURIComponent(campaignId)}`, {
+  const closedQuery = closed ? "?closed=1" : "";
+  const response = await fetch(`${apiUrl}/api/advertising-packages/card/resume/${encodeURIComponent(campaignId)}${closedQuery}`, {
     method: "GET",
     headers: { Authorization: `Bearer ${token}` },
     cache: "no-store",

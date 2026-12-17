@@ -61,14 +61,14 @@ function fixedPackage(packageId) {
   return selected;
 }
 
-async function lookupFlutterwaveCheckoutOutcome({ fetchImpl, txRef, checkout, lockedTxRef, now = new Date() }) {
+async function lookupFlutterwaveCheckoutOutcome({ fetchImpl, txRef, checkout, lockedTxRef, now = new Date(), cardSessionClosed = false }) {
   const providerOutcome = await lookupProviderCheckoutOutcome({ fetchImpl, txRef, checkout, now });
   if (providerOutcome.outcome !== "not_found") return providerOutcome;
 
   const confirmedEmpty = providerOutcome.providerTransactionListConfirmedEmpty === true &&
     providerOutcome.providerLookupEndpoint === "verify_by_reference+transactions";
   const decision = noTransactionRetirementDecision({
-    checkout, activeLock: txRef === lockedTxRef, now, confirmedEmpty,
+    checkout, activeLock: txRef === lockedTxRef, now, confirmedEmpty, cardSessionClosed,
   });
   const transferFlags = {
     ...(checkout.transfer ? { transferExpired: isTemporaryTransferExpired(checkout, now) } : {}),
@@ -118,11 +118,11 @@ async function lookupFlutterwaveCheckoutOutcome({ fetchImpl, txRef, checkout, lo
 }
 
 function retirementReconciliationStatus(rule) {
-  if (rule === "expired_transfer_no_transaction_after_72h") return "provider_confirmed_expired_no_transaction";
-  if (rule === "uninitialized_bank_transfer_no_transaction_after_24h") return "uninitialized_checkout_no_provider_transaction";
-  if (rule === "legacy_active_checkout_no_transaction_after_24h") return "legacy_active_checkout_no_provider_transaction";
-  if (rule === "card_initialization_failed_no_transaction_after_24h") return "card_initialization_failed_no_provider_transaction";
-  if (rule === "card_session_abandoned_no_transaction_after_24h") return "card_session_abandoned_no_provider_transaction";
+  if (["expired_transfer_no_transaction_after_grace", "expired_transfer_no_transaction_after_72h"].includes(rule)) return "provider_confirmed_expired_no_transaction";
+  if (["uninitialized_bank_transfer_no_transaction_after_grace", "uninitialized_bank_transfer_no_transaction_after_24h"].includes(rule)) return "uninitialized_checkout_no_provider_transaction";
+  if (["legacy_active_checkout_no_transaction_after_grace", "legacy_active_checkout_no_transaction_after_24h"].includes(rule)) return "legacy_active_checkout_no_provider_transaction";
+  if (["card_initialization_failed_no_transaction", "card_initialization_failed_no_transaction_after_24h"].includes(rule)) return "card_initialization_failed_no_provider_transaction";
+  if (["card_session_abandoned_no_transaction", "card_session_abandoned_no_transaction_after_24h"].includes(rule)) return "card_session_abandoned_no_provider_transaction";
   return "provider_confirmed_failed";
 }
 
@@ -158,7 +158,7 @@ async function retireLockedCheckout({
         currentCampaign.data()?.paymentStatus !== "pending" ||
         !currentCheckout.exists || currentCheckout.data()?.userId !== userId ||
         currentCheckout.data()?.campaignId !== campaignId ||
-        !["pending", "initialization_failed"].includes(currentCheckout.data()?.paymentStatus) ||
+        !["pending", "initialization_failed", "failed", "void"].includes(currentCheckout.data()?.paymentStatus) ||
         !currentLock.exists || currentLock.data()?.paymentStatus !== "pending" ||
         String(currentLock.data()?.txRef || "") !== txRef) return;
     const transferExpiredNow = Boolean(checkout.transfer && isTemporaryTransferExpired(checkout, now));
@@ -523,8 +523,8 @@ router.get("/bank-transfer/resume/:campaignId", limitPaymentVerification, async 
           campaignId, userId: decoded.uid, txRef, checkout, outcome, now,
         });
         if (retired) {
-          const noTransaction = outcome.retirementRule === "expired_transfer_no_transaction_after_72h" ||
-            outcome.retirementRule === "uninitialized_bank_transfer_no_transaction_after_24h";
+          const noTransaction = ["expired_transfer_no_transaction_after_grace", "uninitialized_bank_transfer_no_transaction_after_grace",
+            "expired_transfer_no_transaction_after_72h", "uninitialized_bank_transfer_no_transaction_after_24h"].includes(outcome.retirementRule);
           return res.status(200).json({
             success: true, pending: false, lockReleased: true, lockRetained: false,
             retired: true, ...(transferExpired ? { transferExpired: true, transferExpiredAt } : {}),
@@ -750,6 +750,7 @@ router.get("/card/resume/:campaignId", limitPaymentVerification, async (req, res
         message: "The reserved checkout does not match this campaign's current payment details. Inclura support must reconcile it before retrying." });
     }
     const now = new Date();
+    const cardSessionClosed = String(req.query?.closed || "") === "1";
     const checkoutRef = db.collection("advertisingPackageCheckouts").doc(txRef);
     const lockRef = db.collection("advertisingPackageCheckoutLocks").doc(campaignId);
     const reconcileWithProvider = async (baseBody) => {
@@ -760,16 +761,18 @@ router.get("/card/resume/:campaignId", limitPaymentVerification, async (req, res
           message: "A checkout is reserved, but Flutterwave verification is unavailable. The reservation remains protected. Do not create another payment.",
         });
       }
-      const outcome = await lookupFlutterwaveCheckoutOutcome({ fetchImpl, txRef, checkout, lockedTxRef: txRef, now });
+      const outcome = await lookupFlutterwaveCheckoutOutcome({ fetchImpl, txRef, checkout, lockedTxRef: txRef, now, cardSessionClosed });
       if (outcome.outcome === "terminal_failed") {
         const retired = await retireLockedCheckout({
           db, campaignRef: db.collection("advertisements").doc(campaignId), checkoutRef, lockRef,
           campaignId, userId: decoded.uid, txRef, checkout, outcome, now,
         });
         if (retired) {
-          const noTransaction = ["expired_transfer_no_transaction_after_72h", "uninitialized_bank_transfer_no_transaction_after_24h",
-            "legacy_active_checkout_no_transaction_after_24h", "card_initialization_failed_no_transaction_after_24h",
-            "card_session_abandoned_no_transaction_after_24h"].includes(outcome.retirementRule);
+          const noTransaction = ["expired_transfer_no_transaction_after_grace", "uninitialized_bank_transfer_no_transaction_after_grace",
+            "legacy_active_checkout_no_transaction_after_grace", "card_initialization_failed_no_transaction",
+            "card_session_abandoned_no_transaction", "expired_transfer_no_transaction_after_72h",
+            "uninitialized_bank_transfer_no_transaction_after_24h", "legacy_active_checkout_no_transaction_after_24h",
+            "card_initialization_failed_no_transaction_after_24h", "card_session_abandoned_no_transaction_after_24h"].includes(outcome.retirementRule);
           return res.status(200).json({
             success: true, pending: false, lockReleased: true, lockRetained: false, retired: true,
             txRef, campaignId, providerStatus: outcome.providerStatus,
@@ -818,7 +821,7 @@ router.get("/card/resume/:campaignId", limitPaymentVerification, async (req, res
       try { hostedUrl = new URL(String(checkout.hostedCheckoutUrl || "")); } catch { hostedUrl = null; }
       const sessionEnd = cardHostedSessionEndsAt(checkout);
       const sessionActive = Boolean(sessionEnd && now.getTime() < sessionEnd.getTime()) && checkout.paymentStatus === "pending";
-      if (hostedUrl?.protocol === "https:" && hostedUrl.hostname === "checkout.flutterwave.com" && sessionActive) {
+      if (!cardSessionClosed && hostedUrl?.protocol === "https:" && hostedUrl.hostname === "checkout.flutterwave.com" && sessionActive) {
         return res.status(200).json({ success: true, pending: true, paymentMethod: "card",
           txRef, checkoutUrl: hostedUrl.toString(), message: "Your existing Flutterwave card checkout is ready to resume." });
       }
@@ -897,9 +900,10 @@ router.post("/card/initialize", limitPaymentVerification, async (req, res) => {
     });
 
     const appBaseUrl = String(process.env.INCLURA_APP_URL || "https://inclura-web.pages.dev").replace(/\/$/, "");
+    // Keep the return URL free of query parameters. Flutterwave appends its own
+    // status, tx_ref and transaction_id parameters, and the dashboard can match
+    // the checkout from tx_ref without risking a malformed merged query string.
     const redirectUrl = new URL("/advertiser-dashboard", appBaseUrl);
-    redirectUrl.searchParams.set("advertisingPayment", "1");
-    redirectUrl.searchParams.set("campaignId", campaignId);
     let providerResponse;
     let providerResult = {};
     try {
@@ -1113,20 +1117,21 @@ router.post("/reconcile-checkouts", limitPaymentVerification, async (req, res) =
     const expiredPending = expiredOutcomes.some((item) => item.outcome === "pending");
     const expiredTerminal = expiredOutcomes.some((item) => item.outcome === "terminal_failed");
     const expiredNoTransaction = diagnosticOutcomes.some((item) =>
-      item.retirementRule === "expired_transfer_no_transaction_after_72h");
+      ["expired_transfer_no_transaction_after_grace", "expired_transfer_no_transaction_after_72h"].includes(item.retirementRule));
     const uninitializedNoTransaction = diagnosticOutcomes.some((item) =>
-      item.retirementRule === "uninitialized_bank_transfer_no_transaction_after_24h");
+      ["uninitialized_bank_transfer_no_transaction_after_grace", "uninitialized_bank_transfer_no_transaction_after_24h"].includes(item.retirementRule));
     const otherNoTransaction = diagnosticOutcomes.some((item) =>
-      ["card_initialization_failed_no_transaction_after_24h", "card_session_abandoned_no_transaction_after_24h",
-        "legacy_active_checkout_no_transaction_after_24h"].includes(item.retirementRule));
+      ["card_initialization_failed_no_transaction", "card_session_abandoned_no_transaction",
+        "legacy_active_checkout_no_transaction_after_grace", "card_initialization_failed_no_transaction_after_24h",
+        "card_session_abandoned_no_transaction_after_24h", "legacy_active_checkout_no_transaction_after_24h"].includes(item.retirementRule));
     return res.status(200).json({
       success: true, reconciled: true, outcomes: diagnosticOutcomes, lockReleased,
       lockRetained: lockSnapshot.exists && !lockReleased,
       message: lockReleased
         ? expiredNoTransaction
-          ? "The temporary transfer account expired. After the 72-hour post-expiry window, Flutterwave's reference lookup and complete transaction search found no transaction. The unpaid reservation was released; the campaign remains unpaid. Request a fresh transfer quote."
+          ? "The temporary transfer account expired. After the short safety window, Flutterwave's reference lookup and complete transaction search found no transaction. The unpaid reservation was released; the campaign remains unpaid. Request a fresh transfer quote."
           : uninitializedNoTransaction
-            ? "The uninitialized checkout never received usable bank details. After 24 hours, Flutterwave's reference lookup and complete transaction search found no transaction. The unpaid reservation was released; the campaign remains unpaid. Request a fresh transfer quote."
+            ? "The uninitialized checkout never received usable bank details. Flutterwave's reference lookup and complete transaction search found no transaction. The unpaid reservation was released; the campaign remains unpaid. Request a fresh transfer quote."
             : otherNoTransaction
               ? "Flutterwave's reference lookup and complete transaction search found no transaction after the safety window. The unpaid reservation was released and remains recorded for late-settlement review; the campaign remains unpaid."
               : expiredTerminal

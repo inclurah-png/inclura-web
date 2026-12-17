@@ -453,13 +453,13 @@ test("reconciliation retires an old active legacy lock after both provider check
   assert.equal(reconciliation.body.lockReleased, true);
   assert.equal(reconciliation.body.lockRetained, false);
   assert.equal(reconciliation.body.outcomes[0].outcome, "terminal_failed");
-  assert.equal(reconciliation.body.outcomes[0].retirementRule, "legacy_active_checkout_no_transaction_after_24h");
+  assert.equal(reconciliation.body.outcomes[0].retirementRule, "legacy_active_checkout_no_transaction_after_grace");
   assert.equal(reconciliation.body.outcomes[0].activeLockReferenceMatches, true);
   assert.equal(h.world.listTransactionCalls, 1);
   assert.equal(h.get(`advertisingPackageCheckoutLocks/${campaignId}`), undefined);
   const retired = h.get(`advertisingPackageCheckouts/${txRef}`);
   assert.equal(retired.paymentStatus, "failed");
-  assert.equal(retired.retirementRule, "legacy_active_checkout_no_transaction_after_24h");
+  assert.equal(retired.retirementRule, "legacy_active_checkout_no_transaction_after_grace");
   assert.equal(retired.lateSettlementWatch, true);
   assert.ok(retired.retiredAt);
   assert.equal(h.get(`advertisements/${campaignId}`).paymentStatus, "pending");
@@ -471,7 +471,7 @@ test("reconciliation keeps a recent active legacy lock while provider checks fin
   h.put(`advertisingPackageCheckouts/${txRef}`, {
     txRef, campaignId, packageId: "small", userId: uid, customerEmail: email,
     amount: 49, currency: "USD", paymentStatus: "pending", gateway: "flutterwave",
-    createdAt: new Date(Date.now() - 60 * 60 * 1000),
+    createdAt: new Date(Date.now() - 60 * 1000),
   });
   h.world.provider.verifyByReference = () => okJson({ status: "error", message: "No transaction was found for this id" }, 400);
 
@@ -489,7 +489,7 @@ test("reconciliation does not retire a recent legacy client checkout", async (t)
   const h = await createHarness();
   t.after(() => h.close());
   h.put(`advertisingPackageCheckouts/${legacyRef}`, {
-    ...legacyCheckout(), createdAt: new Date(Date.now() - 60 * 60 * 1000),
+    ...legacyCheckout(), createdAt: new Date(Date.now() - 60 * 1000),
   });
   h.world.provider.verifyByReference = (referenceValue) => referenceValue === txRef
     ? okJson({ status: "success", data: { id: 12345, tx_ref: referenceValue, status: "failed", amount: 73500, currency: "NGN", customer: { email } } })
@@ -1343,14 +1343,14 @@ test("expired transfer with empty paginated provider searches retires after 72 h
   assert.equal(resume.body.pending, false);
   assert.equal(resume.body.lockReleased, true);
   assert.equal(resume.body.retired, true);
-  assert.equal(resume.body.retirementRule, "expired_transfer_no_transaction_after_72h");
+  assert.equal(resume.body.retirementRule, "expired_transfer_no_transaction_after_grace");
   assert.equal(resume.body.transfer, undefined, "expired bank details are never returned");
   assert.deepEqual(h.world.listTransactionPages, ["1", "2"]);
   assert.equal(h.world.verifyReferenceCalls, 1);
   assert.equal(h.world.chargeCalls, 0);
   const checkout = h.get(`advertisingPackageCheckouts/${txRef}`);
   assert.equal(checkout.paymentStatus, "failed");
-  assert.equal(checkout.retirementRule, "expired_transfer_no_transaction_after_72h");
+  assert.equal(checkout.retirementRule, "expired_transfer_no_transaction_after_grace");
   assert.equal(checkout.reconciliationStatus, "provider_confirmed_expired_no_transaction");
   assert.equal(checkout.lateSettlementWatch, true);
   assert.ok(checkout.retiredAt);
@@ -1369,10 +1369,10 @@ test("expired transfer with empty paginated provider searches retires after 72 h
   assert.equal(h.world.chargeCalls, 1);
 });
 
-test("expired transfer account with no provider transaction is not retired before the 72-hour post-expiry window", async (t) => {
+test("expired transfer account with no provider transaction is not retired before the short post-expiry safety window", async (t) => {
   const h = await createHarness();
   t.after(() => h.close());
-  const expiry = new Date(Date.now() - 60 * 60 * 1000);
+  const expiry = new Date(Date.now() - 2 * 60 * 1000);
   h.seed({ checkout: { transfer: expiredTransfer(expiry) } });
   h.world.provider.verifyByReference = () => okJson({ status: "error", message: "No transaction was found for this id" }, 400);
 
@@ -1384,8 +1384,8 @@ test("expired transfer account with no provider transaction is not retired befor
   assert.equal(resume.body.reasonCode, "provider_reference_not_found");
   assert.equal(resume.body.transferExpired, true);
   assert.equal(resume.body.transfer, undefined);
-  assert.ok(resume.body.retirementEligibleAt, "the 72-hour post-expiry time is reported");
-  assert.equal(resume.body.retirementRule, "expired_transfer_no_transaction_after_72h");
+  assert.ok(resume.body.retirementEligibleAt, "the post-expiry safety time is reported");
+  assert.equal(resume.body.retirementRule, "expired_transfer_no_transaction_after_grace");
   assert.equal(h.world.listTransactionCalls, 1);
   assert.equal(h.world.chargeCalls, 0);
   assert.equal(h.get(`advertisingPackageCheckoutLocks/${campaignId}`).paymentStatus, "pending");
@@ -1560,7 +1560,7 @@ test("old uninitialized bank-transfer checkout retires after 24 hours when provi
   assert.equal(reconciliation.body.lockRetained, false);
   const outcome = reconciliation.body.outcomes[0];
   assert.equal(outcome.outcome, "terminal_failed");
-  assert.equal(outcome.retirementRule, "uninitialized_bank_transfer_no_transaction_after_24h");
+  assert.equal(outcome.retirementRule, "uninitialized_bank_transfer_no_transaction_after_grace");
   assert.equal(h.world.listTransactionCalls, 1);
   assert.equal(h.world.chargeCalls, 0);
   assert.equal(h.get(`advertisingPackageCheckoutLocks/${campaignId}`), undefined);
@@ -1579,7 +1579,7 @@ test("recent uninitialized bank-transfer checkout stays locked even when provide
     checkout: {
       paymentStatus: "initialization_failed",
       transfer: undefined,
-      createdAt: new Date(Date.now() - 60 * 60 * 1000),
+      createdAt: new Date(Date.now() - 60 * 1000),
     },
   });
   h.world.provider.verifyByReference = () => okJson({ status: "error", message: "No transaction was found for this id" }, 400);
@@ -1717,7 +1717,7 @@ test("abandoned card session with empty provider checks retires, then a fresh ca
   assert.equal(resume.body.pending, false);
   assert.equal(resume.body.lockReleased, true);
   assert.equal(resume.body.retired, true);
-  assert.equal(resume.body.retirementRule, "card_session_abandoned_no_transaction_after_24h");
+  assert.equal(resume.body.retirementRule, "card_session_abandoned_no_transaction");
   assert.equal(h.world.verifyReferenceCalls, 1);
   assert.equal(h.world.listTransactionCalls, 1);
   assert.equal(h.world.cardInitializeCalls, 0);
@@ -1768,6 +1768,27 @@ test("an active card session resumes its hosted link without provider lookup or 
   assert.equal(h.world.verifyReferenceCalls, 0);
   assert.equal(h.world.cardInitializeCalls, 0);
   assert.equal(h.get(`advertisingPackageCheckoutLocks/${campaignId}`).txRef, activeRef);
+});
+
+test("a cancelled Flutterwave return releases an otherwise active card session after an empty provider check", async (t) => {
+  const h = await createHarness();
+  t.after(() => h.close());
+  h.seed({ checkout: false, lock: false, campaign: { pendingBankTransferTxRef: null } });
+  const activeRef = "INCLURA_CARD_CANCELLED_12345";
+  const fiveMinutesAgo = new Date(Date.now() - 5 * 60 * 1000);
+  seedCardCheckout(h, activeRef, { createdAt: fiveMinutesAgo, hostedCheckoutCreatedAt: fiveMinutesAgo });
+  h.world.provider.verifyByReference = () => okJson({ status: "error", message: "No transaction was found for this id" }, 400);
+
+  const closed = await h.request(`/card/resume/${campaignId}?closed=1`, { method: "GET" });
+  assert.equal(closed.status, 200);
+  assert.equal(closed.body.pending, false);
+  assert.equal(closed.body.lockReleased, true);
+  assert.equal(closed.body.retirementRule, "card_session_abandoned_no_transaction");
+  assert.equal(h.world.verifyReferenceCalls, 1);
+  assert.equal(h.world.listTransactionCalls, 1);
+  assert.equal(h.get(`advertisingPackageCheckoutLocks/${campaignId}`), undefined);
+  assert.equal(h.get(`advertisingPackageCheckouts/${activeRef}`).paymentStatus, "failed");
+  assert.equal(h.get(`advertisements/${campaignId}`).paymentStatus, "pending");
 });
 
 test("an old card session stays locked when Flutterwave reports it pending", async (t) => {
@@ -1849,10 +1870,10 @@ test("an old card session with a provider-confirmed payment activates once, issu
   assert.equal(receipts.length, 0, "receipts are projected from the single verified payment, not duplicated");
 });
 
-test("failed card initialization without a hosted link retires only after 24 hours and both provider checks are empty", async (t) => {
-  for (const [label, createdAt, shouldRetire] of [
-    ["old", new Date(Date.now() - 3 * 24 * 60 * 60 * 1000), true],
-    ["recent", new Date(Date.now() - 60 * 60 * 1000), false],
+test("failed card initialization without a hosted link retires immediately when both provider checks are empty", async (t) => {
+  for (const [label, createdAt] of [
+    ["old", new Date(Date.now() - 3 * 24 * 60 * 60 * 1000)],
+    ["recent", new Date(Date.now() - 60 * 1000)],
   ]) {
     const h = await createHarness();
     try {
@@ -1866,22 +1887,13 @@ test("failed card initialization without a hosted link retires only after 24 hou
 
       const resume = await h.request(`/card/resume/${campaignId}`, { method: "GET" });
       assert.equal(resume.status, 200, label);
-      if (shouldRetire) {
-        assert.equal(resume.body.pending, false, label);
-        assert.equal(resume.body.lockReleased, true, label);
-        assert.equal(resume.body.retirementRule, "card_initialization_failed_no_transaction_after_24h", label);
-        const checkout = h.get(`advertisingPackageCheckouts/${ref}`);
-        assert.equal(checkout.paymentStatus, "failed", label);
-        assert.equal(checkout.lateSettlementWatch, true, label);
-        assert.equal(h.get(`advertisingPackageCheckoutLocks/${campaignId}`), undefined, label);
-      } else {
-        assert.equal(resume.body.pending, true, label);
-        assert.equal(resume.body.needsReconciliation, true, label);
-        assert.equal(resume.body.outcome, "unknown", label);
-        assert.ok(resume.body.retirementEligibleAt, label);
-        assert.equal(h.get(`advertisingPackageCheckoutLocks/${campaignId}`).txRef, ref, label);
-        assert.equal(h.get(`advertisingPackageCheckouts/${ref}`).paymentStatus, "initialization_failed", label);
-      }
+      assert.equal(resume.body.pending, false, label);
+      assert.equal(resume.body.lockReleased, true, label);
+      assert.equal(resume.body.retirementRule, "card_initialization_failed_no_transaction", label);
+      const checkout = h.get(`advertisingPackageCheckouts/${ref}`);
+      assert.equal(checkout.paymentStatus, "failed", label);
+      assert.equal(checkout.lateSettlementWatch, true, label);
+      assert.equal(h.get(`advertisingPackageCheckoutLocks/${campaignId}`), undefined, label);
       assert.equal(h.get(`advertisements/${campaignId}`).paymentStatus, "pending", label);
       assert.equal(h.world.cardInitializeCalls, 0, label);
     } finally {
@@ -1890,11 +1902,17 @@ test("failed card initialization without a hosted link retires only after 24 hou
   }
 });
 
-test("failed card initialization keeps the lock and blocks an immediate retry charge", async (t) => {
+test("failed card initialization releases the lock after an empty provider check and allows a fresh retry", async (t) => {
   const h = await createHarness();
   t.after(() => h.close());
   h.seed({ checkout: false, lock: false, campaign: { pendingBankTransferTxRef: null } });
-  h.world.provider.cardInitialize = () => okJson({ status: "error", message: "Provider unavailable" }, 500);
+  let cardInitAttempts = 0;
+  h.world.provider.cardInitialize = (body) => {
+    cardInitAttempts += 1;
+    return cardInitAttempts === 1
+      ? okJson({ status: "error", message: "Provider unavailable" }, 500)
+      : okJson({ status: "success", data: { link: `https://checkout.flutterwave.com/v3/hosted/pay/${body.tx_ref}` } });
+  };
   h.world.provider.verifyByReference = () => okJson({ status: "error", message: "No transaction was found for this id" }, 400);
   const ref = "INCLURA_CARD_INIT_FAIL_12345";
 
@@ -1908,16 +1926,27 @@ test("failed card initialization keeps the lock and blocks an immediate retry ch
   assert.equal(h.get(`advertisingPackageCheckouts/${ref}`).paymentStatus, "initialization_failed");
   assert.equal(h.get(`advertisements/${campaignId}`).paymentStatus, "pending");
 
+  const retryBeforeRelease = await h.request("/card/initialize", {
+    body: { campaignId, packageId: "small", txRef: "INCLURA_CARD_INIT_RETRY_12345" },
+  });
+  assert.equal(retryBeforeRelease.status, 409);
+  assert.equal(h.world.cardInitializeCalls, 1);
+
+  const resume = await h.request(`/card/resume/${campaignId}`, { method: "GET" });
+  assert.equal(resume.status, 200);
+  assert.equal(resume.body.pending, false);
+  assert.equal(resume.body.lockReleased, true);
+  assert.equal(resume.body.retirementRule, "card_initialization_failed_no_transaction");
+  assert.equal(h.get(`advertisingPackageCheckoutLocks/${campaignId}`), undefined);
+
   const retry = await h.request("/card/initialize", {
     body: { campaignId, packageId: "small", txRef: "INCLURA_CARD_INIT_RETRY_12345" },
   });
-  assert.equal(retry.status, 409);
-  assert.equal(h.world.cardInitializeCalls, 1);
-  const resume = await h.request(`/card/resume/${campaignId}`, { method: "GET" });
-  assert.equal(resume.status, 200);
-  assert.equal(resume.body.pending, true);
-  assert.equal(resume.body.needsReconciliation, true);
+  assert.equal(retry.status, 200);
+  assert.match(retry.body.checkoutUrl, /checkout\.flutterwave\.com/);
+  assert.equal(h.world.cardInitializeCalls, 2);
   assert.equal(h.get(`advertisements/${campaignId}`).status, "awaiting_payment");
+  assert.equal(h.get(`advertisements/${campaignId}`).paymentStatus, "pending");
 });
 
 test("an expired legacy bank-transfer lock releases through card resume and a fresh card checkout initializes", async (t) => {
@@ -1932,7 +1961,7 @@ test("an expired legacy bank-transfer lock releases through card resume and a fr
   assert.equal(released.body.pending, false);
   assert.equal(released.body.lockReleased, true);
   assert.equal(released.body.retired, true);
-  assert.equal(released.body.retirementRule, "expired_transfer_no_transaction_after_72h");
+  assert.equal(released.body.retirementRule, "expired_transfer_no_transaction_after_grace");
   assert.equal(h.world.chargeCalls, 0);
   assert.equal(h.world.cardInitializeCalls, 0);
   assert.equal(h.get(`advertisingPackageCheckoutLocks/${campaignId}`), undefined);
@@ -1984,7 +2013,7 @@ test("a late old-reference payment after a replacement card payment is recorded 
     amount: 49, currency: "USD", gatewayAmount: 73500, gatewayCurrency: "NGN",
     packagePriceUsd: 49, fxRate: 1500, providerFeeNgn: 1500, totalAmountNgn: 75000,
     paymentMethod: "bank_transfer", paymentStatus: "failed", gateway: "flutterwave",
-    retirementRule: "expired_transfer_no_transaction_after_72h", lateSettlementWatch: true,
+    retirementRule: "expired_transfer_no_transaction_after_grace", lateSettlementWatch: true,
     retiredAt: new Date(Date.now() - 60_000), createdAt: new Date(Date.now() - 5 * 24 * 60 * 60 * 1000),
   });
   seedCardCheckout(h, newRef, { createdAt: new Date(Date.now() - 5 * 60 * 1000), hostedCheckoutCreatedAt: new Date(Date.now() - 5 * 60 * 1000) });
@@ -2047,7 +2076,7 @@ test("a late old-reference payment while a replacement card lock is pending is r
     amount: 49, currency: "USD", gatewayAmount: 73500, gatewayCurrency: "NGN",
     packagePriceUsd: 49, fxRate: 1500, providerFeeNgn: 1500, totalAmountNgn: 75000,
     paymentMethod: "bank_transfer", paymentStatus: "failed", gateway: "flutterwave",
-    retirementRule: "expired_transfer_no_transaction_after_72h", lateSettlementWatch: true,
+    retirementRule: "expired_transfer_no_transaction_after_grace", lateSettlementWatch: true,
     retiredAt: new Date(Date.now() - 60_000), createdAt: new Date(Date.now() - 5 * 24 * 60 * 60 * 1000),
   });
   seedCardCheckout(h, newRef, { createdAt: new Date(Date.now() - 5 * 60 * 1000), hostedCheckoutCreatedAt: new Date(Date.now() - 5 * 60 * 1000) });

@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { addDoc, collection, getDocs, query, serverTimestamp, Timestamp, where } from "firebase/firestore";
 import { onAuthStateChanged } from "firebase/auth";
 import { useTranslation } from "react-i18next";
@@ -139,41 +139,94 @@ function toLocalInput(date) {
   return local.toISOString().slice(0, 16);
 }
 
+function clearFlutterwaveReturnParams() {
+  const url = new URL(window.location.href);
+  ["advertisingPayment", "campaignId", "status", "tx_ref", "transaction_id"].forEach((key) => url.searchParams.delete(key));
+  window.history.replaceState({}, "", `${url.pathname}${url.search}${url.hash}`);
+}
+
 function FlutterwaveCardPayment({ campaign, onComplete }) {
   const [busy, setBusy] = useState(false);
+  const [checking, setChecking] = useState(true);
   const [notice, setNotice] = useState("");
   const [savedCheckoutUrl, setSavedCheckoutUrl] = useState("");
   const [checkoutBlocked, setCheckoutBlocked] = useState(false);
   const [reconciling, setReconciling] = useState(false);
+  const [pendingVerification, setPendingVerification] = useState(null);
+  const processedReturnRef = useRef("");
+  const closedReturnRef = useRef(false);
+  const onCompleteRef = useRef(onComplete);
   const selected = advertising.find((item) => item.id === campaign.packageId && Number(item.usd) > 0);
 
+  useEffect(() => {
+    onCompleteRef.current = onComplete;
+  }, [onComplete]);
+
+  async function verifyReturnedPayment({ txRef, transactionId }) {
+    if (!txRef || !/^\d{1,30}$/.test(String(transactionId || ""))) return;
+    setBusy(true);
+    setPendingVerification(null);
+    closedReturnRef.current = false;
+    setNotice("Verifying your payment with Flutterwave…");
+    try {
+      await verifyAdvertisingPackagePayment({
+        campaignId: campaign.id, packageId: campaign.packageId, txRef, transactionId: String(transactionId),
+      });
+      clearFlutterwaveReturnParams();
+      setNotice("Flutterwave confirmed your payment. Your campaign is activated and your Inclura receipt is ready.");
+      await onCompleteRef.current?.();
+    } catch (error) {
+      setPendingVerification({ txRef, transactionId: String(transactionId) });
+      setNotice(error.message || "Flutterwave payment could not be verified. Your campaign remains unpaid. You can retry verification without paying again.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function retryCheckoutReconciliation() {
-    if (reconciling || busy) return;
+    if (reconciling || busy || checking) return;
     setReconciling(true);
     setNotice("Checking the previous checkout directly with Flutterwave…");
     try {
-      const reservation = await resumeAdvertisingCardCheckout(campaign.id);
+      const reservation = await resumeAdvertisingCardCheckout(campaign.id, { closed: closedReturnRef.current });
       if (!reservation.pending) {
+        closedReturnRef.current = false;
         setCheckoutBlocked(false);
         setSavedCheckoutUrl("");
-        setNotice("The previous checkout is no longer reserved. You can now continue with card checkout.");
+        setNotice(reservation.message || "The previous checkout is no longer reserved. You can now continue with card checkout.");
         return;
       }
       if (reservation.paymentMethod === "card" && reservation.checkoutUrl) {
+        closedReturnRef.current = false;
         setSavedCheckoutUrl(reservation.checkoutUrl);
         setCheckoutBlocked(false);
         setNotice("Your existing Flutterwave card checkout is ready to resume.");
         return;
       }
-      const result = await resumeAdvertisingBankTransfer(campaign.id);
-      if (result.lockReleased || result.pending === false) {
-        setCheckoutBlocked(false);
-        setSavedCheckoutUrl("");
-        setNotice("Flutterwave has confirmed the previous checkout is no longer reserved. You can now continue with card checkout.");
-      } else {
-        setCheckoutBlocked(true);
-        setNotice(result.message || reservation.message || "Flutterwave has not yet conclusively resolved the previous checkout. No new payment has been started.");
+      if (reservation.paymentMethod === "bank_transfer") {
+        const result = await resumeAdvertisingBankTransfer(campaign.id);
+        if (result.lockReleased || result.pending === false) {
+          setCheckoutBlocked(false);
+          setSavedCheckoutUrl("");
+          setNotice("Flutterwave has confirmed the previous checkout is no longer reserved. You can now continue with card checkout.");
+        } else if (result.needsReconciliation || reservation.needsReconciliation) {
+          const reconciled = await reconcileAdvertisingPackageCheckouts({ campaignId: campaign.id });
+          if (reconciled.lockReleased || reconciled.pending === false) {
+            setCheckoutBlocked(false);
+            setSavedCheckoutUrl("");
+            setNotice(reconciled.message || "Flutterwave has confirmed the previous checkout is no longer reserved. You can now continue with card checkout.");
+          } else {
+            setCheckoutBlocked(true);
+            setNotice(reconciled.message || result.message || reservation.message || "Flutterwave has not yet conclusively resolved the previous checkout. No new payment has been started.");
+          }
+        } else {
+          setCheckoutBlocked(true);
+          setNotice(result.message || reservation.message || "Flutterwave has not yet conclusively resolved the previous checkout. No new payment has been started.");
+        }
+        return;
       }
+      setCheckoutBlocked(true);
+      setNotice(reservation.message || "Flutterwave has not yet conclusively resolved the previous checkout. No new payment has been started.");
     } catch (error) {
       setCheckoutBlocked(true);
       setNotice(error.message || "The previous checkout could not yet be reconciled. No payment has been started.");
@@ -184,71 +237,116 @@ function FlutterwaveCardPayment({ campaign, onComplete }) {
 
   useEffect(() => {
     let active = true;
-    resumeAdvertisingCardCheckout(campaign.id).then(async (reservation) => {
-      if (!active || !reservation.pending) return;
-      if (reservation.paymentMethod === "card" && reservation.checkoutUrl) {
-        setSavedCheckoutUrl(reservation.checkoutUrl);
-        setNotice("Your existing Flutterwave card checkout is ready. You can resume it without creating another payment reference.");
+    setChecking(true);
+    const params = new URLSearchParams(window.location.search);
+    const prefix = `${makeAdTxRef(auth.currentUser?.uid, campaign.id)}-CARD-`;
+    const returnedTxRef = String(params.get("tx_ref") || "");
+    const returnedStatus = String(params.get("status") || "").toLowerCase();
+    const returnedTransactionId = String(params.get("transaction_id") || "");
+    const ownReturn = Boolean(returnedTxRef && returnedTxRef.startsWith(prefix));
+    const ownSuccessfulReturn = ownReturn && returnedStatus === "successful" && /^\d{1,30}$/.test(returnedTransactionId);
+    const ownClosedReturn = ownReturn && (returnedStatus === "cancelled" || returnedStatus === "failed");
+
+    async function checkReservation() {
+      if (ownSuccessfulReturn) {
+        if (active) setChecking(false);
         return;
       }
-      if (reservation.paymentMethod === "bank_transfer") {
-        setCheckoutBlocked(true);
-        try {
-          const transfer = await resumeAdvertisingBankTransfer(campaign.id);
-          if (!active) return;
-          if (transfer.lockReleased || transfer.pending === false) {
-            setCheckoutBlocked(false);
-            setNotice("Flutterwave has confirmed the previous checkout is no longer reserved. You can now start a new card checkout.");
+      if (ownClosedReturn) {
+        closedReturnRef.current = true;
+        clearFlutterwaveReturnParams();
+      }
+      try {
+        const reservation = await resumeAdvertisingCardCheckout(campaign.id, { closed: ownClosedReturn });
+        if (!active) return;
+        if (!reservation.pending) {
+          closedReturnRef.current = false;
+          setCheckoutBlocked(false);
+          setSavedCheckoutUrl("");
+          if (reservation.lockReleased) {
+            setNotice(reservation.message || "The previous checkout is no longer reserved. You can now continue with card checkout.");
+          } else if (ownClosedReturn) {
+            setNotice("The previous Flutterwave checkout was not completed. You can start a fresh card checkout now.");
           } else {
-            setNotice(transfer.message || reservation.message || "The older bank-transfer checkout still needs Flutterwave reconciliation. No new payment has been started.");
+            setNotice("The previous checkout is no longer reserved. You can now continue with card checkout.");
           }
-        } catch (error) {
-          if (active) setNotice(error.message || reservation.message || "The previous checkout needs reconciliation before card payment can continue.");
+          return;
         }
-        return;
+        if (reservation.paymentMethod === "card" && reservation.checkoutUrl) {
+          setSavedCheckoutUrl(reservation.checkoutUrl);
+          setCheckoutBlocked(false);
+          setNotice("Your existing Flutterwave card checkout is ready. You can resume it without creating another payment reference.");
+          return;
+        }
+        if (reservation.paymentMethod === "bank_transfer") {
+          setCheckoutBlocked(true);
+          try {
+            const transfer = await resumeAdvertisingBankTransfer(campaign.id);
+            if (!active) return;
+            if (transfer.lockReleased || transfer.pending === false) {
+              setCheckoutBlocked(false);
+              setSavedCheckoutUrl("");
+              setNotice(transfer.message || "Flutterwave has confirmed the previous checkout is no longer reserved. You can now start a new card checkout.");
+            } else if (transfer.needsReconciliation || reservation.needsReconciliation) {
+              const reconciled = await reconcileAdvertisingPackageCheckouts({ campaignId: campaign.id });
+              if (!active) return;
+              if (reconciled.lockReleased || reconciled.pending === false) {
+                setCheckoutBlocked(false);
+                setSavedCheckoutUrl("");
+                setNotice(reconciled.message || "Flutterwave has confirmed the previous checkout is no longer reserved. You can now start a new card checkout.");
+              } else {
+                setCheckoutBlocked(true);
+                setNotice(reconciled.message || transfer.message || reservation.message || "The older bank-transfer checkout still needs Flutterwave reconciliation. No new payment has been started.");
+              }
+            } else {
+              setCheckoutBlocked(true);
+              setNotice(transfer.message || reservation.message || "The older bank-transfer checkout still needs Flutterwave reconciliation. No new payment has been started.");
+            }
+          } catch (error) {
+            if (active) {
+              setCheckoutBlocked(true);
+              setNotice(error.message || reservation.message || "The previous checkout needs reconciliation before card payment can continue.");
+            }
+          }
+          return;
+        }
+        setCheckoutBlocked(true);
+        setNotice(reservation.message || "An existing checkout needs reconciliation before a new card checkout can be created.");
+      } catch (error) {
+        if (active) {
+          setCheckoutBlocked(true);
+          setNotice(error.message || "The existing checkout status could not be retrieved.");
+        }
+      } finally {
+        if (active) setChecking(false);
       }
-      setCheckoutBlocked(true);
-      setNotice(reservation.message || "An existing checkout needs reconciliation before a new card checkout can be created.");
-    }).catch((error) => {
-      if (active) setNotice(error.message || "The existing checkout status could not be retrieved.");
-    });
+    }
+
+    void checkReservation();
     return () => { active = false; };
   }, [campaign.id]);
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
-    if (params.get("advertisingPayment") !== "1" || params.get("campaignId") !== campaign.id) return;
     const txRef = String(params.get("tx_ref") || "");
     const transactionId = String(params.get("transaction_id") || "");
     const status = String(params.get("status") || "").toLowerCase();
-    if (!txRef || !/^\d{1,30}$/.test(transactionId) || status !== "successful") {
-      setNotice(status === "cancelled" || status === "failed"
-        ? "Flutterwave checkout was not completed. Your campaign remains unpaid."
-        : "Flutterwave returned without a confirmed successful payment. Your campaign remains unpaid.");
-      return;
-    }
-    let active = true;
-    setBusy(true);
-    verifyAdvertisingPackagePayment({
-      campaignId: campaign.id, packageId: campaign.packageId, txRef, transactionId,
-    }).then(async () => {
-      if (!active) return;
-      setNotice("Flutterwave confirmed your payment. Your Inclura receipt is ready.");
-      await onComplete?.();
-    }).catch((error) => {
-      if (active) setNotice(error.message || "Flutterwave payment could not be verified. Your campaign remains unpaid.");
-    }).finally(() => { if (active) setBusy(false); });
-    return () => { active = false; };
-  }, [campaign.id, campaign.packageId, onComplete]);
+    const prefix = `${makeAdTxRef(auth.currentUser?.uid, campaign.id)}-CARD-`;
+    if (status !== "successful" || !txRef.startsWith(prefix) || !/^\d{1,30}$/.test(transactionId)) return;
+    if (processedReturnRef.current === txRef) return;
+    processedReturnRef.current = txRef;
+    void verifyReturnedPayment({ txRef, transactionId });
+  }, [campaign.id, campaign.packageId]);
 
   async function continueToFlutterwave() {
-    if (!selected || !auth.currentUser || busy || checkoutBlocked) return;
+    if (!selected || !auth.currentUser || busy || checking || reconciling || checkoutBlocked || pendingVerification) return;
     if (savedCheckoutUrl) {
       window.location.assign(savedCheckoutUrl);
       return;
     }
     setBusy(true);
-    setNotice("");
+    setPendingVerification(null);
+    setNotice("Creating your secure Flutterwave checkout…");
     try {
       const txRef = `${makeAdTxRef(auth.currentUser.uid, campaign.id)}-CARD-${Date.now()}`;
       const result = await initializeAdvertisingCardCheckout({
@@ -259,7 +357,29 @@ function FlutterwaveCardPayment({ campaign, onComplete }) {
       }
       window.location.assign(result.checkoutUrl);
     } catch (error) {
-      setNotice(error.message || "Flutterwave checkout could not be opened.");
+      const message = error.message || "Flutterwave checkout could not be opened.";
+      let blocked = false;
+      try {
+        const reservation = await resumeAdvertisingCardCheckout(campaign.id);
+        if (reservation.pending) {
+          if (reservation.paymentMethod === "card" && reservation.checkoutUrl) {
+            setSavedCheckoutUrl(reservation.checkoutUrl);
+            setCheckoutBlocked(false);
+            setNotice("Your existing Flutterwave card checkout is ready to resume.");
+          } else {
+            blocked = true;
+            setNotice(reservation.message || message);
+          }
+        } else {
+          setSavedCheckoutUrl("");
+          setCheckoutBlocked(false);
+          setNotice(`${message} You can try again now.`);
+        }
+      } catch (reconcileError) {
+        blocked = true;
+        setNotice(message);
+      }
+      setCheckoutBlocked(blocked);
       setBusy(false);
     }
   }
@@ -272,12 +392,18 @@ function FlutterwaveCardPayment({ campaign, onComplete }) {
         Package: {selected.name || selected.id} · USD {Number(selected.usd).toFixed(2)}. Inclura will open Flutterwave's hosted checkout. Your campaign is activated and your Inclura receipt is issued only after server-side payment verification.
       </p>
       {notice && <p role="status" aria-live="polite" style={{ color: "#99f6e4", fontSize: "13px" }}>{notice}</p>}
-      <button type="button" disabled={busy || checkoutBlocked} onClick={continueToFlutterwave}
-        style={{ ...buttonStyle, background: "#0f766e", color: "#fff", opacity: checkoutBlocked ? 0.55 : 1 }}>
-        {busy ? "Connecting to Flutterwave…" : savedCheckoutUrl ? "Resume existing Flutterwave card checkout" : `Continue to Flutterwave — USD ${Number(selected.usd).toFixed(2)}`}
+      <button type="button" disabled={busy || checking || reconciling || checkoutBlocked || Boolean(pendingVerification)} onClick={continueToFlutterwave}
+        style={{ ...buttonStyle, background: "#0f766e", color: "#fff", opacity: checkoutBlocked || checking || pendingVerification ? 0.55 : 1 }}>
+        {checking ? "Checking secure checkout status…" : busy ? "Connecting to Flutterwave…" : savedCheckoutUrl ? "Resume existing Flutterwave card checkout" : `Continue to Flutterwave — USD ${Number(selected.usd).toFixed(2)}`}
       </button>
+      {pendingVerification && !busy && (
+        <button type="button" onClick={() => verifyReturnedPayment(pendingVerification)}
+          style={{ ...buttonStyle, marginTop: "10px", background: "#0f766e", color: "#fff" }}>
+          Retry payment verification
+        </button>
+      )}
       {checkoutBlocked && (
-        <button type="button" disabled={busy || reconciling} onClick={retryCheckoutReconciliation}
+        <button type="button" disabled={busy || checking || reconciling} onClick={retryCheckoutReconciliation}
           style={{ ...buttonStyle, marginTop: "10px", background: "#334155", color: "#fff", opacity: reconciling ? 0.7 : 1 }}>
           {reconciling ? "Checking Flutterwave…" : "Retry secure checkout status check"}
         </button>
@@ -493,7 +619,7 @@ function NigerianBankTransferPayment({ campaign, onComplete }) {
                 {reconciliationOutcomes.map((item, index) => (
                   <li key={item.txRef || index} style={{ marginTop: "8px", overflowWrap: "anywhere" }}>
                     <span>{item.txRef ? `Reference ending …${String(item.txRef).slice(-8)}` : "Checkout reference"}: </span>
-                    <strong>{item.outcome === "terminal_failed" ? (item.retirementRule === "expired_transfer_no_transaction_after_72h" ? "Expired account retired — 72-hour provider checks found no transaction" : item.retirementRule === "uninitialized_bank_transfer_no_transaction_after_24h" ? "Uninitialized checkout retired — provider checks found no transaction" : item.transferExpired ? "Expired account retired — provider confirmed payment cannot settle" : "Provider confirmed failed") : item.outcome === "legacy_client_checkout_uninitialized" ? "Old client checkout retired — no provider transaction" : item.outcome === "pending" ? `Still ${item.providerStatus || "pending"}` : item.outcome === "successful" ? "Provider reports successful — manual verification required" : "Not conclusively verified"}</strong>
+                    <strong>{item.outcome === "terminal_failed" ? (["expired_transfer_no_transaction_after_grace", "expired_transfer_no_transaction_after_72h"].includes(item.retirementRule) ? "Expired account retired — provider checks found no transaction" : ["uninitialized_bank_transfer_no_transaction_after_grace", "uninitialized_bank_transfer_no_transaction_after_24h"].includes(item.retirementRule) ? "Uninitialized checkout retired — provider checks found no transaction" : item.transferExpired ? "Expired account retired — provider confirmed payment cannot settle" : "Provider confirmed failed") : item.outcome === "legacy_client_checkout_uninitialized" ? "Old client checkout retired — no provider transaction" : item.outcome === "pending" ? `Still ${item.providerStatus || "pending"}` : item.outcome === "successful" ? "Provider reports successful — manual verification required" : "Not conclusively verified"}</strong>
                     {item.transferExpired && <span> · Temporary transfer account expired{item.transferExpiredAt ? ` ${new Date(item.transferExpiredAt).toLocaleString()}` : ""}</span>}
                     {item.retirementEligibleAt && <span> · Post-expiry reconciliation window ends {new Date(item.retirementEligibleAt).toLocaleString()}</span>}
                     {item.reasonCode && <span> · {({

@@ -129,6 +129,7 @@ function createFixture() {
       assert.equal(body.amount, 49);
       assert.equal(body.payment_options, "card");
       assert.match(body.redirect_url, /advertiser-dashboard/);
+      assert.equal(new URL(body.redirect_url).search, "", "Flutterwave appends its own return query parameters without merging ours");
       assert.equal(options.headers.Authorization, "Bearer integration-test-secret");
       return {
         ok: true,
