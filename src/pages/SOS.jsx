@@ -1137,6 +1137,12 @@ return (
 
       <option value="Kidnapping">{t("sosKidnapping")}</option>
 
+      <option value="Robbery">{t("sosRobbery", { defaultValue: "Robbery" })}</option>
+
+      <option value="Terrorism">{t("sosTerrorism", { defaultValue: "Terrorism" })}</option>
+
+      <option value="Assault">{t("sosAssault", { defaultValue: "Assault" })}</option>
+
       <option value="Accident">{t("sosAccident")}</option>
 
       <option value="Disaster">{t("sosDisaster")}</option>

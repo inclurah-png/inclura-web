@@ -39,6 +39,7 @@ import {
 
 const LOG_COLLECTION = "emergencyNotificationLogs";
 const CLAIM_TIMEOUT_MS = 5 * 60 * 1000;
+const MAX_TRUSTED_CONTACTS = 5;
 
 const DELIVERY_NOTE =
   "Provider acceptance only. Recipient delivery is not confirmed unless the provider returns a delivery receipt.";
@@ -154,9 +155,21 @@ async function collectDirectoryRecipients(db, ownerId) {
     );
   }
 
-  for (const record of trustedContacts) {
-    // Only contacts the member currently marks Active may receive an SOS alert.
-    if (record.data.status !== "Active") continue;
+  // Only contacts the member currently marks Active may receive an SOS alert.
+  // Enforce the five-contact ceiling here as well as in the management screen.
+  const activeTrustedContacts = trustedContacts
+    .filter((record) => record.data.status === "Active")
+    .sort((left, right) =>
+      toMillis(left.data.createdAt) - toMillis(right.data.createdAt)
+      || String(left.id).localeCompare(String(right.id))
+    )
+    .slice(0, MAX_TRUSTED_CONTACTS);
+
+  if (trustedContacts.length && !activeTrustedContacts.length) {
+    warnings.push("No active trusted contact was found for this user.");
+  }
+
+  for (const record of activeTrustedContacts) {
     recipients.push({
       name:
         safeString(record.data.fullName) ||

@@ -11,6 +11,7 @@ import {
   where,
 } from "firebase/firestore";
 import { auth, db } from "../firebase";
+import { useAuth } from "../context/AuthContext";
 import { getVerificationBadge, getPremiumBadge } from "../config/verificationTypes";
 import CreateStory from "./CreateStory";
 import StoryViewer from "./StoryViewer";
@@ -25,20 +26,25 @@ function expiryMillis(value) {
 
 function StoriesSection() {
   const { t } = useTranslation();
+  const { user, loading: authLoading } = useAuth();
   const [stories, setStories] = useState([]);
   const [activeGroupUserId, setActiveGroupUserId] = useState(null);
   const [activeStoryIndex, setActiveStoryIndex] = useState(-1);
   const [seenStories, setSeenStories] = useState([]);
   const [showComposer, setShowComposer] = useState(false);
+  const [storiesError, setStoriesError] = useState(false);
+  const [reloadToken, setReloadToken] = useState(0);
 
   // Only subscribe to the signed-in member, people they follow, and their
   // followers. Mutual follows are naturally included as friends.
   useEffect(() => {
-    const user = auth.currentUser;
+    if (authLoading) return undefined;
     if (!user) {
       setStories([]);
+      setStoriesError(false);
       return undefined;
     }
+    setStoriesError(false);
 
     let storyUnsubscribers = [];
     const storySnapshots = new Map();
@@ -94,7 +100,10 @@ function StoriesSection() {
                 const unique = new Map(merged.map((story) => [story.id, story]));
                 setStories(Array.from(unique.values()));
               },
-              (error) => console.error("Stories subscription failed:", error)
+              (error) => {
+                console.error("Stories subscription failed:", error);
+                setStoriesError(true);
+              }
             );
             storyUnsubscribers.push(unsubscribe);
           });
@@ -102,14 +111,17 @@ function StoriesSection() {
 
         if (!batches.length) setStories([]);
       },
-      (error) => console.error("Member Story connections could not be loaded:", error)
+      (error) => {
+        console.error("Member Story connections could not be loaded:", error);
+        setStoriesError(true);
+      }
     );
 
     return () => {
       userUnsubscribe();
       stopStorySubscriptions();
     };
-  }, []);
+  }, [authLoading, user?.uid, reloadToken]);
 
   // Remove expired stories from an already-open feed even when Firestore has
   // no new writes. Expiry is enforced by the published 24-hour timestamp.
@@ -284,6 +296,18 @@ function StoriesSection() {
             group.userName || t("statsUser")
           ))}
         </div>
+        {storiesError && (
+          <div role="alert" style={{ padding: "6px 4px 0", color: "#fca5a5", fontSize: "13px" }}>
+            <span>{t("storiesUnavailable", { defaultValue: "Stories are temporarily unavailable." })}</span>{" "}
+            <button
+              type="button"
+              onClick={() => setReloadToken((value) => value + 1)}
+              style={{ minHeight: "36px", padding: "6px 12px", borderRadius: "9px", border: "1px solid #475569", background: "#1e293b", color: "#fff", cursor: "pointer" }}
+            >
+              {t("retry", { defaultValue: "Retry" })}
+            </button>
+          </div>
+        )}
       </section>
 
       {showComposer && (
