@@ -48,7 +48,7 @@ async function startInclura() {
 
     try {
       const savedLanguage = window.localStorage.getItem("inclura-language");
-      const supportedLanguages = ["en", "fr", "yo", "ig", "ha", "sw", "pt", "es", "ar", "zh"];
+      const supportedLanguages = ["en", "fr", "yo", "ig", "ha", "sw", "pt", "es", "ar", "zh", "pcm", "am", "zu"];
       const recoveryLanguage = supportedLanguages.includes(savedLanguage) ? savedLanguage : "en";
       await i18n.changeLanguage(recoveryLanguage);
     } catch (recoveryError) {

@@ -80,6 +80,7 @@ function buildPublicDirectoryRecord(uid, profile, serverTimestamp) {
     ),
     accountType: safeString(profile.accountType, 100) || "individual",
     bio: safeString(profile.bio, 1000),
+    discoverable: true,
     updatedAt: serverTimestamp,
   };
 }
@@ -104,9 +105,11 @@ async function main() {
 
   let scannedDirectory = 0;
   let updatedSearchNames = 0;
+  let skippedDirectoryNotDiscoverable = 0;
   let skippedDirectoryWithoutPublicName = 0;
   let scannedProfiles = 0;
   let createdDirectoryEntries = 0;
+  let skippedProfilesNotOptedIn = 0;
   let skippedInactiveProfiles = 0;
   let skippedProfilesWithoutPublicName = 0;
   let skippedExistingDirectoryEntries = 0;
@@ -114,7 +117,8 @@ async function main() {
   let batch = db.batch();
   let batchWrites = 0;
 
-  // Normalize existing public records without changing any other fields.
+  // Normalize existing opted-in public records without changing any other fields.
+  // Records without discoverable: true stay untouched; they are not public.
   const directoryRef = db.collection("memberDirectory");
   let directoryCursor = null;
 
@@ -130,6 +134,10 @@ async function main() {
     for (const memberDoc of page.docs) {
       scannedDirectory += 1;
       const data = memberDoc.data() || {};
+      if (data.discoverable !== true) {
+        skippedDirectoryNotDiscoverable += 1;
+        continue;
+      }
       const fullName = resolvePublicName(data);
 
       if (!fullName) {
@@ -156,8 +164,9 @@ async function main() {
     if (page.size < PAGE_SIZE) break;
   }
 
-  // Fill only missing directory documents for active accounts with a real
-  // profile name. Existing directory records are never overwritten here.
+  // Fill only missing directory documents for active accounts that explicitly
+  // opted in and have a real profile name. Existing directory records are
+  // never overwritten here.
   const usersRef = db.collection("users");
   let usersCursor = null;
 
@@ -191,6 +200,10 @@ async function main() {
       }
 
       const profile = userDoc.data() || {};
+      if (profile.memberDirectoryDiscoverable !== true) {
+        skippedProfilesNotOptedIn += 1;
+        continue;
+      }
       if ((profile.status || "active") !== "active") {
         skippedInactiveProfiles += 1;
         continue;
@@ -232,14 +245,17 @@ async function main() {
     projectId,
     scannedDirectory,
     wouldUpdateFullNameLowerOrUpdated: updatedSearchNames,
+    skippedDirectoryNotDiscoverable,
     skippedDirectoryWithoutPublicName,
     scannedPrivateProfiles: scannedProfiles,
     wouldCreateDirectoryEntriesOrCreated: createdDirectoryEntries,
+    skippedProfilesNotOptedIn,
     skippedInactiveProfiles,
     skippedProfilesWithoutPublicName,
     skippedProfilesWithExistingDirectoryEntry: skippedExistingDirectoryEntries,
     pageSize: PAGE_SIZE,
     privateFieldsCopied: false,
+    optInRequired: true,
     firestoreRulesChanged: false,
   }, null, 2));
 

@@ -426,7 +426,9 @@ function Login() {
   // =====================================================
 
   return (
-    <div
+    <main
+      id="inclura-main-content"
+      tabIndex={-1}
       style={{
         minHeight: "100vh",
         background: "#020617",
@@ -577,7 +579,7 @@ function Login() {
           style={{
             textAlign: "center",
             marginBottom: "20px",
-            color: "#64748b",
+            color: "#94a3b8",
           }}
         >
           {t("or", "OR")}
@@ -587,6 +589,9 @@ function Login() {
 
         <input
           type="email"
+          name="email"
+          autoComplete="email"
+          aria-label={t("email")}
           placeholder={t("email")}
           value={email}
           onChange={(e) =>
@@ -599,6 +604,9 @@ function Login() {
 
         <input
           type="password"
+          name="password"
+          autoComplete="current-password"
+          aria-label={t("password")}
           placeholder={t("password")}
           value={password}
           onChange={(e) =>
@@ -623,7 +631,7 @@ function Login() {
             borderRadius: "12px",
             border: "none",
             background: "#38bdf8",
-            color: "white",
+            color: "#020617",
             fontWeight: "700",
             cursor: "pointer",
             marginTop: "10px",
@@ -678,7 +686,7 @@ function Login() {
         </p>
 
       </div>
-    </div>
+    </main>
   );
 }
 
