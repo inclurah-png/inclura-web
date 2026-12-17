@@ -31,6 +31,8 @@ async function createHarness() {
     quoteFeeCalls: 0,
     listTransactionCalls: 0,
     listTransactionPages: [],
+    cardInitializeCalls: 0,
+    cardInitializeBodies: [],
     verifyReferenceCalls: 0,
     verifyReferenceRefs: [],
     verifyTransactionCalls: 0,
@@ -153,6 +155,13 @@ async function createHarness() {
     if (address.includes("/v3/transactions/fee")) {
       world.quoteFeeCalls += 1;
       return world.provider.fee();
+    }
+    if (address === "https://api.flutterwave.com/v3/payments") {
+      world.cardInitializeCalls += 1;
+      const body = JSON.parse(options.body || "{}");
+      world.cardInitializeBodies.push(body);
+      if (world.provider.cardInitialize) return world.provider.cardInitialize(body);
+      return okJson({ status: "success", data: { link: `https://checkout.flutterwave.com/v3/hosted/pay/${body.tx_ref}` } });
     }
     if (address.includes("/v3/charges?type=bank_transfer")) {
       world.chargeCalls += 1;
@@ -429,7 +438,7 @@ test("reconciliation keeps the lock when the provider transaction list has a mat
   assert.equal(h.get(`advertisingPackageCheckoutLocks/${campaignId}`).paymentStatus, "pending");
 });
 
-test("reconciliation never retires the active lock reference even when it has legacy client shape", async (t) => {
+test("reconciliation retires an old active legacy lock after both provider checks find no transaction", async (t) => {
   const h = await createHarness();
   t.after(() => h.close());
   h.put(`advertisingPackageCheckouts/${txRef}`, {
@@ -441,12 +450,37 @@ test("reconciliation never retires the active lock reference even when it has le
 
   const reconciliation = await h.request("/reconcile-checkouts", { body: { campaignId } });
   assert.equal(reconciliation.status, 200);
+  assert.equal(reconciliation.body.lockReleased, true);
+  assert.equal(reconciliation.body.lockRetained, false);
+  assert.equal(reconciliation.body.outcomes[0].outcome, "terminal_failed");
+  assert.equal(reconciliation.body.outcomes[0].retirementRule, "legacy_active_checkout_no_transaction_after_24h");
+  assert.equal(reconciliation.body.outcomes[0].activeLockReferenceMatches, true);
+  assert.equal(h.world.listTransactionCalls, 1);
+  assert.equal(h.get(`advertisingPackageCheckoutLocks/${campaignId}`), undefined);
+  const retired = h.get(`advertisingPackageCheckouts/${txRef}`);
+  assert.equal(retired.paymentStatus, "failed");
+  assert.equal(retired.retirementRule, "legacy_active_checkout_no_transaction_after_24h");
+  assert.equal(retired.lateSettlementWatch, true);
+  assert.ok(retired.retiredAt);
+  assert.equal(h.get(`advertisements/${campaignId}`).paymentStatus, "pending");
+});
+
+test("reconciliation keeps a recent active legacy lock while provider checks find no transaction", async (t) => {
+  const h = await createHarness();
+  t.after(() => h.close());
+  h.put(`advertisingPackageCheckouts/${txRef}`, {
+    txRef, campaignId, packageId: "small", userId: uid, customerEmail: email,
+    amount: 49, currency: "USD", paymentStatus: "pending", gateway: "flutterwave",
+    createdAt: new Date(Date.now() - 60 * 60 * 1000),
+  });
+  h.world.provider.verifyByReference = () => okJson({ status: "error", message: "No transaction was found for this id" }, 400);
+
+  const reconciliation = await h.request("/reconcile-checkouts", { body: { campaignId } });
+  assert.equal(reconciliation.status, 200);
   assert.equal(reconciliation.body.lockReleased, false);
   assert.equal(reconciliation.body.lockRetained, true);
   assert.equal(reconciliation.body.outcomes[0].outcome, "unknown");
-  assert.equal(reconciliation.body.outcomes[0].reasonCode, "provider_reference_not_found");
-  assert.equal(reconciliation.body.outcomes[0].activeLockReferenceMatches, true);
-  assert.equal(h.world.listTransactionCalls, 1);
+  assert.equal(reconciliation.body.outcomes[0].retirementEligibleAt !== undefined, true);
   assert.equal(h.get(`advertisingPackageCheckouts/${txRef}`).paymentStatus, "pending");
   assert.equal(h.get(`advertisingPackageCheckoutLocks/${campaignId}`).paymentStatus, "pending");
 });
@@ -1285,7 +1319,7 @@ test("an expired transfer quote cannot be reused", async (t) => {
   assert.equal(h.get(`advertisingPackageTransferQuotes/${quoteId}`).status, "quoted");
 });
 
-test("expired transfer account remains locked indefinitely when both provider searches find no transaction", async (t) => {
+test("expired transfer with empty paginated provider searches retires after 72 hours and keeps the old reference traceable", async (t) => {
   const h = await createHarness();
   t.after(() => h.close());
   const expiry = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
@@ -1306,15 +1340,21 @@ test("expired transfer account remains locked indefinitely when both provider se
 
   const resume = await h.request(`/bank-transfer/resume/${campaignId}`, { method: "GET" });
   assert.equal(resume.status, 200);
-  assert.equal(resume.body.pending, true);
-  assert.equal(resume.body.needsReconciliation, true);
+  assert.equal(resume.body.pending, false);
+  assert.equal(resume.body.lockReleased, true);
+  assert.equal(resume.body.retired, true);
+  assert.equal(resume.body.retirementRule, "expired_transfer_no_transaction_after_72h");
   assert.equal(resume.body.transfer, undefined, "expired bank details are never returned");
   assert.deepEqual(h.world.listTransactionPages, ["1", "2"]);
   assert.equal(h.world.verifyReferenceCalls, 1);
   assert.equal(h.world.chargeCalls, 0);
   const checkout = h.get(`advertisingPackageCheckouts/${txRef}`);
-  assert.equal(checkout.paymentStatus, "pending");
-  assert.equal(h.get(`advertisingPackageCheckoutLocks/${campaignId}`).txRef, txRef);
+  assert.equal(checkout.paymentStatus, "failed");
+  assert.equal(checkout.retirementRule, "expired_transfer_no_transaction_after_72h");
+  assert.equal(checkout.reconciliationStatus, "provider_confirmed_expired_no_transaction");
+  assert.equal(checkout.lateSettlementWatch, true);
+  assert.ok(checkout.retiredAt);
+  assert.equal(h.get(`advertisingPackageCheckoutLocks/${campaignId}`), undefined);
   assert.equal(h.get(`advertisements/${campaignId}`).paymentStatus, "pending");
 
   const freshQuote = await h.request("/transfer-quote", { body: { campaignId, packageId: "small" } });
@@ -1322,11 +1362,11 @@ test("expired transfer account remains locked indefinitely when both provider se
   const freshInit = await h.request("/bank-transfer/initialize", {
     body: {
       campaignId, packageId: "small", quoteId: freshQuote.body.quoteId,
-      txRef: "INCLURA_BANK_TRANSFER_MUST_NOT_START_1",
+      txRef: "INCLURA_BANK_TRANSFER_AFTER_RETIREMENT_1",
     },
   });
-  assert.equal(freshInit.status, 409, "the unresolved active lock blocks a second charge");
-  assert.equal(h.world.chargeCalls, 0);
+  assert.equal(freshInit.status, 200, "the retired lock no longer blocks a fresh checkout");
+  assert.equal(h.world.chargeCalls, 1);
 });
 
 test("expired transfer account with no provider transaction is not retired before the 72-hour post-expiry window", async (t) => {
@@ -1344,7 +1384,8 @@ test("expired transfer account with no provider transaction is not retired befor
   assert.equal(resume.body.reasonCode, "provider_reference_not_found");
   assert.equal(resume.body.transferExpired, true);
   assert.equal(resume.body.transfer, undefined);
-  assert.equal(resume.body.retirementEligibleAt, undefined);
+  assert.ok(resume.body.retirementEligibleAt, "the 72-hour post-expiry time is reported");
+  assert.equal(resume.body.retirementRule, "expired_transfer_no_transaction_after_72h");
   assert.equal(h.world.listTransactionCalls, 1);
   assert.equal(h.world.chargeCalls, 0);
   assert.equal(h.get(`advertisingPackageCheckoutLocks/${campaignId}`).paymentStatus, "pending");
@@ -1501,7 +1542,7 @@ test("incomplete or failed transaction searches never retire an expired account"
   }
 });
 
-test("old uninitialized bank-transfer checkout stays locked when provider search is empty after 24 hours", async (t) => {
+test("old uninitialized bank-transfer checkout retires after 24 hours when provider search is empty", async (t) => {
   const h = await createHarness();
   t.after(() => h.close());
   h.seed({
@@ -1515,15 +1556,19 @@ test("old uninitialized bank-transfer checkout stays locked when provider search
 
   const reconciliation = await h.request("/reconcile-checkouts", { body: { campaignId } });
   assert.equal(reconciliation.status, 200);
-  assert.equal(reconciliation.body.lockReleased, false);
-  assert.equal(reconciliation.body.lockRetained, true);
+  assert.equal(reconciliation.body.lockReleased, true);
+  assert.equal(reconciliation.body.lockRetained, false);
   const outcome = reconciliation.body.outcomes[0];
-  assert.equal(outcome.outcome, "unknown");
-  assert.equal(outcome.reasonCode, "provider_reference_not_found");
+  assert.equal(outcome.outcome, "terminal_failed");
+  assert.equal(outcome.retirementRule, "uninitialized_bank_transfer_no_transaction_after_24h");
   assert.equal(h.world.listTransactionCalls, 1);
   assert.equal(h.world.chargeCalls, 0);
-  assert.equal(h.get(`advertisingPackageCheckoutLocks/${campaignId}`).paymentStatus, "pending");
-  assert.equal(h.get(`advertisingPackageCheckouts/${txRef}`).paymentStatus, "initialization_failed");
+  assert.equal(h.get(`advertisingPackageCheckoutLocks/${campaignId}`), undefined);
+  const checkout = h.get(`advertisingPackageCheckouts/${txRef}`);
+  assert.equal(checkout.paymentStatus, "failed");
+  assert.equal(checkout.reconciliationStatus, "uninitialized_checkout_no_provider_transaction");
+  assert.equal(checkout.lateSettlementWatch, true);
+  assert.ok(checkout.retiredAt);
   assert.equal(h.get(`advertisements/${campaignId}`).paymentStatus, "pending");
 });
 
@@ -1596,7 +1641,7 @@ test("bank-transfer initialization requests a one-hour expiry, normalizes Flutte
   }
 });
 
-test("delayed webhook after an expired transfer with unresolved lookup settles once and issues a verified receipt", async (t) => {
+test("delayed webhook after an expired transfer is retired still settles once and issues a verified receipt", async (t) => {
   const h = await createHarness();
   t.after(() => h.close());
   h.seed({ checkout: { transfer: expiredTransfer(new Date(Date.now() - 4 * 24 * 60 * 60 * 1000)) } });
@@ -1604,8 +1649,10 @@ test("delayed webhook after an expired transfer with unresolved lookup settles o
 
   const resume = await h.request(`/bank-transfer/resume/${campaignId}`, { method: "GET" });
   assert.equal(resume.status, 200);
-  assert.equal(resume.body.needsReconciliation, true);
-  assert.equal(h.get(`advertisingPackageCheckoutLocks/${campaignId}`).txRef, txRef);
+  assert.equal(resume.body.pending, false);
+  assert.equal(resume.body.lockReleased, true);
+  assert.equal(resume.body.retired, true);
+  assert.equal(h.get(`advertisingPackageCheckoutLocks/${campaignId}`), undefined);
   assert.equal(h.get(`advertisements/${campaignId}`).paymentStatus, "pending");
 
   const first = await h.deliverWebhook(webhookPayload());
@@ -1633,4 +1680,398 @@ test("delayed webhook after an expired transfer with unresolved lookup settles o
   assert.equal(receipt.status, 200);
   assert.equal(receipt.body.receipt.status, "PAID — VERIFIED");
   assert.equal(receipt.body.receipt.totalAmountNgn, 75000);
+});
+
+function seedCardCheckout(h, ref, overrides = {}) {
+  const now = Date.now();
+  const { createdAt = new Date(now - 3 * 24 * 60 * 60 * 1000), lock = {}, ...rest } = overrides;
+  h.put(`advertisingPackageCheckouts/${ref}`, {
+    txRef: ref, campaignId, packageId: "small", userId: uid, customerEmail: email,
+    amount: 49, currency: "USD", gatewayAmount: 49, gatewayCurrency: "USD", packagePriceUsd: 49,
+    paymentMethod: "card", paymentStatus: "pending", gateway: "flutterwave", checkoutProvider: "flutterwave_standard",
+    hostedCheckoutUrl: `https://checkout.flutterwave.com/v3/hosted/pay/${ref}`,
+    hostedCheckoutCreatedAt: new Date(createdAt.getTime() + 60 * 1000), createdAt,
+    ...rest,
+  });
+  h.put(`advertisingPackageCheckoutLocks/${campaignId}`, {
+    txRef: ref, campaignId, packageId: "small", userId: uid, paymentStatus: "pending",
+    paymentMethod: "card", createdAt, updatedAt: createdAt, ...lock,
+  });
+}
+
+const cardSuccess = (id, reference) => okJson({
+  status: "success",
+  data: { id: Number(id), tx_ref: reference, status: "successful", amount: 49, currency: "USD", customer: { email } },
+});
+
+test("abandoned card session with empty provider checks retires, then a fresh card checkout starts once", async (t) => {
+  const h = await createHarness();
+  t.after(() => h.close());
+  h.seed({ checkout: false, lock: false, campaign: { pendingBankTransferTxRef: null } });
+  const oldRef = "INCLURA_CARD_OLD_12345";
+  seedCardCheckout(h, oldRef);
+  h.world.provider.verifyByReference = () => okJson({ status: "error", message: "No transaction was found for this id" }, 400);
+
+  const resume = await h.request(`/card/resume/${campaignId}`, { method: "GET" });
+  assert.equal(resume.status, 200);
+  assert.equal(resume.body.pending, false);
+  assert.equal(resume.body.lockReleased, true);
+  assert.equal(resume.body.retired, true);
+  assert.equal(resume.body.retirementRule, "card_session_abandoned_no_transaction_after_24h");
+  assert.equal(h.world.verifyReferenceCalls, 1);
+  assert.equal(h.world.listTransactionCalls, 1);
+  assert.equal(h.world.cardInitializeCalls, 0);
+  assert.equal(h.get(`advertisingPackageCheckoutLocks/${campaignId}`), undefined);
+  const oldCheckout = h.get(`advertisingPackageCheckouts/${oldRef}`);
+  assert.equal(oldCheckout.paymentStatus, "failed");
+  assert.equal(oldCheckout.lateSettlementWatch, true);
+  assert.ok(oldCheckout.retiredAt);
+  assert.equal(h.get(`advertisements/${campaignId}`).paymentStatus, "pending");
+
+  const freshRef = "INCLURA_CARD_FRESH_12345";
+  const initialized = await h.request("/card/initialize", {
+    body: { campaignId, packageId: "small", txRef: freshRef },
+  });
+  assert.equal(initialized.status, 200);
+  assert.match(initialized.body.checkoutUrl, /checkout\.flutterwave\.com/);
+  assert.equal(h.world.cardInitializeCalls, 1);
+  assert.equal(h.world.chargeCalls, 0);
+  assert.equal(h.world.cardInitializeBodies[0].currency, "USD");
+  assert.equal(h.world.cardInitializeBodies[0].amount, 49);
+  assert.equal(h.get(`advertisingPackageCheckoutLocks/${campaignId}`).txRef, freshRef);
+  assert.equal(h.get(`advertisingPackageCheckoutLocks/${campaignId}`).paymentMethod, "card");
+  assert.equal(h.get(`advertisingPackageCheckouts/${freshRef}`).paymentStatus, "pending");
+  assert.equal(h.get(`advertisingPackageCheckouts/${oldRef}`).paymentStatus, "failed");
+  assert.equal(h.get(`advertisements/${campaignId}`).paymentStatus, "pending");
+
+  const duplicate = await h.request("/card/initialize", {
+    body: { campaignId, packageId: "small", txRef: "INCLURA_CARD_SECOND_12345" },
+  });
+  assert.equal(duplicate.status, 409);
+  assert.equal(h.world.cardInitializeCalls, 1, "an active fresh lock prevents a second provider checkout");
+  assert.equal(h.get(`advertisingPackageCheckoutLocks/${campaignId}`).txRef, freshRef);
+});
+
+test("an active card session resumes its hosted link without provider lookup or a new checkout", async (t) => {
+  const h = await createHarness();
+  t.after(() => h.close());
+  h.seed({ checkout: false, lock: false, campaign: { pendingBankTransferTxRef: null } });
+  const activeRef = "INCLURA_CARD_ACTIVE_12345";
+  const fiveMinutesAgo = new Date(Date.now() - 5 * 60 * 1000);
+  seedCardCheckout(h, activeRef, { createdAt: fiveMinutesAgo, hostedCheckoutCreatedAt: fiveMinutesAgo });
+
+  const resume = await h.request(`/card/resume/${campaignId}`, { method: "GET" });
+  assert.equal(resume.status, 200);
+  assert.equal(resume.body.pending, true);
+  assert.equal(resume.body.paymentMethod, "card");
+  assert.equal(resume.body.checkoutUrl, `https://checkout.flutterwave.com/v3/hosted/pay/${activeRef}`);
+  assert.equal(h.world.verifyReferenceCalls, 0);
+  assert.equal(h.world.cardInitializeCalls, 0);
+  assert.equal(h.get(`advertisingPackageCheckoutLocks/${campaignId}`).txRef, activeRef);
+});
+
+test("an old card session stays locked when Flutterwave reports it pending", async (t) => {
+  const h = await createHarness();
+  t.after(() => h.close());
+  h.seed({ checkout: false, lock: false, campaign: { pendingBankTransferTxRef: null } });
+  const oldRef = "INCLURA_CARD_PENDING_12345";
+  seedCardCheckout(h, oldRef);
+  h.world.provider.verifyByReference = (reference) => okJson({
+    status: "success",
+    data: { id: 444, tx_ref: reference, status: "pending", amount: 49, currency: "USD", customer: { email } },
+  });
+  h.world.provider.verifyTransaction = (id) => okJson({
+    status: "success",
+    data: { id: Number(id), tx_ref: oldRef, status: "pending", amount: 49, currency: "USD", customer: { email } },
+  });
+
+  const resume = await h.request(`/card/resume/${campaignId}`, { method: "GET" });
+  assert.equal(resume.status, 200);
+  assert.equal(resume.body.pending, true);
+  assert.equal(resume.body.needsReconciliation, true);
+  assert.equal(resume.body.outcome, "pending");
+  assert.equal(resume.body.checkoutUrl, undefined);
+  assert.equal(h.get(`advertisingPackageCheckoutLocks/${campaignId}`).txRef, oldRef);
+  assert.equal(h.get(`advertisingPackageCheckouts/${oldRef}`).paymentStatus, "pending");
+  assert.equal(h.get(`advertisements/${campaignId}`).paymentStatus, "pending");
+});
+
+test("an old card session with a provider-confirmed payment activates once, issues one USD receipt and replays safely", async (t) => {
+  const h = await createHarness();
+  t.after(() => h.close());
+  h.seed({ checkout: false, lock: false, campaign: { pendingBankTransferTxRef: null } });
+  const oldRef = "INCLURA_CARD_PAID_12345";
+  const cardTransactionId = "555555555";
+  seedCardCheckout(h, oldRef);
+  h.world.provider.verifyByReference = (reference) => cardSuccess(cardTransactionId, reference);
+  h.world.provider.verifyTransaction = (id) => cardSuccess(id, oldRef);
+
+  const resume = await h.request(`/card/resume/${campaignId}`, { method: "GET" });
+  assert.equal(resume.status, 200);
+  assert.equal(resume.body.pending, true);
+  assert.equal(resume.body.needsReconciliation, true);
+  assert.equal(resume.body.outcome, "successful");
+  assert.equal(resume.body.transactionId, cardTransactionId);
+  assert.equal(h.get(`advertisingPackageCheckoutLocks/${campaignId}`).txRef, oldRef);
+  assert.equal(h.get(`advertisements/${campaignId}`).paymentStatus, "pending", "lookup alone never activates");
+  assert.equal(h.world.cardInitializeCalls, 0);
+
+  const verification = await h.request("/verify", {
+    body: { campaignId, packageId: "small", txRef: oldRef, transactionId: cardTransactionId },
+  });
+  assert.equal(verification.status, 200);
+  assert.equal(verification.body.verified, true);
+  const campaign = h.get(`advertisements/${campaignId}`);
+  assert.equal(campaign.paymentStatus, "paid");
+  assert.equal(campaign.status, "approved");
+  assert.equal(campaign.paymentReference, oldRef);
+  assert.equal(campaign.paymentMethod, "card");
+  const paidAt = campaign.paidAt;
+  assert.equal(h.get(`advertisingPackagePayments/${cardTransactionId}`).paymentStatus, "paid");
+  assert.equal(h.get(`advertisingPackageCheckouts/${oldRef}`).paymentStatus, "paid");
+  assert.equal(h.get(`advertisingPackageCheckoutLocks/${campaignId}`).paymentStatus, "paid");
+
+  const receipt = await h.request(`/receipt/${campaignId}`, { method: "GET" });
+  assert.equal(receipt.status, 200);
+  assert.equal(receipt.body.receipt.status, "PAID — VERIFIED");
+  assert.equal(receipt.body.receipt.amount, 49);
+  assert.equal(receipt.body.receipt.currency, "USD");
+  assert.equal(receipt.body.receipt.paymentReference, oldRef);
+
+  const replay = await h.request("/verify", {
+    body: { campaignId, packageId: "small", txRef: oldRef, transactionId: cardTransactionId },
+  });
+  assert.equal(replay.status, 200);
+  assert.equal(h.get(`advertisements/${campaignId}`).paidAt.getTime(), paidAt.getTime());
+  const paymentKeys = [...h.world.records.keys()].filter((key) => key.startsWith("advertisingPackagePayments/"));
+  assert.equal(paymentKeys.length, 1);
+  const receipts = [...h.world.records.keys()].filter((key) => key.startsWith("advertisingPackageReceipts/"));
+  assert.equal(receipts.length, 0, "receipts are projected from the single verified payment, not duplicated");
+});
+
+test("failed card initialization without a hosted link retires only after 24 hours and both provider checks are empty", async (t) => {
+  for (const [label, createdAt, shouldRetire] of [
+    ["old", new Date(Date.now() - 3 * 24 * 60 * 60 * 1000), true],
+    ["recent", new Date(Date.now() - 60 * 60 * 1000), false],
+  ]) {
+    const h = await createHarness();
+    try {
+      h.seed({ checkout: false, lock: false, campaign: { pendingBankTransferTxRef: null } });
+      const ref = `INCLURA_CARD_INIT_${label.toUpperCase()}_12345`;
+      seedCardCheckout(h, ref, {
+        paymentStatus: "initialization_failed", hostedCheckoutUrl: undefined, hostedCheckoutCreatedAt: undefined,
+        initializationFailedAt: createdAt, createdAt,
+      });
+      h.world.provider.verifyByReference = () => okJson({ status: "error", message: "No transaction was found for this id" }, 400);
+
+      const resume = await h.request(`/card/resume/${campaignId}`, { method: "GET" });
+      assert.equal(resume.status, 200, label);
+      if (shouldRetire) {
+        assert.equal(resume.body.pending, false, label);
+        assert.equal(resume.body.lockReleased, true, label);
+        assert.equal(resume.body.retirementRule, "card_initialization_failed_no_transaction_after_24h", label);
+        const checkout = h.get(`advertisingPackageCheckouts/${ref}`);
+        assert.equal(checkout.paymentStatus, "failed", label);
+        assert.equal(checkout.lateSettlementWatch, true, label);
+        assert.equal(h.get(`advertisingPackageCheckoutLocks/${campaignId}`), undefined, label);
+      } else {
+        assert.equal(resume.body.pending, true, label);
+        assert.equal(resume.body.needsReconciliation, true, label);
+        assert.equal(resume.body.outcome, "unknown", label);
+        assert.ok(resume.body.retirementEligibleAt, label);
+        assert.equal(h.get(`advertisingPackageCheckoutLocks/${campaignId}`).txRef, ref, label);
+        assert.equal(h.get(`advertisingPackageCheckouts/${ref}`).paymentStatus, "initialization_failed", label);
+      }
+      assert.equal(h.get(`advertisements/${campaignId}`).paymentStatus, "pending", label);
+      assert.equal(h.world.cardInitializeCalls, 0, label);
+    } finally {
+      await h.close();
+    }
+  }
+});
+
+test("failed card initialization keeps the lock and blocks an immediate retry charge", async (t) => {
+  const h = await createHarness();
+  t.after(() => h.close());
+  h.seed({ checkout: false, lock: false, campaign: { pendingBankTransferTxRef: null } });
+  h.world.provider.cardInitialize = () => okJson({ status: "error", message: "Provider unavailable" }, 500);
+  h.world.provider.verifyByReference = () => okJson({ status: "error", message: "No transaction was found for this id" }, 400);
+  const ref = "INCLURA_CARD_INIT_FAIL_12345";
+
+  const initialized = await h.request("/card/initialize", {
+    body: { campaignId, packageId: "small", txRef: ref },
+  });
+  assert.equal(initialized.status, 502);
+  assert.equal(h.world.cardInitializeCalls, 1);
+  assert.equal(h.get(`advertisingPackageCheckoutLocks/${campaignId}`).txRef, ref);
+  assert.equal(h.get(`advertisingPackageCheckoutLocks/${campaignId}`).paymentStatus, "pending");
+  assert.equal(h.get(`advertisingPackageCheckouts/${ref}`).paymentStatus, "initialization_failed");
+  assert.equal(h.get(`advertisements/${campaignId}`).paymentStatus, "pending");
+
+  const retry = await h.request("/card/initialize", {
+    body: { campaignId, packageId: "small", txRef: "INCLURA_CARD_INIT_RETRY_12345" },
+  });
+  assert.equal(retry.status, 409);
+  assert.equal(h.world.cardInitializeCalls, 1);
+  const resume = await h.request(`/card/resume/${campaignId}`, { method: "GET" });
+  assert.equal(resume.status, 200);
+  assert.equal(resume.body.pending, true);
+  assert.equal(resume.body.needsReconciliation, true);
+  assert.equal(h.get(`advertisements/${campaignId}`).status, "awaiting_payment");
+});
+
+test("an expired legacy bank-transfer lock releases through card resume and a fresh card checkout initializes", async (t) => {
+  const h = await createHarness();
+  t.after(() => h.close());
+  const expiry = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
+  h.seed({ checkout: { transfer: expiredTransfer(expiry), createdAt: new Date(expiry.getTime() - 60 * 60 * 1000) } });
+  h.world.provider.verifyByReference = () => okJson({ status: "error", message: "No transaction was found for this id" }, 400);
+
+  const released = await h.request(`/card/resume/${campaignId}`, { method: "GET" });
+  assert.equal(released.status, 200);
+  assert.equal(released.body.pending, false);
+  assert.equal(released.body.lockReleased, true);
+  assert.equal(released.body.retired, true);
+  assert.equal(released.body.retirementRule, "expired_transfer_no_transaction_after_72h");
+  assert.equal(h.world.chargeCalls, 0);
+  assert.equal(h.world.cardInitializeCalls, 0);
+  assert.equal(h.get(`advertisingPackageCheckoutLocks/${campaignId}`), undefined);
+  assert.equal(h.get(`advertisingPackageCheckouts/${txRef}`).paymentStatus, "failed");
+  assert.equal(h.get(`advertisingPackageCheckouts/${txRef}`).lateSettlementWatch, true);
+  assert.equal(h.get(`advertisements/${campaignId}`).paymentStatus, "pending");
+
+  const freshRef = "INCLURA_CARD_AFTER_LEGACY_12345";
+  const initialized = await h.request("/card/initialize", {
+    body: { campaignId, packageId: "small", txRef: freshRef },
+  });
+  assert.equal(initialized.status, 200);
+  assert.equal(h.world.cardInitializeCalls, 1);
+  assert.equal(h.world.cardInitializeBodies[0].tx_ref, freshRef);
+  assert.equal(h.world.cardInitializeBodies[0].currency, "USD");
+  assert.equal(h.get(`advertisingPackageCheckoutLocks/${campaignId}`).txRef, freshRef);
+  assert.equal(h.get(`advertisements/${campaignId}`).paymentStatus, "pending");
+});
+
+test("an old card session never retires when the provider search is incomplete", async (t) => {
+  const h = await createHarness();
+  t.after(() => h.close());
+  h.seed({ checkout: false, lock: false, campaign: { pendingBankTransferTxRef: null } });
+  const oldRef = "INCLURA_CARD_INCOMPLETE_12345";
+  seedCardCheckout(h, oldRef);
+  h.world.provider.verifyByReference = () => okJson({ status: "error", message: "No transaction was found for this id" }, 400);
+  h.world.provider.listTransactions = () => okJson({ status: "success", data: [] });
+
+  const resume = await h.request(`/card/resume/${campaignId}`, { method: "GET" });
+  assert.equal(resume.status, 200);
+  assert.equal(resume.body.pending, true);
+  assert.equal(resume.body.needsReconciliation, true);
+  assert.equal(resume.body.outcome, "unknown");
+  assert.equal(resume.body.reasonCode, "provider_search_metadata_missing");
+  assert.equal(h.get(`advertisingPackageCheckoutLocks/${campaignId}`).txRef, oldRef);
+  assert.equal(h.get(`advertisingPackageCheckouts/${oldRef}`).paymentStatus, "pending");
+});
+
+test("a late old-reference payment after a replacement card payment is recorded for review without reactivation or a second receipt", async (t) => {
+  const h = await createHarness();
+  t.after(() => h.close());
+  h.seed({ checkout: false, lock: false, campaign: { pendingBankTransferTxRef: null } });
+  const oldRef = "INCLURA_BANK_TRANSFER_OLD_12345";
+  const newRef = "INCLURA_CARD_REPLACEMENT_12345";
+  const newTransactionId = "666666666";
+  const oldTransactionId = "777777777";
+  h.put(`advertisingPackageCheckouts/${oldRef}`, {
+    txRef: oldRef, campaignId, packageId: "small", userId: uid, customerEmail: email,
+    amount: 49, currency: "USD", gatewayAmount: 73500, gatewayCurrency: "NGN",
+    packagePriceUsd: 49, fxRate: 1500, providerFeeNgn: 1500, totalAmountNgn: 75000,
+    paymentMethod: "bank_transfer", paymentStatus: "failed", gateway: "flutterwave",
+    retirementRule: "expired_transfer_no_transaction_after_72h", lateSettlementWatch: true,
+    retiredAt: new Date(Date.now() - 60_000), createdAt: new Date(Date.now() - 5 * 24 * 60 * 60 * 1000),
+  });
+  seedCardCheckout(h, newRef, { createdAt: new Date(Date.now() - 5 * 60 * 1000), hostedCheckoutCreatedAt: new Date(Date.now() - 5 * 60 * 1000) });
+  h.world.provider.verifyByReference = (reference) => cardSuccess(newTransactionId, reference);
+  h.world.provider.verifyTransaction = (id) => String(id) === newTransactionId
+    ? cardSuccess(newTransactionId, newRef)
+    : okJson({
+      status: "success",
+      data: { id: Number(id), tx_ref: oldRef, status: "successful", amount: 73500, charged_amount: 75000, currency: "NGN", customer: { email } },
+    });
+
+  const verification = await h.request("/verify", {
+    body: { campaignId, packageId: "small", txRef: newRef, transactionId: newTransactionId },
+  });
+  assert.equal(verification.status, 200);
+  const campaign = h.get(`advertisements/${campaignId}`);
+  assert.equal(campaign.paymentStatus, "paid");
+  assert.equal(campaign.paymentReference, newRef);
+  const paidAt = campaign.paidAt;
+
+  const lateWebhook = await h.deliverWebhook(webhookPayload({
+    id: Number(oldTransactionId), tx_ref: oldRef, amount: 73500, charged_amount: 75000, currency: "NGN",
+  }));
+  assert.equal(lateWebhook.status, 200);
+  assert.equal(lateWebhook.body.latePayment, true);
+  assert.equal(lateWebhook.body.requiresReview, true);
+  assert.equal(lateWebhook.body.projectionSynced, false);
+  const after = h.get(`advertisements/${campaignId}`);
+  assert.equal(after.paymentStatus, "paid");
+  assert.equal(after.paymentReference, newRef);
+  assert.equal(after.paymentId, newTransactionId);
+  assert.equal(after.status, "approved");
+  assert.equal(after.paidAt.getTime(), paidAt.getTime());
+  assert.equal(h.get(`advertisingPackagePayments/${oldTransactionId}`), undefined, "no second paid payment record or receipt source");
+  const latePayment = h.get(`advertisingPackageLatePayments/${oldTransactionId}`);
+  assert.equal(latePayment.paymentStatus, "paid_requires_review");
+  assert.equal(latePayment.verifiedByServer, true);
+  assert.equal(latePayment.reason, "late_payment_after_campaign_paid");
+  assert.equal(latePayment.campaignPaymentReference, newRef);
+  const oldCheckout = h.get(`advertisingPackageCheckouts/${oldRef}`);
+  assert.equal(oldCheckout.lateSettlementTransactionId, oldTransactionId);
+  assert.equal(oldCheckout.lateSettlementRequiresReview, true);
+  const paymentKeys = [...h.world.records.keys()].filter((key) => key.startsWith("advertisingPackagePayments/"));
+  assert.equal(paymentKeys.length, 1);
+  const receipt = await h.request(`/receipt/${campaignId}`, { method: "GET" });
+  assert.equal(receipt.status, 200);
+  assert.equal(receipt.body.receipt.paymentReference, newRef);
+  assert.equal(receipt.body.receipt.transactionId, newTransactionId);
+});
+
+test("a late old-reference payment while a replacement card lock is pending is recorded without changing the lock or campaign", async (t) => {
+  const h = await createHarness();
+  t.after(() => h.close());
+  h.seed({ checkout: false, lock: false, campaign: { pendingBankTransferTxRef: null } });
+  const oldRef = "INCLURA_BANK_TRANSFER_PENDING_OLD_12345";
+  const newRef = "INCLURA_CARD_NEW_LOCK_12345";
+  const oldTransactionId = "888888888";
+  h.put(`advertisingPackageCheckouts/${oldRef}`, {
+    txRef: oldRef, campaignId, packageId: "small", userId: uid, customerEmail: email,
+    amount: 49, currency: "USD", gatewayAmount: 73500, gatewayCurrency: "NGN",
+    packagePriceUsd: 49, fxRate: 1500, providerFeeNgn: 1500, totalAmountNgn: 75000,
+    paymentMethod: "bank_transfer", paymentStatus: "failed", gateway: "flutterwave",
+    retirementRule: "expired_transfer_no_transaction_after_72h", lateSettlementWatch: true,
+    retiredAt: new Date(Date.now() - 60_000), createdAt: new Date(Date.now() - 5 * 24 * 60 * 60 * 1000),
+  });
+  seedCardCheckout(h, newRef, { createdAt: new Date(Date.now() - 5 * 60 * 1000), hostedCheckoutCreatedAt: new Date(Date.now() - 5 * 60 * 1000) });
+  h.world.provider.verifyTransaction = (id) => okJson({
+    status: "success",
+    data: { id: Number(id), tx_ref: oldRef, status: "successful", amount: 73500, charged_amount: 75000, currency: "NGN", customer: { email } },
+  });
+
+  const lateWebhook = await h.deliverWebhook(webhookPayload({
+    id: Number(oldTransactionId), tx_ref: oldRef, amount: 73500, charged_amount: 75000, currency: "NGN",
+  }));
+  assert.equal(lateWebhook.status, 200);
+  assert.equal(lateWebhook.body.latePayment, true);
+  assert.equal(lateWebhook.body.requiresReview, true);
+  const campaign = h.get(`advertisements/${campaignId}`);
+  assert.equal(campaign.paymentStatus, "pending");
+  assert.equal(campaign.status, "awaiting_payment");
+  const lock = h.get(`advertisingPackageCheckoutLocks/${campaignId}`);
+  assert.equal(lock.txRef, newRef);
+  assert.equal(lock.paymentStatus, "pending");
+  assert.equal(h.get(`advertisingPackageCheckouts/${newRef}`).paymentStatus, "pending");
+  const latePayment = h.get(`advertisingPackageLatePayments/${oldTransactionId}`);
+  assert.equal(latePayment.paymentStatus, "paid_requires_review");
+  assert.equal(latePayment.reason, "late_payment_while_replacement_checkout_reserved");
+  const receipt = await h.request(`/receipt/${campaignId}`, { method: "GET" });
+  assert.equal(receipt.status, 409);
 });

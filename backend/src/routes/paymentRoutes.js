@@ -183,6 +183,14 @@ export async function handleFlutterwaveWebhookRequest(req, res, { firestoreProvi
         packageId: checkout.packageId, userId: checkout.userId,
         packagePriceUsd: Number(checkout.amount), payment, now,
       });
+      if (settlement?.latePayment) {
+        return res.status(200).json({
+          received: true, verified: true, advertisingPackage: true, latePayment: true,
+          requiresReview: true, projectionSynced: false,
+          ...(settlement?.replay ? { duplicate: true } : {}),
+          message: "A late payment for a retired checkout reference was recorded for review. The campaign, active reservation and single receipt were not changed.",
+        });
+      }
       try {
         await syncCampaignDeliveryProjection({ db: database, campaignId: checkout.campaignId, now });
       } catch (projectionError) {

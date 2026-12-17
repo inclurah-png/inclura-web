@@ -57,6 +57,10 @@ export function legacyClientCheckoutCreatedAt(checkout) {
 // A passed timestamp is only a trigger for provider verification; it is never
 // proof that the payment failed or that the checkout lock can be released.
 export const TEMPORARY_TRANSFER_DEFAULT_VALIDITY_MS = 60 * 60 * 1000;
+export const EXPIRED_TRANSFER_RETIREMENT_GRACE_MS = 72 * 60 * 60 * 1000;
+export const UNINITIALIZED_CHECKOUT_RETIREMENT_GRACE_MS = 24 * 60 * 60 * 1000;
+export const CARD_HOSTED_SESSION_DURATION_MS = 30 * 60 * 1000;
+export const CARD_SESSION_RETIREMENT_GRACE_MS = 24 * 60 * 60 * 1000;
 
 function expiryDate(value) {
   if (!value) return null;
@@ -94,6 +98,98 @@ export function checkoutTemporaryTransferExpiry(checkout) {
 export function isTemporaryTransferExpired(checkout, now = new Date()) {
   const expiry = checkoutTemporaryTransferExpiry(checkout);
   return Boolean(expiry && expiry.getTime() <= now.getTime());
+}
+
+export function hasUsableBankTransferDetails(checkout) {
+  const transfer = checkout?.transfer;
+  return Boolean(transfer &&
+    /^\d{8,20}$/.test(String(transfer.accountNumber || "")) &&
+    String(transfer.bank || "").trim() &&
+    Number.isFinite(Number(transfer.amountNgn)) &&
+    Math.abs(Number(transfer.amountNgn) - Number(checkout.totalAmountNgn)) <= 1);
+}
+
+export function cardHostedSessionEndsAt(checkout) {
+  const hostedAt = legacyClientCheckoutCreatedAt({ createdAt: checkout?.hostedCheckoutCreatedAt });
+  const base = hostedAt || legacyClientCheckoutCreatedAt(checkout);
+  return base ? new Date(base.getTime() + CARD_HOSTED_SESSION_DURATION_MS) : null;
+}
+
+/**
+ * Decide whether a complete empty provider lookup can retire a pending local
+ * checkout. A complete empty lookup is required. Time alone never retires a
+ * checkout: the caller first gets an authoritative empty result from both
+ * Flutterwave endpoints. Retired references stay in Firestore for late-
+ * settlement monitoring.
+ */
+export function noTransactionRetirementDecision({
+  checkout, activeLock, now = new Date(), confirmedEmpty,
+}) {
+  if (!checkout || !confirmedEmpty) return null;
+  const created = legacyClientCheckoutCreatedAt(checkout);
+  const at = (base, ms) => (base ? new Date(base.getTime() + ms) : null);
+  const result = (rule, eligibleAt, retirementReason = null) => {
+    if (!eligibleAt) return null;
+    const base = {
+      retirementRule: rule,
+      retirementEligibleAt: eligibleAt.toISOString(),
+      reasonCode: "provider_reference_not_found",
+      providerTransactionListConfirmedEmpty: true,
+    };
+    if (now.getTime() < eligibleAt.getTime()) {
+      return { ...base, outcome: "unknown", eligible: false };
+    }
+    if (rule === "legacy_client_checkout_without_transfer_details") {
+      return { ...base, outcome: "legacy_client_checkout_uninitialized", eligible: true, providerPaymentStatus: "not_found" };
+    }
+    return {
+      ...base, outcome: "terminal_failed", eligible: true,
+      providerStatus: "not_found", providerPaymentStatus: "not_found",
+      retirementReason: retirementReason || "provider_reference_not_found_after_grace",
+    };
+  };
+
+  if (isLegacyClientCheckoutWithoutProviderData(checkout)) {
+    const eligibleAt = at(created, UNINITIALIZED_CHECKOUT_RETIREMENT_GRACE_MS);
+    if (activeLock) {
+      return result("legacy_active_checkout_no_transaction_after_24h", eligibleAt,
+        "legacy_active_checkout_no_provider_transaction");
+    }
+    return result("legacy_client_checkout_without_transfer_details", eligibleAt,
+      "legacy_client_checkout_without_transfer_details");
+  }
+
+  if (checkout.paymentMethod === "bank_transfer") {
+    const expiry = checkoutTemporaryTransferExpiry(checkout);
+    if (hasUsableBankTransferDetails(checkout) && expiry) {
+      return result("expired_transfer_no_transaction_after_72h",
+        at(expiry, EXPIRED_TRANSFER_RETIREMENT_GRACE_MS),
+        "temporary_transfer_account_expired_no_provider_transaction");
+    }
+    const failedAt = legacyClientCheckoutCreatedAt({ createdAt: checkout.initializationFailedAt });
+    const base = created || failedAt || legacyClientCheckoutCreatedAt({ createdAt: checkout.transferInitializedAt });
+    return result("uninitialized_bank_transfer_no_transaction_after_24h",
+      at(base, UNINITIALIZED_CHECKOUT_RETIREMENT_GRACE_MS),
+      "uninitialized_bank_transfer_checkout_no_provider_transaction");
+  }
+
+  if (checkout.paymentMethod === "card" || checkout.checkoutProvider === "flutterwave_standard") {
+    const hostedAt = legacyClientCheckoutCreatedAt({ createdAt: checkout.hostedCheckoutCreatedAt });
+    const hostedUrl = String(checkout.hostedCheckoutUrl || "");
+    if (checkout.paymentStatus === "initialization_failed" && !hostedUrl) {
+      const failedAt = legacyClientCheckoutCreatedAt({ createdAt: checkout.initializationFailedAt });
+      const base = created || failedAt;
+      return result("card_initialization_failed_no_transaction_after_24h",
+        at(base, UNINITIALIZED_CHECKOUT_RETIREMENT_GRACE_MS),
+        "card_initialization_failed_no_provider_transaction");
+    }
+    const sessionEnd = cardHostedSessionEndsAt(checkout);
+    return result("card_session_abandoned_no_transaction_after_24h",
+      sessionEnd ? new Date(sessionEnd.getTime() + CARD_SESSION_RETIREMENT_GRACE_MS) : null,
+      "card_session_abandoned_no_provider_transaction");
+  }
+
+  return null;
 }
 
 export function isVerifiedFlutterwavePaymentForCheckout({
@@ -140,21 +236,9 @@ export async function settleVerifiedAdvertisingPayment({
       String(campaign.paymentId || "") === String(transactionId) &&
       String(campaign.paymentReference || "") === String(txRef);
     const lock = lockSnapshot.exists ? lockSnapshot.data() : null;
-    assertAdvertisingCheckoutLock(lock, current, {
-      allowPaidReplay: samePaymentReplay, transactionId,
-    });
-    if (current.userId !== userId || current.campaignId !== campaignId ||
-        current.packageId !== packageId || current.txRef !== txRef ||
-        Number(current.amount) !== Number(packagePriceUsd) ||
-        campaign.advertiserId !== userId || campaign.packageId !== packageId ||
-        current.gateway !== "flutterwave" ||
-        (!samePaymentReplay &&
-          (campaign.status !== "awaiting_payment" || campaign.contentApproved !== true ||
-            campaign.paymentStatus !== "pending"))) {
-      const error = new Error("The campaign or checkout changed before payment confirmation.");
-      error.status = 409;
-      throw error;
-    }
+    const lockMatches = Boolean(lock && lock.txRef === current.txRef &&
+      lock.campaignId === current.campaignId && lock.packageId === current.packageId &&
+      lock.userId === current.userId);
     const expectedCurrency = String(current.gatewayCurrency || current.currency || "").toUpperCase();
     const paidCurrency = String(payment?.currency || "").toUpperCase();
     const expectedEmail = String(current.customerEmail || "").trim().toLowerCase();
@@ -176,6 +260,69 @@ export async function settleVerifiedAdvertisingPayment({
       Boolean(expectedEmail) && paidEmail === expectedEmail;
     if (!paymentMatches) {
       const error = new Error("The verified payment does not match the server-created checkout.");
+      error.status = 409;
+      throw error;
+    }
+    const retiredCheckout = Boolean(current.retiredAt || current.retirementRule ||
+      ["failed", "void"].includes(String(current.paymentStatus || "").toLowerCase()));
+    const identityMatches = current.userId === userId && current.campaignId === campaignId &&
+      current.packageId === packageId && current.txRef === txRef &&
+      Number(current.amount) === Number(packagePriceUsd) &&
+      campaign.advertiserId === userId && campaign.packageId === packageId &&
+      current.gateway === "flutterwave";
+    if (!identityMatches) {
+      const error = new Error("The campaign or checkout changed before payment confirmation.");
+      error.status = 409;
+      throw error;
+    }
+
+    // A retired reference can still receive a late Flutterwave settlement.
+    // Record it for support review and never change a paid campaign, an active
+    // replacement lock, or its single receipt.
+    if (retiredCheckout && !samePaymentReplay &&
+        (campaign.paymentStatus === "paid" || (lock && !lockMatches))) {
+      const latePaymentRef = db.collection("advertisingPackageLatePayments").doc(String(transactionId));
+      const priorLate = await transaction.get(latePaymentRef);
+      const prior = priorLate.exists ? (priorLate.data() || {}) : null;
+      const priorMatches = !prior || (prior.userId === userId && prior.campaignId === campaignId &&
+        prior.txRef === txRef && String(prior.transactionId) === String(transactionId) &&
+        prior.paymentStatus === "paid_requires_review" && prior.verifiedByServer === true);
+      if (!priorMatches) {
+        const error = new Error("This late transaction is already associated with another payment.");
+        error.status = 409;
+        throw error;
+      }
+      if (!prior) {
+        transaction.create(latePaymentRef, {
+          userId, campaignId, packageId, txRef, transactionId,
+          amount: paidAmount, currency: paidCurrency,
+          gateway: "flutterwave", paymentStatus: "paid_requires_review",
+          verifiedByServer: true,
+          reason: campaign.paymentStatus === "paid"
+            ? "late_payment_after_campaign_paid"
+            : "late_payment_while_replacement_checkout_reserved",
+          campaignPaymentReference: campaign.paymentReference || null,
+          campaignPaymentId: campaign.paymentId || null,
+          recordedAt: now, updatedAt: now,
+        });
+      }
+      if (!current.lateSettlementTransactionId) {
+        transaction.set(checkoutRef, {
+          lateSettlementTransactionId: String(transactionId),
+          lateSettlementDetectedAt: now,
+          lateSettlementRequiresReview: true,
+        }, { merge: true });
+      }
+      return { replay: Boolean(prior), latePayment: true, requiresReview: true };
+    }
+
+    assertAdvertisingCheckoutLock(lock, current, {
+      allowPaidReplay: samePaymentReplay, transactionId,
+    });
+    if (!samePaymentReplay &&
+        (campaign.status !== "awaiting_payment" || campaign.contentApproved !== true ||
+          campaign.paymentStatus !== "pending")) {
+      const error = new Error("The campaign or checkout changed before payment confirmation.");
       error.status = 409;
       throw error;
     }

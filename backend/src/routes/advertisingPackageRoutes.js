@@ -6,7 +6,7 @@ import advertising from "../../../src/config/pricing/advertising.js";
 import { assertAdvertisingCheckoutLock } from "../services/advertisingPackageCheckoutLock.js";
 import { normalizeAdvertisingLocation } from "../services/advertisingLocation.js";
 import { buildVerifiedAdvertisingReceipt } from "../services/advertisingPackageReceipt.js";
-import { checkoutTemporaryTransferExpiry, extractFlutterwaveProviderMessage, isFlutterwaveReferenceNotFound, isLegacyClientCheckoutWithoutProviderData, isTemporaryTransferExpired, LEGACY_CLIENT_CHECKOUT_MIN_AGE_MS, legacyClientCheckoutCreatedAt, settleVerifiedAdvertisingPayment } from "../services/advertisingPackageSettlement.js";
+import { cardHostedSessionEndsAt, checkoutTemporaryTransferExpiry, extractFlutterwaveProviderMessage, hasUsableBankTransferDetails, isFlutterwaveReferenceNotFound, isLegacyClientCheckoutWithoutProviderData, isTemporaryTransferExpired, LEGACY_CLIENT_CHECKOUT_MIN_AGE_MS, legacyClientCheckoutCreatedAt, noTransactionRetirementDecision, settleVerifiedAdvertisingPayment } from "../services/advertisingPackageSettlement.js";
 import { fallbackTemporaryTransferExpiry, lookupFlutterwaveCheckoutOutcome as lookupProviderCheckoutOutcome, normalizeTemporaryTransferExpiryValue } from "../services/flutterwaveTransactionReconciliation.js";
 import { syncCampaignDeliveryProjection } from "../services/advertisementDeliveryProjection.js";
 
@@ -65,39 +65,119 @@ async function lookupFlutterwaveCheckoutOutcome({ fetchImpl, txRef, checkout, lo
   const providerOutcome = await lookupProviderCheckoutOutcome({ fetchImpl, txRef, checkout, now });
   if (providerOutcome.outcome !== "not_found") return providerOutcome;
 
-  // A complete empty transaction search is diagnostic evidence, not a terminal
-  // payment status. Flutterwave does not document a maximum late-credit window
-  // after virtual-account expiry. Never release an active reservation based
-  // only on elapsed time plus an empty search; require a provider-confirmed
-  // terminal transaction status or an audited provider support resolution.
-  if (txRef !== lockedTxRef && isLegacyClientCheckoutWithoutProviderData(checkout)) {
-    const createdAt = legacyClientCheckoutCreatedAt(checkout);
-    if (createdAt && now.getTime() - createdAt.getTime() >= LEGACY_CLIENT_CHECKOUT_MIN_AGE_MS) {
-      return {
-        txRef, outcome: "legacy_client_checkout_uninitialized",
-        reasonCode: "legacy_client_checkout_no_provider_transaction",
-        httpStatus: providerOutcome.httpStatus,
-        ...(providerOutcome.providerMessage ? { providerMessage: providerOutcome.providerMessage } : {}),
-        providerLookupEndpoint: "verify_by_reference+transactions",
-        providerTransactionListConfirmedEmpty: true,
-        providerTransactionSearchPages: providerOutcome.providerTransactionSearchPages,
-        providerSearchFrom: providerOutcome.providerSearchFrom,
-        providerSearchTo: providerOutcome.providerSearchTo,
-      };
-    }
-  }
-
-  return {
-    ...providerOutcome,
-    outcome: "unknown",
-    reasonCode: "provider_reference_not_found",
-    providerTransactionListConfirmedEmpty: true,
+  const confirmedEmpty = providerOutcome.providerTransactionListConfirmedEmpty === true &&
+    providerOutcome.providerLookupEndpoint === "verify_by_reference+transactions";
+  const decision = noTransactionRetirementDecision({
+    checkout, activeLock: txRef === lockedTxRef, now, confirmedEmpty,
+  });
+  const transferFlags = {
     ...(checkout.transfer ? { transferExpired: isTemporaryTransferExpired(checkout, now) } : {}),
     ...(checkout.transfer && isTemporaryTransferExpired(checkout, now)
       ? { transferExpiredAt: checkoutTemporaryTransferExpiry(checkout)?.toISOString() }
       : {}),
-    message: "Flutterwave found no transaction, but has not confirmed a terminal failed or expired transaction status. The reservation remains protected; contact Flutterwave support for authoritative confirmation.",
   };
+  if (!decision) {
+    return {
+      ...providerOutcome, outcome: "unknown", reasonCode: "provider_reference_not_found",
+      ...transferFlags,
+      message: "Flutterwave found no transaction, but this checkout is not yet eligible for time-based retirement. The reservation remains protected.",
+    };
+  }
+  const merged = {
+    ...providerOutcome,
+    ...decision,
+    ...transferFlags,
+    httpStatus: providerOutcome.httpStatus,
+    ...(providerOutcome.providerMessage ? { providerMessage: providerOutcome.providerMessage } : {}),
+    providerLookupEndpoint: providerOutcome.providerLookupEndpoint,
+    providerTransactionListConfirmedEmpty: true,
+    ...(providerOutcome.providerTransactionSearchPages !== undefined
+      ? { providerTransactionSearchPages: providerOutcome.providerTransactionSearchPages } : {}),
+    ...(providerOutcome.providerSearchFrom ? { providerSearchFrom: providerOutcome.providerSearchFrom } : {}),
+    ...(providerOutcome.providerSearchTo ? { providerSearchTo: providerOutcome.providerSearchTo } : {}),
+  };
+  if (decision.outcome === "legacy_client_checkout_uninitialized") {
+    return {
+      ...merged,
+      reasonCode: "legacy_client_checkout_no_provider_transaction",
+      retirementRule: "legacy_client_checkout_without_transfer_details",
+    };
+  }
+  if (decision.eligible) {
+    return {
+      ...merged,
+      message: "Flutterwave's reference lookup and complete transaction search found no transaction after the safety window. The retired reference stays recorded for late-settlement review.",
+    };
+  }
+  return {
+    ...merged,
+    outcome: "unknown",
+    reasonCode: "provider_reference_not_found",
+    message: "Flutterwave found no transaction. The reservation remains protected until the retirement safety window ends.",
+  };
+}
+
+function retirementReconciliationStatus(rule) {
+  if (rule === "expired_transfer_no_transaction_after_72h") return "provider_confirmed_expired_no_transaction";
+  if (rule === "uninitialized_bank_transfer_no_transaction_after_24h") return "uninitialized_checkout_no_provider_transaction";
+  if (rule === "legacy_active_checkout_no_transaction_after_24h") return "legacy_active_checkout_no_provider_transaction";
+  if (rule === "card_initialization_failed_no_transaction_after_24h") return "card_initialization_failed_no_provider_transaction";
+  if (rule === "card_session_abandoned_no_transaction_after_24h") return "card_session_abandoned_no_provider_transaction";
+  return "provider_confirmed_failed";
+}
+
+function retirementAuditFields(outcome, now, extra = {}) {
+  return {
+    reconciliationStatus: retirementReconciliationStatus(outcome.retirementRule),
+    providerPaymentStatus: outcome.providerStatus || outcome.providerPaymentStatus || "not_found",
+    retirementReason: outcome.retirementReason || outcome.retirementRule,
+    ...(outcome.retirementRule ? { retirementRule: outcome.retirementRule } : {}),
+    ...(outcome.providerLookupEndpoint ? { providerLookupEndpoint: outcome.providerLookupEndpoint } : {}),
+    ...(outcome.providerTransactionListConfirmedEmpty ? { providerTransactionListConfirmedEmpty: true } : {}),
+    ...(outcome.providerTransactionSearchPages !== undefined ? { providerTransactionSearchPages: outcome.providerTransactionSearchPages } : {}),
+    ...(outcome.providerSearchFrom ? { providerSearchFrom: outcome.providerSearchFrom } : {}),
+    ...(outcome.providerSearchTo ? { providerSearchTo: outcome.providerSearchTo } : {}),
+    lateSettlementWatch: true,
+    retiredAt: now,
+    reconciledAt: now,
+    ...extra,
+  };
+}
+
+async function retireLockedCheckout({
+  db, campaignRef, checkoutRef, lockRef, campaignId, userId, txRef, checkout, outcome, now,
+}) {
+  let retired = false;
+  await db.runTransaction(async (transaction) => {
+    retired = false;
+    const [currentCampaign, currentCheckout, currentLock] = await Promise.all([
+      transaction.get(campaignRef), transaction.get(checkoutRef), transaction.get(lockRef),
+    ]);
+    if (!currentCampaign.exists || currentCampaign.data()?.advertiserId !== userId ||
+        currentCampaign.data()?.status !== "awaiting_payment" ||
+        currentCampaign.data()?.paymentStatus !== "pending" ||
+        !currentCheckout.exists || currentCheckout.data()?.userId !== userId ||
+        currentCheckout.data()?.campaignId !== campaignId ||
+        !["pending", "initialization_failed"].includes(currentCheckout.data()?.paymentStatus) ||
+        !currentLock.exists || currentLock.data()?.paymentStatus !== "pending" ||
+        String(currentLock.data()?.txRef || "") !== txRef) return;
+    const transferExpiredNow = Boolean(checkout.transfer && isTemporaryTransferExpired(checkout, now));
+    const extra = {
+      ...(transferExpiredNow ? { transferExpiredAt: checkoutTemporaryTransferExpiry(checkout)?.toISOString() } : {}),
+      retirementReason: outcome.retirementReason || outcome.retirementRule ||
+        (transferExpiredNow ? "temporary_transfer_account_expired" : "provider_confirmed_failed"),
+    };
+    transaction.set(checkoutRef, {
+      paymentStatus: "failed",
+      ...retirementAuditFields(outcome, now, extra),
+    }, { merge: true });
+    transaction.delete(lockRef);
+    transaction.set(campaignRef, {
+      pendingBankTransferTxRef: null, checkoutReconciledAt: now, updatedAt: now,
+    }, { merge: true });
+    retired = true;
+  });
+  return retired;
 }
 
 function validateCampaignPackage(campaign, selected, userId) {
@@ -416,111 +496,79 @@ router.get("/bank-transfer/resume/:campaignId", limitPaymentVerification, async 
       return res.status(200).json({ success: true, pending: true, needsReconciliation: true,
         message: "The reserved checkout cannot safely be resumed yet. Do not create another payment or transfer money." });
     }
-    if (!checkout.transfer || !/^\d{8,20}$/.test(String(checkout.transfer.accountNumber || "")) ||
-        !String(checkout.transfer.bank || "").trim() ||
-        !Number.isFinite(Number(checkout.transfer.amountNgn)) ||
-        Math.abs(Number(checkout.transfer.amountNgn) - Number(checkout.totalAmountNgn)) > 1) {
-      return res.status(200).json({
-        success: true, pending: true, needsReconciliation: true, txRef,
-        message: "The existing checkout is reserved, but verified bank details are not available to display. Inclura must reconcile this reference with Flutterwave before retrying.",
-      });
-    }
     const now = new Date();
-    if (isTemporaryTransferExpired(checkout, now)) {
-      const transferExpiredAt = checkoutTemporaryTransferExpiry(checkout).toISOString();
-      const expiredBase = {
+    const transferExpired = isTemporaryTransferExpired(checkout, now);
+    const transferUsable = hasUsableBankTransferDetails(checkout);
+    if (!transferUsable || transferExpired) {
+      const transferExpiredAt = transferExpired ? checkoutTemporaryTransferExpiry(checkout).toISOString() : null;
+      const pendingBase = {
         success: true, pending: true, needsReconciliation: true, txRef, campaignId,
-        transferExpired: true, transferExpiredAt,
+        ...(transferExpired ? { transferExpired: true, transferExpiredAt } : {}),
       };
       if (!process.env.FLW_SECRET_KEY) {
         return res.status(200).json({
-          ...expiredBase, reasonCode: "provider_not_configured",
-          message: "The temporary transfer account expired. Flutterwave verification is unavailable, so the reservation remains protected. Do not create another payment or transfer money.",
+          ...pendingBase, reasonCode: "provider_not_configured",
+          message: transferExpired
+            ? "The temporary transfer account expired. Flutterwave verification is unavailable, so the reservation remains protected. Do not create another payment or transfer money."
+            : "Verified bank details are not available, and Flutterwave verification is unavailable. The reservation remains protected. Do not create another payment or transfer money.",
         });
       }
-      // The expiry timestamp alone never changes the checkout or releases the lock.
-      // Flutterwave must confirm whether the old transfer can still settle.
+      // Expiry or missing details alone never release the lock. Both Flutterwave
+      // lookup paths must confirm no transaction before retirement is possible.
       const outcome = await lookupFlutterwaveCheckoutOutcome({ fetchImpl, txRef, checkout, lockedTxRef: txRef, now });
       if (outcome.outcome === "terminal_failed") {
-        const expiredNoTransaction = outcome.retirementRule === "expired_transfer_no_transaction_after_72h";
-        let retired = false;
-        await db.runTransaction(async (transaction) => {
-          retired = false;
-          const checkoutRef = db.collection("advertisingPackageCheckouts").doc(txRef);
-          const lockRef = db.collection("advertisingPackageCheckoutLocks").doc(campaignId);
-          const [currentCampaign, currentCheckout, currentLock] = await Promise.all([
-            transaction.get(campaignRef), transaction.get(checkoutRef), transaction.get(lockRef),
-          ]);
-          if (!currentCampaign.exists || currentCampaign.data()?.advertiserId !== decoded.uid ||
-              currentCampaign.data()?.status !== "awaiting_payment" ||
-              currentCampaign.data()?.paymentStatus !== "pending" ||
-              !currentCheckout.exists || currentCheckout.data()?.userId !== decoded.uid ||
-              currentCheckout.data()?.campaignId !== campaignId ||
-              !currentLock.exists || currentLock.data()?.paymentStatus !== "pending" ||
-              String(currentLock.data()?.txRef || "") !== txRef) return;
-          transaction.set(checkoutRef, {
-            paymentStatus: "failed",
-            reconciliationStatus: expiredNoTransaction ? "provider_confirmed_expired_no_transaction" : "provider_confirmed_failed",
-            providerPaymentStatus: outcome.providerStatus,
-            retirementReason: expiredNoTransaction ? "temporary_transfer_account_expired_no_provider_transaction" : "temporary_transfer_account_expired",
-            ...(outcome.retirementRule ? { retirementRule: outcome.retirementRule } : {}),
-            ...(outcome.providerLookupEndpoint ? { providerLookupEndpoint: outcome.providerLookupEndpoint } : {}),
-            ...(outcome.providerTransactionListConfirmedEmpty ? { providerTransactionListConfirmedEmpty: true } : {}),
-            ...(outcome.providerTransactionSearchPages !== undefined ? { providerTransactionSearchPages: outcome.providerTransactionSearchPages } : {}),
-            ...(outcome.providerSearchFrom ? { providerSearchFrom: outcome.providerSearchFrom } : {}),
-            ...(outcome.providerSearchTo ? { providerSearchTo: outcome.providerSearchTo } : {}),
-            transferExpiredAt,
-            retiredAt: now, reconciledAt: now,
-          }, { merge: true });
-          transaction.delete(lockRef);
-          transaction.set(campaignRef, {
-            pendingBankTransferTxRef: null, checkoutReconciledAt: now, updatedAt: now,
-          }, { merge: true });
-          retired = true;
+        const retired = await retireLockedCheckout({
+          db, campaignRef, checkoutRef: db.collection("advertisingPackageCheckouts").doc(txRef),
+          lockRef: db.collection("advertisingPackageCheckoutLocks").doc(campaignId),
+          campaignId, userId: decoded.uid, txRef, checkout, outcome, now,
         });
         if (retired) {
+          const noTransaction = outcome.retirementRule === "expired_transfer_no_transaction_after_72h" ||
+            outcome.retirementRule === "uninitialized_bank_transfer_no_transaction_after_24h";
           return res.status(200).json({
             success: true, pending: false, lockReleased: true, lockRetained: false,
-            retired: true, transferExpired: true, transferExpiredAt, txRef, campaignId,
-            providerStatus: outcome.providerStatus,
+            retired: true, ...(transferExpired ? { transferExpired: true, transferExpiredAt } : {}),
+            txRef, campaignId, providerStatus: outcome.providerStatus,
             ...(outcome.reasonCode ? { reasonCode: outcome.reasonCode } : {}),
             ...(outcome.retirementRule ? { retirementRule: outcome.retirementRule } : {}),
-            message: expiredNoTransaction
-              ? "The temporary transfer account expired. After the 72-hour post-expiry window, Flutterwave's reference lookup and complete transaction search found no transaction. The unpaid reservation was released. Request a fresh transfer quote."
-              : "The temporary transfer account expired and Flutterwave confirmed that the payment cannot settle. The unpaid reservation was released. Request a fresh transfer quote.",
+            message: noTransaction
+              ? "Flutterwave's reference lookup and complete transaction search found no transaction after the safety window. The unpaid reservation was released and remains recorded for late-settlement review. You can now start a fresh card checkout."
+              : "Flutterwave confirmed that the payment cannot settle. The unpaid reservation was released and remains recorded for late-settlement review. You can now start a fresh card checkout.",
           });
         }
         return res.status(200).json({
-          ...expiredBase,
-          reasonCode: "reservation_changed_during_verification",
+          ...pendingBase, reasonCode: "reservation_changed_during_verification",
           providerStatus: outcome.providerStatus,
           message: "Flutterwave confirmed that the old payment cannot settle, but the reservation changed during verification. Refresh the campaign before creating a new payment.",
         });
       }
       if (outcome.outcome === "successful") {
         return res.status(200).json({
-          ...expiredBase, outcome: "successful", providerStatus: "successful",
+          ...pendingBase, outcome: "successful", providerStatus: "successful",
           transactionId: outcome.transactionId,
-          message: "The temporary transfer account expired, but Flutterwave reports a successful payment for this reference. Do not transfer money again. Verify and activate the existing payment before creating a new checkout.",
+          message: "Flutterwave reports a successful payment for this reference. Do not transfer money again. Verify and activate the existing payment before creating a new checkout.",
         });
       }
       if (outcome.outcome === "pending") {
         return res.status(200).json({
-          ...expiredBase, outcome: "pending", providerStatus: outcome.providerStatus,
-          message: "The temporary transfer account expired, but Flutterwave still reports this payment as pending. The reservation remains protected. Do not create another payment or transfer money.",
+          ...pendingBase, outcome: "pending", providerStatus: outcome.providerStatus,
+          message: "Flutterwave still reports this payment as pending. The reservation remains protected. Do not create another payment or transfer money.",
         });
       }
       return res.status(200).json({
-        ...expiredBase, outcome: "unknown",
+        ...pendingBase, outcome: "unknown",
         ...(outcome.reasonCode ? { reasonCode: outcome.reasonCode } : {}),
         ...(outcome.httpStatus ? { httpStatus: outcome.httpStatus } : {}),
         ...(outcome.providerStatus ? { providerStatus: outcome.providerStatus } : {}),
         ...(outcome.providerResponseStatus ? { providerResponseStatus: outcome.providerResponseStatus } : {}),
         ...(outcome.providerMessage ? { providerMessage: outcome.providerMessage } : {}),
         ...(outcome.retirementEligibleAt ? { retirementEligibleAt: outcome.retirementEligibleAt } : {}),
+        ...(outcome.retirementRule ? { retirementRule: outcome.retirementRule } : {}),
         ...(outcome.providerTransactionListConfirmedEmpty ? { providerTransactionListConfirmedEmpty: true } : {}),
         ...(outcome.providerLookupEndpoint ? { providerLookupEndpoint: outcome.providerLookupEndpoint } : {}),
-        message: "The temporary transfer account expired, but Flutterwave did not conclusively confirm that the old transfer cannot settle. The reservation remains protected. Do not create another payment or transfer money.",
+        message: transferExpired
+          ? "The temporary transfer account expired, but Flutterwave did not conclusively confirm that the old transfer cannot settle. The reservation remains protected. Do not create another payment or transfer money."
+          : "Verified bank details are not available, and Flutterwave did not conclusively confirm that this checkout cannot settle. The reservation remains protected. Do not create another payment or transfer money.",
       });
     }
     if (campaign.pendingBankTransferTxRef !== txRef) {
@@ -701,23 +749,89 @@ router.get("/card/resume/:campaignId", limitPaymentVerification, async (req, res
       return res.status(200).json({ success: true, pending: true, needsReconciliation: true,
         message: "The reserved checkout does not match this campaign's current payment details. Inclura support must reconcile it before retrying." });
     }
+    const now = new Date();
+    const checkoutRef = db.collection("advertisingPackageCheckouts").doc(txRef);
+    const lockRef = db.collection("advertisingPackageCheckoutLocks").doc(campaignId);
+    const reconcileWithProvider = async (baseBody) => {
+      const lockedBase = { success: true, pending: true, needsReconciliation: true, txRef, campaignId, ...baseBody };
+      if (!process.env.FLW_SECRET_KEY) {
+        return res.status(200).json({
+          ...lockedBase, reasonCode: "provider_not_configured",
+          message: "A checkout is reserved, but Flutterwave verification is unavailable. The reservation remains protected. Do not create another payment.",
+        });
+      }
+      const outcome = await lookupFlutterwaveCheckoutOutcome({ fetchImpl, txRef, checkout, lockedTxRef: txRef, now });
+      if (outcome.outcome === "terminal_failed") {
+        const retired = await retireLockedCheckout({
+          db, campaignRef: db.collection("advertisements").doc(campaignId), checkoutRef, lockRef,
+          campaignId, userId: decoded.uid, txRef, checkout, outcome, now,
+        });
+        if (retired) {
+          const noTransaction = ["expired_transfer_no_transaction_after_72h", "uninitialized_bank_transfer_no_transaction_after_24h",
+            "legacy_active_checkout_no_transaction_after_24h", "card_initialization_failed_no_transaction_after_24h",
+            "card_session_abandoned_no_transaction_after_24h"].includes(outcome.retirementRule);
+          return res.status(200).json({
+            success: true, pending: false, lockReleased: true, lockRetained: false, retired: true,
+            txRef, campaignId, providerStatus: outcome.providerStatus,
+            ...(outcome.reasonCode ? { reasonCode: outcome.reasonCode } : {}),
+            ...(outcome.retirementRule ? { retirementRule: outcome.retirementRule } : {}),
+            ...(outcome.transferExpired ? { transferExpired: true, transferExpiredAt: outcome.transferExpiredAt } : {}),
+            message: noTransaction
+              ? "Flutterwave's reference lookup and complete transaction search found no transaction after the safety window. The unpaid reservation was released and remains recorded for late-settlement review. You can now start a fresh card checkout."
+              : "Flutterwave confirmed that the old payment cannot settle. The unpaid reservation was released and remains recorded for late-settlement review. You can now start a fresh card checkout.",
+          });
+        }
+        return res.status(200).json({
+          ...lockedBase, outcome: "terminal_failed", reasonCode: "reservation_changed_during_verification",
+          providerStatus: outcome.providerStatus,
+          message: "Flutterwave confirmed that the old payment cannot settle, but the reservation changed during verification. Refresh the campaign before creating a new payment.",
+        });
+      }
+      if (outcome.outcome === "successful") {
+        return res.status(200).json({
+          ...lockedBase, outcome: "successful", providerStatus: "successful",
+          transactionId: outcome.transactionId,
+          message: "Flutterwave reports a successful payment for this reference. Do not pay again. Verify and activate the existing payment before creating a new checkout.",
+        });
+      }
+      if (outcome.outcome === "pending") {
+        return res.status(200).json({
+          ...lockedBase, outcome: "pending", providerStatus: outcome.providerStatus,
+          message: "Flutterwave still reports this payment as pending. The reservation remains protected. Do not create another payment.",
+        });
+      }
+      return res.status(200).json({
+        ...lockedBase, outcome: "unknown",
+        ...(outcome.reasonCode ? { reasonCode: outcome.reasonCode } : {}),
+        ...(outcome.retirementEligibleAt ? { retirementEligibleAt: outcome.retirementEligibleAt } : {}),
+        ...(outcome.retirementRule ? { retirementRule: outcome.retirementRule } : {}),
+        ...(outcome.httpStatus ? { httpStatus: outcome.httpStatus } : {}),
+        ...(outcome.providerMessage ? { providerMessage: outcome.providerMessage } : {}),
+        ...(outcome.providerTransactionListConfirmedEmpty ? { providerTransactionListConfirmedEmpty: true } : {}),
+        ...(outcome.providerLookupEndpoint ? { providerLookupEndpoint: outcome.providerLookupEndpoint } : {}),
+        message: "The reserved checkout is not yet conclusively resolved. The reservation remains protected. Do not create another payment.",
+      });
+    };
+
     if (checkout.paymentMethod === "card" && checkout.gatewayCurrency === "USD") {
       let hostedUrl;
       try { hostedUrl = new URL(String(checkout.hostedCheckoutUrl || "")); } catch { hostedUrl = null; }
-      if (hostedUrl?.protocol === "https:" && hostedUrl.hostname === "checkout.flutterwave.com") {
+      const sessionEnd = cardHostedSessionEndsAt(checkout);
+      const sessionActive = Boolean(sessionEnd && now.getTime() < sessionEnd.getTime()) && checkout.paymentStatus === "pending";
+      if (hostedUrl?.protocol === "https:" && hostedUrl.hostname === "checkout.flutterwave.com" && sessionActive) {
         return res.status(200).json({ success: true, pending: true, paymentMethod: "card",
           txRef, checkoutUrl: hostedUrl.toString(), message: "Your existing Flutterwave card checkout is ready to resume." });
       }
-      return res.status(200).json({ success: true, pending: true, paymentMethod: "card",
-        needsReconciliation: true, txRef,
-        message: "Your card checkout is reserved, but Flutterwave did not leave a resumable hosted link. Inclura must reconcile this reference before retrying." });
+      return reconcileWithProvider({ paymentMethod: "card" });
     }
     if (checkout.paymentMethod === "bank_transfer") {
-      return res.status(200).json({ success: true, pending: true, paymentMethod: "bank_transfer", txRef,
-        message: "An older bank-transfer checkout is still reserved. Inclura will check its status with Flutterwave before allowing a card checkout." });
+      if (hasUsableBankTransferDetails(checkout) && !isTemporaryTransferExpired(checkout, now)) {
+        return res.status(200).json({ success: true, pending: true, paymentMethod: "bank_transfer", txRef,
+          message: "An older bank-transfer checkout is still reserved. Inclura will check its status with Flutterwave before allowing a card checkout." });
+      }
+      return reconcileWithProvider({ paymentMethod: "bank_transfer" });
     }
-    return res.status(200).json({ success: true, pending: true, needsReconciliation: true, txRef,
-      message: "An older checkout is reserved and needs reconciliation before a new card checkout can be created." });
+    return reconcileWithProvider({});
   } catch (error) {
     const status = Number.isInteger(error.status) ? error.status : 500;
     if (status === 500) console.error("Reserved advertising card checkout lookup failed:", error);
@@ -961,31 +1075,13 @@ router.post("/reconcile-checkouts", limitPaymentVerification, async (req, res) =
         const index = checkouts.findIndex((entry) => entry.id === item.txRef);
         const snapshot = currentRecords[index];
         if (snapshot?.exists && ["pending", "initialization_failed"].includes(String(snapshot.data()?.paymentStatus || snapshot.data()?.status || "").toLowerCase())) {
-          const expiredNoTransaction = item.retirementRule === "expired_transfer_no_transaction_after_72h";
-          const uninitializedNoTransaction = item.retirementRule === "uninitialized_bank_transfer_no_transaction_after_24h";
           transaction.set(refs[index], {
             paymentStatus: "failed",
-            reconciliationStatus: expiredNoTransaction
-              ? "provider_confirmed_expired_no_transaction"
-              : uninitializedNoTransaction
-                ? "uninitialized_checkout_no_provider_transaction"
-                : "provider_confirmed_failed",
-            providerPaymentStatus: item.providerStatus, reconciledAt: now,
-            ...(item.retirementRule ? { retirementRule: item.retirementRule } : {}),
-            ...(item.providerLookupEndpoint ? { providerLookupEndpoint: item.providerLookupEndpoint } : {}),
-            ...(item.providerTransactionListConfirmedEmpty ? { providerTransactionListConfirmedEmpty: true } : {}),
-            ...(item.providerTransactionSearchPages !== undefined ? { providerTransactionSearchPages: item.providerTransactionSearchPages } : {}),
-            ...(item.providerSearchFrom ? { providerSearchFrom: item.providerSearchFrom } : {}),
-            ...(item.providerSearchTo ? { providerSearchTo: item.providerSearchTo } : {}),
-            ...(item.transferExpired ? {
-              retirementReason: expiredNoTransaction
-                ? "temporary_transfer_account_expired_no_provider_transaction"
-                : "temporary_transfer_account_expired",
-              transferExpiredAt: new Date(item.transferExpiredAt), retiredAt: now,
-            } : uninitializedNoTransaction ? {
-              retirementReason: "uninitialized_bank_transfer_checkout_no_provider_transaction",
-              retiredAt: now,
-            } : {}),
+            ...retirementAuditFields(item, now, {
+              ...(item.transferExpired ? { transferExpiredAt: new Date(item.transferExpiredAt) } : {}),
+              retirementReason: item.retirementReason ||
+                (item.transferExpired ? "temporary_transfer_account_expired" : "provider_confirmed_failed"),
+            }),
           }, { merge: true });
         }
       }
@@ -1001,6 +1097,7 @@ router.post("/reconcile-checkouts", limitPaymentVerification, async (req, res) =
             providerLookupHttpStatus: item.httpStatus,
             ...(item.providerMessage ? { providerLookupMessage: item.providerMessage } : {}),
             retirementReason: "legacy_client_checkout_without_transfer_details",
+            lateSettlementWatch: true,
             retiredAt: now, reconciledAt: now,
           }, { merge: true });
         }
@@ -1019,6 +1116,9 @@ router.post("/reconcile-checkouts", limitPaymentVerification, async (req, res) =
       item.retirementRule === "expired_transfer_no_transaction_after_72h");
     const uninitializedNoTransaction = diagnosticOutcomes.some((item) =>
       item.retirementRule === "uninitialized_bank_transfer_no_transaction_after_24h");
+    const otherNoTransaction = diagnosticOutcomes.some((item) =>
+      ["card_initialization_failed_no_transaction_after_24h", "card_session_abandoned_no_transaction_after_24h",
+        "legacy_active_checkout_no_transaction_after_24h"].includes(item.retirementRule));
     return res.status(200).json({
       success: true, reconciled: true, outcomes: diagnosticOutcomes, lockReleased,
       lockRetained: lockSnapshot.exists && !lockReleased,
@@ -1027,7 +1127,9 @@ router.post("/reconcile-checkouts", limitPaymentVerification, async (req, res) =
           ? "The temporary transfer account expired. After the 72-hour post-expiry window, Flutterwave's reference lookup and complete transaction search found no transaction. The unpaid reservation was released; the campaign remains unpaid. Request a fresh transfer quote."
           : uninitializedNoTransaction
             ? "The uninitialized checkout never received usable bank details. After 24 hours, Flutterwave's reference lookup and complete transaction search found no transaction. The unpaid reservation was released; the campaign remains unpaid. Request a fresh transfer quote."
-            : expiredTerminal
+            : otherNoTransaction
+              ? "Flutterwave's reference lookup and complete transaction search found no transaction after the safety window. The unpaid reservation was released and remains recorded for late-settlement review; the campaign remains unpaid."
+              : expiredTerminal
               ? "The temporary transfer account expired and Flutterwave confirmed that the payment cannot settle. The unpaid reservation was released; the campaign remains unpaid. Request a fresh transfer quote."
               : "Flutterwave confirmed the reserved checkout failed and any older client checkout has no provider transaction. The unpaid reservation was released; the campaign remains unpaid."
         : expiredPending
@@ -1141,7 +1243,10 @@ router.post("/verify", limitPaymentVerification, async (req, res) => {
     const replayOfSamePayment = initialCampaign.paymentStatus === "paid" &&
       String(initialCampaign.paymentId || "") === transactionId &&
       String(initialCampaign.paymentReference || "") === txRef;
-    if (!replayOfSamePayment && (initialCampaign.status !== "awaiting_payment" || initialCampaign.contentApproved !== true || initialCampaign.paymentStatus !== "pending")) {
+    const retiredCheckout = Boolean(checkout.retiredAt || checkout.retirementRule ||
+      ["failed", "void"].includes(String(checkout.paymentStatus || "").toLowerCase()));
+    if (!replayOfSamePayment && !retiredCheckout &&
+        (initialCampaign.status !== "awaiting_payment" || initialCampaign.contentApproved !== true || initialCampaign.paymentStatus !== "pending")) {
       return fail(res, 409, "The campaign must be cleared by an administrator before payment can be confirmed.");
     }
 
@@ -1163,11 +1268,14 @@ router.post("/verify", limitPaymentVerification, async (req, res) => {
 
     const paymentRef = db.collection("advertisingPackagePayments").doc(transactionId);
     const now = new Date();
-    await settleVerifiedAdvertisingPayment({
+    const settlement = await settleVerifiedAdvertisingPayment({
       db, checkoutRef, checkout, campaignRef, campaignId, checkoutLockRef, paymentRef,
       transactionId, txRef, packageId, userId: decoded.uid,
       packagePriceUsd: Number(selected.usd), payment, now,
     });
+    if (settlement?.latePayment) {
+      return fail(res, 409, "This payment belongs to a retired checkout reference. It was recorded for review, and the campaign or its single receipt did not change. Do not pay again; contact Inclura support.");
+    }
 
     // The payment transaction is the source of truth. Synchronize the separate
     // query projection only after that transaction commits. A retry of this
