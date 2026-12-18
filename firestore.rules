@@ -1867,7 +1867,7 @@ service cloud.firestore {
         && request.resource.data.userId == request.auth.uid
         && request.resource.data.token is string
         && request.resource.data.token.size() > 20
-        && request.resource.data.platform == 'web'
+        && request.resource.data.platform in ['web', 'android']
         && request.resource.data.enabled == true
         && request.resource.data.createdAt is timestamp
         && request.resource.data.updatedAt is timestamp
