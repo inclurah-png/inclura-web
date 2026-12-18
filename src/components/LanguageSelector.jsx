@@ -30,6 +30,15 @@ function LanguageSelector({ onLanguageChange }) {
   }
 
   return (
+    <div
+      style={{
+        display: "flex",
+        flexDirection: "column",
+        alignItems: "flex-start",
+        gap: "4px",
+        maxWidth: "100%",
+      }}
+    >
     <label
       style={{
         display: "inline-flex",
@@ -83,6 +92,15 @@ function LanguageSelector({ onLanguageChange }) {
         ))}
       </select>
     </label>
+
+    {currentLanguage.code === "pcm" && (
+      <span role="note" style={{ color: "#fde68a", fontSize: "12px", lineHeight: 1.4 }}>
+        {i18n.t("pidginTranslationUnavailable", {
+          defaultValue: "Post translation to Naija Pidgin is not available yet.",
+        })}
+      </span>
+    )}
+    </div>
   );
 }
 
