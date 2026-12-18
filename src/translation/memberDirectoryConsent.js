@@ -40,8 +40,8 @@ const CONSENT_COPY = {
     description: "启用后，您的姓名、头像、位置、类别和个人简介可能会显示在会员搜索、消息和社区发现中。您可以随时在“编辑个人资料”中关闭此选项。",
   },
   pcm: {
-    title: "Allow other signed-in Inclura members to find my profile",
-    description: "If enabled, your name, profile photo, location, category and bio may appear in member search, messaging and community discovery. You can turn this off at any time in Edit Profile.",
+    title: "Allow oda Inclura members wey don sign in to find my profile",
+    description: "If you enable am, your name, profile photo, location, category and bio fit show for member search, messaging and community discovery. You fit turn am off anytime for Edit Profile.",
   },
   am: {
     title: "ሌሎች የገቡ የ Inclura አባላት የእኔን መገለጫ እንዲያገኙ ፍቀድ",
