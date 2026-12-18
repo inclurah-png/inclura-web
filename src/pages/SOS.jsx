@@ -1111,12 +1111,13 @@ return (
         EMERGENCY TYPE
     ========================================================== */}
 
-    <label style={label}>
+    <label htmlFor="sos-emergency-type" style={label}>
       {t("sosEmergencyType")}
     </label>
 
 
     <select
+      id="sos-emergency-type"
       value={sosForm.emergencyType}
       onChange={(e) =>
         setSosForm({
@@ -1158,12 +1159,13 @@ return (
         PRIORITY
     ========================================================== */}
 
-    <label style={label}>
+    <label htmlFor="sos-priority" style={label}>
       {t("sosPriority")}
     </label>
 
 
     <select
+      id="sos-priority"
       value={sosForm.priority}
       onChange={(e) =>
         setSosForm({
@@ -1199,12 +1201,13 @@ return (
         DESCRIPTION
     ========================================================== */}
 
-    <label style={label}>
+    <label htmlFor="sos-description" style={label}>
       {t("sosDescription")}
     </label>
 
 
     <textarea
+      id="sos-description"
       rows={5}
       placeholder={t("sosDescription")}
       value={sosForm.description}
@@ -1224,12 +1227,13 @@ return (
         LOCATION
     ========================================================== */}
 
-    <label style={label}>
+    <label htmlFor="sos-location" style={label}>
       {t("sosLocation")}
     </label>
 
 
     <input
+      id="sos-location"
       type="text"
       placeholder={t("sosLocation")}
       value={sosForm.location}
@@ -1306,12 +1310,13 @@ return (
         RESPONDER NOTES
     ========================================================== */}
 
-    <label style={label}>
+    <label htmlFor="sos-responder-notes" style={label}>
       {t("sosResponderNotes")}
     </label>
 
 
     <textarea
+      id="sos-responder-notes"
       rows={3}
       placeholder={t("sosResponderNotesPlaceholder")}
       value={sosForm.responderNotes}
