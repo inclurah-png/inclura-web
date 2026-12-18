@@ -179,20 +179,18 @@ const NLLB_SUPPORTED_TARGETS = new Set(
 );
 
 /*
- * NKENNE AI is the provider for Nigerian Pidgin (pcm).
- * Neither MADLAD-400 nor NLLB-200 supports Pidgin.
- * NKENNE pairs Pidgin with English, Yoruba and Swahili only.
- * Set NKENNE_API_KEY in the Cloudflare Pages Functions environment.
+ * Nigerian Pidgin (pcm) uses a free public Hugging Face Space that runs
+ * open Marian translation models (MIT and CC-BY-4.0). It needs no API key.
+ * The Space pairs Pidgin with English only. For any other source language,
+ * translate to English first with NLLB or MADLAD, then send the English
+ * text to the Pidgin Space.
  */
-const NKENNE_API_URL =
-  "https://developers-api.nkenne.ai/api/translate/with-api-key";
+const PIDGIN_SPACE =
+  "https://enutrof-english-nigerianpidgin-translator.hf.space";
 
-const NKENNE_LANGUAGE_NAMES = {
-  en: "English",
-  yo: "Yoruba",
-  sw: "Swahili",
-  pcm: "Nigerian Pidgin",
-};
+const PIDGIN_EN_TO_PCM_MODEL = "BBGM (English to Pidgin)";
+const PIDGIN_MODEL_NAME = "NITHUB-AI/marian-mt-bbc-en-pcm";
+const PIDGIN_PROVIDER_NAME = "Hugging Face Pidgin Space (Marian)";
 
 const MAX_SUBMISSION_ATTEMPTS = 1;
 const RETRY_DELAYS_MS = [];
@@ -297,17 +295,6 @@ function extractCompletedResult(streamText) {
   }
 
   throw new Error("The translation Space did not return a completed result.");
-}
-
-function getNkenneApiKey(context) {
-  const env = context && context.env ? context.env : {};
-  const key =
-    env.NKENNE_API_KEY ||
-    (typeof process !== "undefined" && process.env
-      ? process.env.NKENNE_API_KEY
-      : "");
-
-  return String(key || "").trim();
 }
 
 async function requestNllb(text, sourceCode, targetCode) {
@@ -450,38 +437,76 @@ async function requestMadlad(text, target) {
   return candidate;
 }
 
-async function requestNkenne(text, fromLanguage, toLanguage, apiKey) {
-  const nkenneResponse = await fetchWithRetry(NKENNE_API_URL, {
-    method: "POST",
-    headers: {
-      Authorization: apiKey,
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify({
-      text,
-      fromLanguage,
-      toLanguage,
-    }),
-  });
+async function requestPidgin(text, modelName = PIDGIN_EN_TO_PCM_MODEL) {
+  let submitResponse;
 
-  if (!nkenneResponse.ok) {
-    const errorDetails = await nkenneResponse.text();
+  try {
+    submitResponse = await fetchWithRetry(
+      `${PIDGIN_SPACE}/call/predict`,
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          data: [modelName, text],
+        }),
+      }
+    );
+  } catch (error) {
     throw new Error(
-      `NKENNE translation failed (HTTP ${nkenneResponse.status}): ${errorDetails.slice(0, 500)}`
+      `Could not submit Pidgin translation job: ${error instanceof Error ? error.message : "Unknown provider error."}`
     );
   }
 
-  const nkenneData = await nkenneResponse.json();
-  const nkenneResult =
-    typeof nkenneData?.translatedText === "string"
-      ? nkenneData.translatedText
-      : extractFirstString(nkenneData);
-
-  if (!nkenneResult || !nkenneResult.trim()) {
-    throw new Error("NKENNE returned an empty translation.");
+  if (!submitResponse.ok) {
+    const errorDetails = await submitResponse.text();
+    throw new Error(
+      `Pidgin translation submission failed (HTTP ${submitResponse.status}): ${errorDetails.slice(0, 500)}`
+    );
   }
 
-  return nkenneResult.trim();
+  const submission = await submitResponse.json();
+  const eventId = submission.event_id || submission.eventId;
+
+  if (!eventId) {
+    throw new Error("Hugging Face did not return a Pidgin translation event ID.");
+  }
+
+  let resultResponse;
+
+  try {
+    resultResponse = await fetchWithRetry(
+      `${PIDGIN_SPACE}/call/predict/${encodeURIComponent(eventId)}`,
+      {
+        method: "GET",
+        headers: {
+          Accept: "text/event-stream",
+        },
+      }
+    );
+  } catch (error) {
+    throw new Error(
+      `Could not retrieve Pidgin translation result: ${error instanceof Error ? error.message : "Unknown provider error."}`
+    );
+  }
+
+  if (!resultResponse.ok) {
+    const errorDetails = await resultResponse.text();
+    throw new Error(
+      `Pidgin translation result request failed (HTTP ${resultResponse.status}): ${errorDetails.slice(0, 500)}`
+    );
+  }
+
+  const streamText = await resultResponse.text();
+  const report = extractCompletedResult(streamText);
+  const candidate = report.trim();
+
+  if (!candidate) {
+    throw new Error("Nigerian Pidgin model returned an empty translation.");
+  }
+
+  return candidate;
 }
 
 async function translateToEnglishForPidgin(text, source) {
@@ -602,15 +627,14 @@ export async function onRequestPost(context) {
      * - Keep the existing MADLAD Space for its currently exposed languages.
      * - Automatically fall back to NLLB-200 for every language in the
      *   Inclura language registry that the MADLAD Space does not expose.
-     * - Use NKENNE AI only for Nigerian Pidgin (pcm), because neither
-     *   MADLAD-400 nor NLLB-200 supports Pidgin.
+     * - Use the free Hugging Face Pidgin Space only for Nigerian Pidgin
+     *   (pcm), because neither MADLAD-400 nor NLLB-200 supports Pidgin.
      */
     const madladAvailable = Boolean(targetLanguage);
     const nllbAvailable = Boolean(FLORES_CODES[target]);
-    const nkenneApiKey = getNkenneApiKey(context);
-    const nkenneAvailable = target === "pcm" && Boolean(nkenneApiKey);
+    const pidginAvailable = target === "pcm";
 
-    if (!madladAvailable && !nllbAvailable && !nkenneAvailable) {
+    if (!madladAvailable && !nllbAvailable && !pidginAvailable) {
       return jsonResponse(
         {
           error: `The requested language is not currently available from the configured translation engines: ${LANGUAGE_NAMES[target] || target}.`,
@@ -638,28 +662,20 @@ export async function onRequestPost(context) {
     let providerUsed = "";
 
     /*
-     * Nigerian Pidgin (pcm) uses NKENNE AI, because neither MADLAD-400 nor
-     * NLLB-200 supports Pidgin. NKENNE pairs Pidgin with English, Yoruba and
-     * Swahili. For any other source language, translate to English first with
-     * NLLB or MADLAD, then send the English text to NKENNE.
+     * Nigerian Pidgin (pcm) uses the free Hugging Face Pidgin Space, because
+     * neither MADLAD-400 nor NLLB-200 supports Pidgin. The Space pairs Pidgin
+     * with English only. For any other source language, translate to English
+     * first with NLLB or MADLAD, then send the English text to the Space.
      */
     if (target === "pcm") {
       try {
-        let nkenneText = text;
-        let nkenneSource = NKENNE_LANGUAGE_NAMES[source];
+        const englishText =
+          source === "en"
+            ? text
+            : await translateToEnglishForPidgin(text, source);
 
-        if (!nkenneSource || nkenneSource === "Nigerian Pidgin") {
-          nkenneText = await translateToEnglishForPidgin(text, source);
-          nkenneSource = "English";
-        }
-
-        translatedText = await requestNkenne(
-          nkenneText,
-          nkenneSource,
-          "Nigerian Pidgin",
-          nkenneApiKey
-        );
-        providerUsed = "NKENNE AI";
+        translatedText = await requestPidgin(englishText);
+        providerUsed = PIDGIN_PROVIDER_NAME;
       } catch (error) {
         lastProviderError = error;
       }
@@ -848,8 +864,8 @@ export async function onRequestPost(context) {
       targetLanguage: target,
       model: providerUsed === "Hugging Face MADLAD-400 ZeroGPU"
         ? MADLAD_MODEL
-        : providerUsed === "NKENNE AI"
-          ? "NKENNE AI"
+        : providerUsed === PIDGIN_PROVIDER_NAME
+          ? PIDGIN_MODEL_NAME
           : "NLLB-200",
       provider: providerUsed,
     });
