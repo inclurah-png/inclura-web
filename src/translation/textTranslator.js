@@ -255,6 +255,10 @@ export async function translateText({
     throw new Error("Target language is required.");
   }
 
+  if (normalizedTargetLanguage === "pcm") {
+    throw new Error("Translation to Naija Pidgin is not available yet.");
+  }
+
   if (!isSupportedLanguage(normalizedTargetLanguage)) {
     throw new Error("Unsupported target language.");
   }

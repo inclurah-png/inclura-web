@@ -192,14 +192,6 @@ export const SUPPORTED_LANGUAGES = [
     rtl: false,
   },
   {
-    code: "pcm",
-    name: "Nigerian Pidgin",
-    nativeName: "Naijá",
-    voice: false,
-    speech: false,
-    rtl: false,
-  },
-  {
     code: "am",
     name: "Amharic",
     nativeName: "አማርኛ",
@@ -401,4 +393,12 @@ export function getLanguage(code) {
  */
 export function isSupportedLanguage(code) {
   return Boolean(getLanguage(code));
+}
+
+/**
+ * Pidgin is an interface language only. Post translation to Pidgin stays
+ * disabled until Inclura has a reliable Pidgin translation provider.
+ */
+export function isTranslationTargetSupported(code) {
+  return normalizeLanguageCode(code) !== "pcm" && isSupportedLanguage(code);
 }
