@@ -77,7 +77,7 @@ function SOSHistory() {
                 {item.emergencyType || t("sosEmergency", { defaultValue: "Emergency" })}
               </h4>
 
-              <p><strong>{t("sosPriority", { defaultValue: "Priority" })}:</strong> {item.priority || t("sosUnknown", { defaultValue: "Unknown" })}</p>
+              <p><strong>{t("sosPriority", { defaultValue: "Priority" })}:</strong> {item.priority === "Low" ? t("priorityLow") : item.priority === "Medium" ? t("priorityMedium") : item.priority === "High" ? t("priorityHigh") : item.priority === "Critical" ? t("priorityCritical") : (item.priority || t("sosUnknown", { defaultValue: "Unknown" }))}</p>
               <p><strong>{t("sosStatus", { defaultValue: "Status" })}:</strong> {item.status || t("sosUnknown", { defaultValue: "Unknown" })}</p>
               <p>
                 <strong>{t("sosResponse", { defaultValue: "Response" })}:</strong>{" "}

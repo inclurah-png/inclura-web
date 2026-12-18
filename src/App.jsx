@@ -22,6 +22,7 @@ import AdminRoute from "./components/AdminRoute";
 const OwnerBootstrap = lazy(() => import("./pages/OwnerBootstrap"));
 import RouteErrorBoundary from "./components/RouteErrorBoundary";
 import AccessibilityButton from "./components/AccessibilityButton";
+import CapacitorNativeBridge from "./components/CapacitorNativeBridge";
 
 const Home = lazy(() => import("./pages/Home"));
 const AboutInclura = lazy(() => import("./pages/AboutInclura"));
@@ -913,6 +914,7 @@ function App() {
 
     </Routes>
     <AccessibilityButton />
+    <CapacitorNativeBridge />
     </RouteErrorBoundary>
     </Suspense>
     </>

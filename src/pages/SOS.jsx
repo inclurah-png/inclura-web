@@ -675,7 +675,7 @@ function SOS() {
               "",
 
             responseStatus:
-              t("sosAwaitingResponse"),
+              "Awaiting Response",
 
             assignmentStatus:
               "Pending",
@@ -894,7 +894,7 @@ function SOS() {
           "Medical",
 
         priority:
-          t("priorityLow"),
+          "Low",
 
         description:
           "",
