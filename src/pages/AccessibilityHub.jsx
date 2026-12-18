@@ -78,6 +78,12 @@ function AccessibilityHub() {
 
   const hubContent = (
     <main id="accessibility-hub-main" style={styles.shell} aria-labelledby="accessibility-hub-title">
+      <style>{`
+        #accessibility-hub-main a.inclura-resource-link { color: #5eead4; text-decoration: underline; }
+        #accessibility-hub-main a.inclura-resource-link:hover { color: #fbbf24; text-decoration-thickness: 2px; }
+        #accessibility-hub-main a.inclura-resource-link:focus-visible { outline: 3px solid #fbbf24; outline-offset: 2px; border-radius: 4px; }
+        #accessibility-hub-main a.inclura-resource-link:active { color: #fde68a; }
+      `}</style>
         <nav aria-label={t("accessibilityHubQuickAccessTitle")} style={styles.topNav}>
           <Link to="/" style={styles.topLink}>Inclura</Link>
           {isAuthenticated ? (
@@ -155,16 +161,55 @@ function AccessibilityHub() {
         <section aria-labelledby="accessibility-resources-heading" style={styles.panel}>
           <h2 id="accessibility-resources-heading" style={styles.sectionTitle}>{t("accessibilityHubResourcesTitle")}</h2>
           <p style={styles.description}>{t("accessibilityHubResourcesDesc")}</p>
+          <p style={styles.description}>
+            {t("accessibilityHubResourceTypesNote", { defaultValue: "Built-in device features, downloadable apps and external services are grouped below. Inclura is a gateway to these trusted tools; it does not replace them." })}
+          </p>
+
+          <h3 style={styles.resourceGroupTitle}>{t("accessibilityHubGroupDeaf", { defaultValue: "Deaf and hard-of-hearing users" })}</h3>
           <ul style={styles.resourceList}>
-            <li><a href="https://www.w3.org/WAI/" target="_blank" rel="noreferrer">W3C Web Accessibility Initiative (WAI)</a></li>
-            <li><a href="https://support.google.com/accessibility/android/" target="_blank" rel="noreferrer">Android Accessibility Help</a></li>
-            <li><a href="https://support.google.com/accessibility/android/answer/6007100" target="_blank" rel="noreferrer">Android TalkBack</a></li>
-            <li><a href="https://support.google.com/accessibility/android/answer/16323943" target="_blank" rel="noreferrer">Android Accessibility Features</a></li>
-            <li><a href="https://www.nvaccess.org/download/" target="_blank" rel="noreferrer">NVDA — free screen reader for Windows</a></li>
-            <li><a href="https://help.gnome.org/orca/introduction.html" target="_blank" rel="noreferrer">Orca — free screen reader for Linux</a></li>
-            <li><a href="https://support.google.com/chromebook/answer/7031755" target="_blank" rel="noreferrer">ChromeVox — ChromeOS screen reader</a></li>
-            <li><a href="https://www.apple.com/accessibility/" target="_blank" rel="noreferrer">Apple Accessibility</a></li>
-            <li><a href="https://www.microsoft.com/accessibility" target="_blank" rel="noreferrer">Microsoft Accessibility</a></li>
+            <li><a href="https://support.google.com/accessibility/android/answer/2811944" target="_blank" rel="noreferrer" className="inclura-resource-link" style={styles.resourceLink} aria-label="Google Live Transcribe (opens in new tab)">Google Live Transcribe — built-in Android speech-to-text captions</a></li>
+            <li><a href="https://support.google.com/accessibility/android/answer/16323943" target="_blank" rel="noreferrer" className="inclura-resource-link" style={styles.resourceLink} aria-label="Android Live Caption (opens in new tab)">Android Live Caption — on-device captions for media and calls</a></li>
+            <li><a href="https://support.google.com/accessibility/android/answer/10353474" target="_blank" rel="noreferrer" className="inclura-resource-link" style={styles.resourceLink} aria-label="Sound Notifications (opens in new tab)">Sound Notifications — alerts for important sounds</a></li>
+            <li><a href="https://support.google.com/accessibility/android/" target="_blank" rel="noreferrer" className="inclura-resource-link" style={styles.resourceLink} aria-label="Android speech-to-text and captioning tools (opens in new tab)">Compatible speech-to-text and captioning tools</a></li>
+          </ul>
+
+          <h3 style={styles.resourceGroupTitle}>{t("accessibilityHubGroupBlind", { defaultValue: "Blind and low-vision users" })}</h3>
+          <ul style={styles.resourceList}>
+            <li><a href="https://support.google.com/accessibility/android/answer/6283677" target="_blank" rel="noreferrer" className="inclura-resource-link" style={styles.resourceLink} aria-label="Google TalkBack (opens in new tab)">Google TalkBack — Android screen reader</a></li>
+            <li><a href="https://support.google.com/accessibility/android/answer/11183306" target="_blank" rel="noreferrer" className="inclura-resource-link" style={styles.resourceLink} aria-label="Android Magnification (opens in new tab)">Android Magnification — zoom part of the screen</a></li>
+            <li><a href="https://support.google.com/accessibility/android/answer/16323943" target="_blank" rel="noreferrer" className="inclura-resource-link" style={styles.resourceLink} aria-label="Display and contrast settings (opens in new tab)">Display and contrast accessibility settings</a></li>
+            <li><a href="https://www.apple.com/accessibility/vision/" target="_blank" rel="noreferrer" className="inclura-resource-link" style={styles.resourceLink} aria-label="Apple VoiceOver (opens in new tab)">Apple VoiceOver — iOS and macOS screen reader</a></li>
+            <li><a href="https://support.microsoft.com/en-us/windows/complete-guide-to-narrator-e4397a0d-ef4f-b386-d8ae-c172f109bdb1" target="_blank" rel="noreferrer" className="inclura-resource-link" style={styles.resourceLink} aria-label="Windows Narrator (opens in new tab)">Windows Narrator — built-in Windows screen reader</a></li>
+            <li><a href="https://www.nvaccess.org/download/" target="_blank" rel="noreferrer" className="inclura-resource-link" style={styles.resourceLink} aria-label="NVDA screen reader (opens in new tab)">NVDA — free screen reader for Windows</a></li>
+            <li><a href="https://www.apple.com/accessibility/" target="_blank" rel="noreferrer" className="inclura-resource-link" style={styles.resourceLink} aria-label="Braille display resources (opens in new tab)">Compatible Braille display resources</a></li>
+          </ul>
+
+          <h3 style={styles.resourceGroupTitle}>{t("accessibilityHubGroupMotor", { defaultValue: "Users with motor disabilities" })}</h3>
+          <ul style={styles.resourceList}>
+            <li><a href="https://support.google.com/accessibility/android/answer/10353474" target="_blank" rel="noreferrer" className="inclura-resource-link" style={styles.resourceLink} aria-label="Google Voice Access (opens in new tab)">Google Voice Access — control Android by voice</a></li>
+            <li><a href="https://support.google.com/accessibility/android/answer/16323943" target="_blank" rel="noreferrer" className="inclura-resource-link" style={styles.resourceLink} aria-label="Android Switch Access (opens in new tab)">Android Switch Access — use switches or keyboard</a></li>
+            <li><a href="https://support.google.com/accessibility/android/answer/16323943" target="_blank" rel="noreferrer" className="inclura-resource-link" style={styles.resourceLink} aria-label="Android Accessibility Menu (opens in new tab)">Android Accessibility Menu — quick on-screen controls</a></li>
+            <li><a href="https://support.apple.com/guide/iphone/assistivetouch-iph55c7dd2d6/ios" target="_blank" rel="noreferrer" className="inclura-resource-link" style={styles.resourceLink} aria-label="Apple AssistiveTouch and Voice Control (opens in new tab)">Apple AssistiveTouch and Voice Control</a></li>
+            <li><a href="https://www.microsoft.com/accessibility" target="_blank" rel="noreferrer" className="inclura-resource-link" style={styles.resourceLink} aria-label="Compatible alternative input technologies (opens in new tab)">Compatible alternative input technologies</a></li>
+          </ul>
+
+          <h3 style={styles.resourceGroupTitle}>{t("accessibilityHubGroupCognitive", { defaultValue: "Reading, learning and cognitive support" })}</h3>
+          <ul style={styles.resourceList}>
+            <li><a href="https://support.google.com/accessibility/android/answer/16323943" target="_blank" rel="noreferrer" className="inclura-resource-link" style={styles.resourceLink} aria-label="Text-to-speech tools (opens in new tab)">Text-to-speech tools</a></li>
+            <li><a href="https://support.google.com/chrome/answer/9013728" target="_blank" rel="noreferrer" className="inclura-resource-link" style={styles.resourceLink} aria-label="Reading assistance (opens in new tab)">Reading assistance</a></li>
+            <li><a href="https://support.google.com/accessibility/android/answer/16323943" target="_blank" rel="noreferrer" className="inclura-resource-link" style={styles.resourceLink} aria-label="Speech recognition (opens in new tab)">Speech recognition</a></li>
+            <li><a href="https://support.google.com/chrome/answer/9013728" target="_blank" rel="noreferrer" className="inclura-resource-link" style={styles.resourceLink} aria-label="Simplified reading tools (opens in new tab)">Simplified reading tools</a></li>
+            <li><a href="https://www.dyslexia.com/" target="_blank" rel="noreferrer" className="inclura-resource-link" style={styles.resourceLink} aria-label="Dyslexia-friendly reading resources (opens in new tab)">Dyslexia-friendly reading resources</a></li>
+          </ul>
+
+          <h3 style={styles.resourceGroupTitle}>{t("accessibilityHubGroupGeneral", { defaultValue: "General trusted resources" })}</h3>
+          <ul style={styles.resourceList}>
+            <li><a href="https://www.w3.org/WAI/" target="_blank" rel="noreferrer" className="inclura-resource-link" style={styles.resourceLink} aria-label="W3C Web Accessibility Initiative (opens in new tab)">W3C Web Accessibility Initiative (WAI)</a></li>
+            <li><a href="https://support.google.com/accessibility/android/" target="_blank" rel="noreferrer" className="inclura-resource-link" style={styles.resourceLink} aria-label="Android Accessibility Help (opens in new tab)">Android Accessibility Help</a></li>
+            <li><a href="https://support.google.com/chromebook/answer/7031755" target="_blank" rel="noreferrer" className="inclura-resource-link" style={styles.resourceLink} aria-label="ChromeVox screen reader (opens in new tab)">ChromeVox — ChromeOS screen reader</a></li>
+            <li><a href="https://help.gnome.org/orca/introduction.html" target="_blank" rel="noreferrer" className="inclura-resource-link" style={styles.resourceLink} aria-label="Orca screen reader (opens in new tab)">Orca — free screen reader for Linux</a></li>
+            <li><a href="https://www.apple.com/accessibility/" target="_blank" rel="noreferrer" className="inclura-resource-link" style={styles.resourceLink} aria-label="Apple Accessibility (opens in new tab)">Apple Accessibility</a></li>
+            <li><a href="https://www.microsoft.com/accessibility" target="_blank" rel="noreferrer" className="inclura-resource-link" style={styles.resourceLink} aria-label="Microsoft Accessibility (opens in new tab)">Microsoft Accessibility</a></li>
           </ul>
           <p style={styles.description}>{t("accessibilityHubResourcesDesc")} Assistive technologies such as screen readers, braille displays, switches, magnification and voice control may depend on the user's device or connected hardware; Inclura provides accessible web semantics and controls so those technologies can work with the site.</p>
         </section>
@@ -205,6 +250,8 @@ const styles = {
   button: { marginTop: "12px", minHeight: "44px", padding: "10px 16px", borderRadius: "10px", border: "1px solid #5eead4", background: "#134e4a", color: "#fff", fontWeight: 700, cursor: "pointer" },
   status: { minHeight: "22px", marginTop: "8px", color: "#99f6e4" },
   resourceList: { paddingLeft: "22px", display: "grid", gap: "12px", lineHeight: 1.6 },
+  resourceGroupTitle: { margin: "18px 0 8px", fontSize: "16px", color: "#fbbf24", fontWeight: 700 },
+  resourceLink: { color: "#5eead4", textDecoration: "underline", fontWeight: 600, minHeight: "44px", display: "inline-flex", alignItems: "center", padding: "6px 0", outline: "none" },
 };
 
 export default AccessibilityHub;
