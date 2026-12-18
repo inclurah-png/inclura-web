@@ -1,5 +1,3 @@
-
-
 import {
   useEffect,
   useState,
@@ -46,7 +44,7 @@ function SOS() {
     "Medical",
 
   priority:
-    t("priorityLow"),
+    "Low",
 
   description:
     "",
@@ -306,7 +304,7 @@ function SOS() {
               where(
                 "priority",
                 "==",
-                t("priorityHigh")
+                "High"
               ),
               where(
                 "userId",
@@ -675,7 +673,7 @@ function SOS() {
               "",
 
             responseStatus:
-              t("sosAwaitingResponse"),
+              "Awaiting Response",
 
             assignmentStatus:
               "Pending",
@@ -894,7 +892,7 @@ function SOS() {
           "Medical",
 
         priority:
-          t("priorityLow"),
+          "Low",
 
         description:
           "",
@@ -975,9 +973,7 @@ return (
       {isPreparingLocation ? t("sosCheckingGps") : t("sosEnableLocation")}
     </button>
     <p style={securityNotice}>
-      If GPS is unavailable or permission is denied, you can still submit an SOS using
-      the written location. A web app cannot guarantee GPS tracking while closed or
-      restricted by Android background settings.
+      {t("sosGpsUnavailableNotice", { defaultValue: "If GPS is unavailable or permission is denied, you can still submit an SOS using the written location. A web app cannot guarantee GPS tracking while closed or restricted by Android background settings." })}
     </p>
   </div>
 
