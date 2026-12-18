@@ -1,2 +1,3 @@
 node_modules
 venv/
+android/app/google-services.json
