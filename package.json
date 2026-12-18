@@ -10,6 +10,9 @@
     "test:locales": "node scripts/verify-locales.mjs"
   },
   "dependencies": {
+    "@capacitor/android": "8.6.2",
+    "@capacitor/cli": "8.6.2",
+    "@capacitor/core": "8.6.2",
     "@mediapipe/tasks-vision": "^0.10.35",
     "@simplewebauthn/browser": "^13.3.0",
     "firebase": "13.4.0",

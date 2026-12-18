@@ -46,7 +46,7 @@ function SOS() {
     "Medical",
 
   priority:
-    t("priorityLow"),
+    "Low",
 
   description:
     "",
@@ -306,7 +306,7 @@ function SOS() {
               where(
                 "priority",
                 "==",
-                t("priorityHigh")
+                "High"
               ),
               where(
                 "userId",
