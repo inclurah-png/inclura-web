@@ -178,6 +178,22 @@ const NLLB_SUPPORTED_TARGETS = new Set(
   Object.keys(FLORES_CODES)
 );
 
+/*
+ * NKENNE AI is the provider for Nigerian Pidgin (pcm).
+ * Neither MADLAD-400 nor NLLB-200 supports Pidgin.
+ * NKENNE pairs Pidgin with English, Yoruba and Swahili only.
+ * Set NKENNE_API_KEY in the Cloudflare Pages Functions environment.
+ */
+const NKENNE_API_URL =
+  "https://developers-api.nkenne.ai/api/translate/with-api-key";
+
+const NKENNE_LANGUAGE_NAMES = {
+  en: "English",
+  yo: "Yoruba",
+  sw: "Swahili",
+  pcm: "Nigerian Pidgin",
+};
+
 const MAX_SUBMISSION_ATTEMPTS = 1;
 const RETRY_DELAYS_MS = [];
 
@@ -283,6 +299,215 @@ function extractCompletedResult(streamText) {
   throw new Error("The translation Space did not return a completed result.");
 }
 
+function getNkenneApiKey(context) {
+  const env = context && context.env ? context.env : {};
+  const key =
+    env.NKENNE_API_KEY ||
+    (typeof process !== "undefined" && process.env
+      ? process.env.NKENNE_API_KEY
+      : "");
+
+  return String(key || "").trim();
+}
+
+async function requestNllb(text, sourceCode, targetCode) {
+  const nllbUrl = new URL(NLLB_SPACE);
+  nllbUrl.searchParams.set("text", text);
+  nllbUrl.searchParams.set("source", sourceCode);
+  nllbUrl.searchParams.set("target", targetCode);
+
+  const nllbResponse = await fetchWithRetry(
+    nllbUrl.toString(),
+    {
+      method: "GET",
+      headers: {
+        Accept: "application/json",
+      },
+    }
+  );
+
+  if (!nllbResponse.ok) {
+    const errorDetails = await nllbResponse.text();
+    throw new Error(
+      `NLLB translation failed (HTTP ${nllbResponse.status}): ${errorDetails.slice(0, 500)}`
+    );
+  }
+
+  const nllbData = await nllbResponse.json();
+  const nllbResult =
+    typeof nllbData?.result === "string"
+      ? nllbData.result
+      : typeof nllbData?.translation === "string"
+        ? nllbData.translation
+        : extractFirstString(nllbData);
+
+  if (!nllbResult || !nllbResult.trim()) {
+    throw new Error("NLLB returned an empty translation.");
+  }
+
+  return nllbResult.trim();
+}
+
+async function requestMadlad(text, target) {
+  const targetLanguage = MADLAD_LANGUAGES[target] ||
+    (target === "zh-CN" || target === "zh-TW" ? "Chinese" : null);
+
+  let submitResponse;
+
+  try {
+    submitResponse = await fetchWithRetry(
+      `${HF_SPACE}/gradio_api/call/v2/test_translation`,
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          text,
+          target_languages: [targetLanguage],
+        }),
+      }
+    );
+  } catch (error) {
+    throw new Error(
+      `Could not submit translation job: ${error instanceof Error ? error.message : "Unknown provider error."}`
+    );
+  }
+
+  if (!submitResponse.ok) {
+    const errorDetails = await submitResponse.text();
+    throw new Error(
+      `Translation submission failed (HTTP ${submitResponse.status}): ${errorDetails.slice(0, 500)}`
+    );
+  }
+
+  const submission = await submitResponse.json();
+  const eventId = submission.event_id || submission.eventId;
+
+  if (!eventId) {
+    throw new Error("Hugging Face did not return a translation event ID.");
+  }
+
+  let resultResponse;
+
+  try {
+    resultResponse = await fetchWithRetry(
+      `${HF_SPACE}/gradio_api/call/test_translation/${encodeURIComponent(eventId)}`,
+      {
+        method: "GET",
+        headers: {
+          Accept: "text/event-stream",
+        },
+      }
+    );
+  } catch (error) {
+    throw new Error(
+      `Could not retrieve translation result: ${error instanceof Error ? error.message : "Unknown provider error."}`
+    );
+  }
+
+  if (!resultResponse.ok) {
+    const errorDetails = await resultResponse.text();
+    throw new Error(
+      `Translation result request failed (HTTP ${resultResponse.status}): ${errorDetails.slice(0, 500)}`
+    );
+  }
+
+  const streamText = await resultResponse.text();
+  const report = extractCompletedResult(streamText);
+
+  if (
+    report.includes("TRANSLATION TEST FAILED") ||
+    report.includes("TRANSLATION FAILED:")
+  ) {
+    throw new Error(report.slice(0, 500));
+  }
+
+  const markerCandidates = [
+    `${targetLanguage}:\\n`,
+    `${target}:\\n`,
+    `${LANGUAGE_NAMES[target] || target}:\\n`,
+  ];
+
+  let candidate = "";
+
+  for (const marker of markerCandidates) {
+    const markerPosition = report.lastIndexOf(marker);
+    if (markerPosition !== -1) {
+      candidate = report.slice(markerPosition + marker.length).trim();
+      break;
+    }
+  }
+
+  if (!candidate && report.trim()) {
+    candidate = report.trim();
+  }
+
+  if (!candidate) {
+    throw new Error("MADLAD-400 returned an empty translation.");
+  }
+
+  return candidate;
+}
+
+async function requestNkenne(text, fromLanguage, toLanguage, apiKey) {
+  const nkenneResponse = await fetchWithRetry(NKENNE_API_URL, {
+    method: "POST",
+    headers: {
+      Authorization: apiKey,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({
+      text,
+      fromLanguage,
+      toLanguage,
+    }),
+  });
+
+  if (!nkenneResponse.ok) {
+    const errorDetails = await nkenneResponse.text();
+    throw new Error(
+      `NKENNE translation failed (HTTP ${nkenneResponse.status}): ${errorDetails.slice(0, 500)}`
+    );
+  }
+
+  const nkenneData = await nkenneResponse.json();
+  const nkenneResult =
+    typeof nkenneData?.translatedText === "string"
+      ? nkenneData.translatedText
+      : extractFirstString(nkenneData);
+
+  if (!nkenneResult || !nkenneResult.trim()) {
+    throw new Error("NKENNE returned an empty translation.");
+  }
+
+  return nkenneResult.trim();
+}
+
+async function translateToEnglishForPidgin(text, source) {
+  const errors = [];
+
+  if (FLORES_CODES[source]) {
+    try {
+      return await requestNllb(text, FLORES_CODES[source], FLORES_CODES.en);
+    } catch (error) {
+      errors.push(error);
+    }
+  }
+
+  if (MADLAD_LANGUAGES[source]) {
+    try {
+      return await requestMadlad(text, "en");
+    } catch (error) {
+      errors.push(error);
+    }
+  }
+
+  throw errors[0] || new Error(
+    `Source language (${source}) cannot be prepared for Pidgin translation.`
+  );
+}
+
 export async function onRequestOptions() {
   return new Response(null, {
     status: 204,
@@ -377,20 +602,15 @@ export async function onRequestPost(context) {
      * - Keep the existing MADLAD Space for its currently exposed languages.
      * - Automatically fall back to NLLB-200 for every language in the
      *   Inclura language registry that the MADLAD Space does not expose.
-     *
-     * This removes the old hard dependency on the 13-language MADLAD
-     * dropdown and prevents errors such as "Yoruba is not in the list".
-     */
-    /*
-     * MADLAD remains the first provider for the languages exposed by
-     * the current Inclura MADLAD Space. NLLB is the automatic fallback
-     * not only for languages MADLAD does not expose, but also when
-     * MADLAD itself returns a provider-side language/queue error.
+     * - Use NKENNE AI only for Nigerian Pidgin (pcm), because neither
+     *   MADLAD-400 nor NLLB-200 supports Pidgin.
      */
     const madladAvailable = Boolean(targetLanguage);
     const nllbAvailable = Boolean(FLORES_CODES[target]);
+    const nkenneApiKey = getNkenneApiKey(context);
+    const nkenneAvailable = target === "pcm" && Boolean(nkenneApiKey);
 
-    if (!madladAvailable && !nllbAvailable) {
+    if (!madladAvailable && !nllbAvailable && !nkenneAvailable) {
       return jsonResponse(
         {
           error: `The requested language is not currently available from the configured translation engines: ${LANGUAGE_NAMES[target] || target}.`,
@@ -418,7 +638,35 @@ export async function onRequestPost(context) {
     let providerUsed = "";
 
     /*
-     * Provider order is deterministic:
+     * Nigerian Pidgin (pcm) uses NKENNE AI, because neither MADLAD-400 nor
+     * NLLB-200 supports Pidgin. NKENNE pairs Pidgin with English, Yoruba and
+     * Swahili. For any other source language, translate to English first with
+     * NLLB or MADLAD, then send the English text to NKENNE.
+     */
+    if (target === "pcm") {
+      try {
+        let nkenneText = text;
+        let nkenneSource = NKENNE_LANGUAGE_NAMES[source];
+
+        if (!nkenneSource || nkenneSource === "Nigerian Pidgin") {
+          nkenneText = await translateToEnglishForPidgin(text, source);
+          nkenneSource = "English";
+        }
+
+        translatedText = await requestNkenne(
+          nkenneText,
+          nkenneSource,
+          "Nigerian Pidgin",
+          nkenneApiKey
+        );
+        providerUsed = "NKENNE AI";
+      } catch (error) {
+        lastProviderError = error;
+      }
+    }
+
+    /*
+     * Provider order for all other languages is deterministic:
      * 1. MADLAD for its currently exposed languages.
      * 2. NLLB automatically for unsupported MADLAD targets or any
      *    MADLAD provider failure.
@@ -518,7 +766,7 @@ export async function onRequestPost(context) {
             {
               method: "GET",
               headers: {
-                "Accept": "text/event-stream",
+                Accept: "text/event-stream",
               },
             }
           );
@@ -600,7 +848,9 @@ export async function onRequestPost(context) {
       targetLanguage: target,
       model: providerUsed === "Hugging Face MADLAD-400 ZeroGPU"
         ? MADLAD_MODEL
-        : "NLLB-200",
+        : providerUsed === "NKENNE AI"
+          ? "NKENNE AI"
+          : "NLLB-200",
       provider: providerUsed,
     });
   } catch (error) {
