@@ -258,7 +258,14 @@ service cloud.firestore {
                          'typingUser',
                          'updatedAt',
                          'lastMessage',
-                         'lastSenderId'
+                         'lastSenderId',
+                         'incomingSeq',
+                         'readSeq',
+                         'legacyUnreadCount',
+                         'legacyReadAt',
+                         'legacyReadIds',
+                         'legacyRefreshVersion',
+                         'lastMessageId'
                        ])
                     && (!('typing' in request.resource.data)
                         || request.resource.data.typing is bool)
@@ -271,7 +278,159 @@ service cloud.firestore {
                     && (!('lastSenderId' in request.resource.data)
                         || request.resource.data.lastSenderId == request.auth.uid)
                     && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['lastMessage', 'lastSenderId'])
-                        || request.resource.data.lastSenderId == request.auth.uid);
+                        || request.resource.data.lastSenderId == request.auth.uid)
+
+                    // Per-recipient unread sequence fields are participant maps.
+                    && (!('incomingSeq' in request.resource.data)
+                        || (request.resource.data.incomingSeq is map
+                            && request.resource.data.incomingSeq.keys().hasOnly(resource.data.participants)))
+                    && (!('readSeq' in request.resource.data)
+                        || (request.resource.data.readSeq is map
+                            && request.resource.data.readSeq.keys().hasOnly(resource.data.participants)))
+                    && (!('legacyUnreadCount' in request.resource.data)
+                        || (request.resource.data.legacyUnreadCount is map
+                            && request.resource.data.legacyUnreadCount.keys().hasOnly(resource.data.participants)))
+
+                    // A participant may change only their own read boundary and legacy unread count.
+                    && (!('readSeq' in request.resource.data)
+                        || request.resource.data.readSeq.get(request.auth.uid, 0) is int)
+                    && (!('readSeq' in request.resource.data)
+                        || request.resource.data.readSeq.get(request.auth.uid, 0) >= resource.data.get('readSeq', {}).get(request.auth.uid, 0))
+                    && (!('readSeq' in request.resource.data)
+                        || request.resource.data.readSeq.get(
+                             resource.data.participants[0] == request.auth.uid
+                               ? resource.data.participants[1]
+                               : resource.data.participants[0],
+                             0
+                           ) == resource.data.get('readSeq', {}).get(
+                             resource.data.participants[0] == request.auth.uid
+                               ? resource.data.participants[1]
+                               : resource.data.participants[0],
+                             0
+                           ))
+                    && (!('legacyUnreadCount' in request.resource.data)
+                        || request.resource.data.legacyUnreadCount.get(request.auth.uid, 0) is int)
+                    && (!('legacyUnreadCount' in request.resource.data)
+                        || request.resource.data.legacyUnreadCount.get(request.auth.uid, 0) >= 0)
+                    && (!('legacyUnreadCount' in request.resource.data)
+                        || request.resource.data.legacyUnreadCount.get(
+                             resource.data.participants[0] == request.auth.uid
+                               ? resource.data.participants[1]
+                               : resource.data.participants[0],
+                             0
+                           ) == resource.data.get('legacyUnreadCount', {}).get(
+                             resource.data.participants[0] == request.auth.uid
+                               ? resource.data.participants[1]
+                               : resource.data.participants[0],
+                             0
+                           ))
+
+                    // A participant may change only their own legacy read marker.
+                    && (!('legacyReadAt' in request.resource.data)
+                        || (request.resource.data.legacyReadAt is map
+                            && request.resource.data.legacyReadAt.keys().hasOnly(resource.data.participants)))
+                    && (!('legacyReadAt' in request.resource.data)
+                        || request.resource.data.legacyReadAt.get(request.auth.uid, null) is timestamp)
+                    && (!('legacyReadAt' in request.resource.data)
+                        || request.resource.data.legacyReadAt.get(
+                             resource.data.participants[0] == request.auth.uid
+                               ? resource.data.participants[1]
+                               : resource.data.participants[0],
+                             null
+                           ) == resource.data.get('legacyReadAt', {}).get(
+                             resource.data.participants[0] == request.auth.uid
+                               ? resource.data.participants[1]
+                               : resource.data.participants[0],
+                                                          null
+                           ))
+
+                    // A participant may change only their own legacy boundary IDs.
+                    && (!('legacyReadIds' in request.resource.data)
+                        || (request.resource.data.legacyReadIds is map
+                            && request.resource.data.legacyReadIds.keys().hasOnly(resource.data.participants)))
+                    && (!('legacyReadIds' in request.resource.data)
+                        || request.resource.data.legacyReadIds.get(request.auth.uid, []) is list)
+                    && (!('legacyReadIds' in request.resource.data)
+                        || request.resource.data.legacyReadIds.get(
+                             resource.data.participants[0] == request.auth.uid
+                               ? resource.data.participants[1]
+                               : resource.data.participants[0],
+                             []
+                           ) == resource.data.get('legacyReadIds', {}).get(
+                             resource.data.participants[0] == request.auth.uid
+                               ? resource.data.participants[1]
+                               : resource.data.participants[0],
+                             []
+                           ))
+
+                    // A participant may change only their own refresh version, and it must not decrease.
+                    && (!('legacyRefreshVersion' in request.resource.data)
+                        || (request.resource.data.legacyRefreshVersion is map
+                            && request.resource.data.legacyRefreshVersion.keys().hasOnly(resource.data.participants)))
+                    && (!('legacyRefreshVersion' in request.resource.data)
+                        || request.resource.data.legacyRefreshVersion.get(request.auth.uid, 0) is int)
+                    && (!('legacyRefreshVersion' in request.resource.data)
+                        || request.resource.data.legacyRefreshVersion.get(request.auth.uid, 0) >= resource.data.get('legacyRefreshVersion', {}).get(request.auth.uid, 0))
+                    && (!('legacyRefreshVersion' in request.resource.data)
+                        || request.resource.data.legacyRefreshVersion.get(
+                             resource.data.participants[0] == request.auth.uid
+                               ? resource.data.participants[1]
+                               : resource.data.participants[0],
+                             0
+                           ) == resource.data.get('legacyRefreshVersion', {}).get(
+                             resource.data.participants[0] == request.auth.uid
+                               ? resource.data.participants[1]
+                               : resource.data.participants[0],
+                             0
+                           ))
+
+                    // Only the other participant's incoming sequence may increase, and by at most one.
+                    && (!('incomingSeq' in request.resource.data)
+                        || request.resource.data.incomingSeq.get(request.auth.uid, 0) == resource.data.get('incomingSeq', {}).get(request.auth.uid, 0))
+                    && (!('incomingSeq' in request.resource.data)
+                        || request.resource.data.incomingSeq.get(
+                             resource.data.participants[0] == request.auth.uid
+                               ? resource.data.participants[1]
+                               : resource.data.participants[0],
+                             0
+                           ) >= resource.data.get('incomingSeq', {}).get(
+                             resource.data.participants[0] == request.auth.uid
+                               ? resource.data.participants[1]
+                               : resource.data.participants[0],
+                             0
+                           ))
+                    && (!('incomingSeq' in request.resource.data)
+                        || request.resource.data.incomingSeq.get(
+                             resource.data.participants[0] == request.auth.uid
+                               ? resource.data.participants[1]
+                               : resource.data.participants[0],
+                             0
+                           ) <= resource.data.get('incomingSeq', {}).get(
+                             resource.data.participants[0] == request.auth.uid
+                               ? resource.data.participants[1]
+                               : resource.data.participants[0],
+                             0
+                           ) + 1)
+
+                    // If the recipient sequence increases, a matching message must be created in the same request.
+                    && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['incomingSeq'])
+                        || (
+                          'lastMessageId' in request.resource.data
+                          && request.resource.data.lastMessageId is string
+                          && request.resource.data.lastMessageId.size() > 0
+                          && getAfter(/databases/$(database)/documents/chats/$(chatId)/messages/$(request.resource.data.lastMessageId)).data.recipientSeq
+                             == request.resource.data.incomingSeq.get(
+                                  resource.data.participants[0] == request.auth.uid
+                                    ? resource.data.participants[1]
+                                    : resource.data.participants[0],
+                                  0
+                                )
+                        ))
+
+                    // A changed lastMessageId must point to a message that exists after this request.
+                    && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['lastMessageId'])
+                        || request.resource.data.lastMessageId == resource.data.get('lastMessageId', '')
+                        || existsAfter(/databases/$(database)/documents/chats/$(chatId)/messages/$(request.resource.data.lastMessageId)));
 
       allow delete: if false;
 
@@ -335,8 +494,20 @@ service cloud.firestore {
                         'audioUrl',
                         'fileName',
                         'fileType',
-                        'fileSize'
+                        'fileSize',
+                        'recipientSeq'
                       ])
+                      && (!('recipientSeq' in request.resource.data)
+                          || (
+                            request.resource.data.recipientSeq is int
+                            && request.resource.data.recipientSeq >= 1
+                            && request.resource.data.recipientSeq == getAfter(/databases/$(database)/documents/chats/$(chatId)).data.get('incomingSeq', {}).get(
+                                 getAfter(/databases/$(database)/documents/chats/$(chatId)).data.participants[0] == request.resource.data.senderId
+                                   ? getAfter(/databases/$(database)/documents/chats/$(chatId)).data.participants[1]
+                                   : getAfter(/databases/$(database)/documents/chats/$(chatId)).data.participants[0],
+                                 0
+                               )
+                          ))
                       && (
                         !('fileSize' in request.resource.data)
                         || (
