@@ -1,9 +1,19 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useLocation } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 
 import ChatList from "../components/ChatList";
 import ChatWindow from "../components/ChatWindow";
+import {
+  paginateLegacyUnreadMessages,
+  hasUnseenMessageIdsOrTruncated,
+  isLegacyRefreshCurrent,
+  getNextLegacyRefreshVersion,
+  shouldRefreshLegacyChat,
+  buildLegacyRefreshCommitUpdates,
+  getLegacyReadMarker,
+  LEGACY_REFRESH_PAGE_SIZE,
+} from "../utils/messageUnread";
 
 import {
 collection,
@@ -11,13 +21,16 @@ query,
 where,
 onSnapshot,
 doc,
-updateDoc,
 arrayUnion,
 getDocs,
 getDoc,
 limit,
+orderBy,
+documentId,
+startAfter,
 setDoc,
 serverTimestamp,
+runTransaction,
 } from "firebase/firestore";
 
 import { onAuthStateChanged } from "firebase/auth";
@@ -62,6 +75,46 @@ useState(false);
 const [creatingChat, setCreatingChat] =
 useState(false);
 
+const [pageError, setPageError] =
+useState(null);
+
+const pageErrorCounterRef =
+useRef(0);
+
+function showPageError(message) {
+  pageErrorCounterRef.current += 1;
+
+  setPageError({
+    id: pageErrorCounterRef.current,
+    message,
+  });
+}
+
+const newConversationTriggerRef =
+useRef(null);
+
+const newConversationDialogRef =
+useRef(null);
+
+const readPerformedRef =
+useRef({
+  chatId: null,
+  done: false,
+});
+
+const legacyRefreshKeyRef =
+useRef(new Map());
+
+const refreshTokensRef = useRef(new Map());
+const activeRefreshChatsRef = useRef(new Set());
+const latestChatsRef = useRef([]);
+const reconcileTriggerRef = useRef(new Set());
+const reconcileRunningRef = useRef(false);
+const [reconcileTick, setReconcileTick] =
+useState(0);
+
+const LEGACY_RECONCILE_INTERVAL_MS = 30000;
+
 // =====================================================
 // Authentication
 // =====================================================
@@ -84,6 +137,26 @@ setCurrentUser(user);
 return () => unsubscribe();
 
 }, []);
+
+// Cancel obsolete refresh work when the user changes or the page closes.
+useEffect(() => {
+  return () => {
+    for (const token of refreshTokensRef.current.values()) {
+      token.cancelled = true;
+    }
+
+    refreshTokensRef.current.clear();
+    activeRefreshChatsRef.current.clear();
+    legacyRefreshKeyRef.current.clear();
+    reconcileTriggerRef.current.clear();
+    reconcileRunningRef.current = false;
+    latestChatsRef.current = [];
+    readPerformedRef.current = {
+      chatId: null,
+      done: false,
+    };
+  };
+}, [currentUser?.uid]);
 
 // =====================================================
 // Load User Chats
@@ -137,6 +210,499 @@ const unsubscribe =
       );
 
       setChats(loadedChats);
+      latestChatsRef.current = loadedChats;
+
+      /*
+       * Keep legacy unread badges accurate for messages sent by older clients.
+       * Newer clients normally use recipientSeq, but older clients create
+       * messages without it. Refresh only when an incoming message changes
+       * the conversation, so this does not run on every keystroke or typing update.
+       */
+      if (currentUser?.uid) {
+        void (async () => {
+          for (const chat of loadedChats) {
+            const isReconcileTriggered =
+              reconcileTriggerRef.current.has(
+                chat.id
+              );
+
+            if (isReconcileTriggered) {
+              reconcileTriggerRef.current.delete(
+                chat.id
+              );
+              legacyRefreshKeyRef.current.delete(
+                chat.id
+              );
+            }
+
+            // Reconciliation forces a refresh even when an older client failed
+            // to update the chat preview and lastSenderId is stale.
+            if (
+              !shouldRefreshLegacyChat(
+                chat,
+                currentUser.uid,
+                { force: isReconcileTriggered }
+              )
+            ) {
+              continue;
+            }
+
+            const updatedAtMillis =
+              chat.updatedAt?.toMillis
+                ? chat.updatedAt.toMillis()
+                : 0;
+
+            const refreshKey =
+              `${chat.lastSenderId || ""}:${updatedAtMillis}`;
+
+            if (
+              legacyRefreshKeyRef.current.get(
+                chat.id
+              ) === refreshKey
+            ) {
+              continue;
+            }
+
+            legacyRefreshKeyRef.current.set(
+              chat.id,
+              refreshKey
+            );
+
+            const chatRef =
+              doc(
+                db,
+                "chats",
+                chat.id
+              );
+
+            const previousToken =
+              refreshTokensRef.current.get(
+                chat.id
+              );
+
+            if (previousToken) {
+              previousToken.cancelled = true;
+            }
+
+            const refreshToken = {
+              cancelled: false,
+            };
+
+            refreshTokensRef.current.set(
+              chat.id,
+              refreshToken
+            );
+            activeRefreshChatsRef.current.add(
+              chat.id
+            );
+
+            const isRefreshActive = () =>
+              !refreshToken.cancelled;
+
+            try {
+              if (!isRefreshActive()) {
+                continue;
+              }
+
+              const refreshStart =
+                await runTransaction(
+                  db,
+                  async (transaction) => {
+                    const chatSnapshot =
+                      await transaction.get(
+                        chatRef
+                      );
+
+                    if (
+                      !chatSnapshot.exists() ||
+                      !isRefreshActive()
+                    ) {
+                      return null;
+                    }
+
+                    const chatData =
+                      chatSnapshot.data() || {};
+
+                    const boundaryAt =
+                      chatData.legacyReadAt?.[
+                        currentUser.uid
+                      ];
+
+                    if (!boundaryAt) {
+                      return null;
+                    }
+
+                    const nextVersion =
+                      getNextLegacyRefreshVersion(
+                        chatData,
+                        currentUser.uid
+                      );
+
+                    transaction.update(
+                      chatRef,
+                      {
+                        [
+                          `legacyRefreshVersion.${currentUser.uid}`
+                        ]:
+                          nextVersion,
+                        [
+                          `legacyRefreshStartedAt.${currentUser.uid}`
+                        ]:
+                          serverTimestamp(),
+                      }
+                    );
+
+                    return {
+                      version:
+                        nextVersion,
+                      boundaryAt,
+                      boundaryIds:
+                        Array.isArray(
+                          chatData.legacyReadIds?.[
+                            currentUser.uid
+                          ]
+                        )
+                          ? chatData.legacyReadIds[
+                              currentUser.uid
+                            ]
+                          : [],
+                    };
+                  }
+                );
+
+              if (!refreshStart) {
+                continue;
+              }
+
+              const startedSnapshot =
+                await getDoc(chatRef);
+              const startedAt =
+                startedSnapshot.exists()
+                  ? startedSnapshot.data()
+                      ?.legacyRefreshStartedAt?.[
+                      currentUser.uid
+                    ]
+                  : null;
+
+              if (!isRefreshActive()) {
+                continue;
+              }
+
+              if (!startedAt) {
+                if (
+                  refreshTokensRef.current.get(
+                    chat.id
+                  ) === refreshToken
+                ) {
+                  legacyRefreshKeyRef.current.delete(
+                    chat.id
+                  );
+                }
+
+                console.warn(
+                  "Inclura legacy unread refresh skipped because its start time was unavailable."
+                );
+                continue;
+              }
+
+              const legacyRefreshBaseQuery = query(
+                collection(
+                  db,
+                  "chats",
+                  chat.id,
+                  "messages"
+                ),
+                where(
+                  "createdAt",
+                  ">=",
+                  refreshStart.boundaryAt
+                ),
+                orderBy("createdAt"),
+                orderBy(documentId())
+              );
+
+              const fetchLegacyPage =
+                async (
+                  cursor,
+                  pageSize
+                ) => {
+                  if (!isRefreshActive()) {
+                    return null;
+                  }
+
+                  const pageQuery = cursor
+                    ? query(
+                        legacyRefreshBaseQuery,
+                        startAfter(cursor),
+                        limit(pageSize)
+                      )
+                    : query(
+                        legacyRefreshBaseQuery,
+                        limit(pageSize)
+                      );
+
+                  const messagesSnapshot =
+                    await getDocs(
+                      pageQuery
+                    );
+
+                  if (!isRefreshActive()) {
+                    return null;
+                  }
+
+                  return {
+                    docs:
+                      messagesSnapshot.docs.map(
+                        (messageDoc) => ({
+                          id: messageDoc.id,
+                          ...messageDoc.data(),
+                        })
+                      ),
+                    nextCursor:
+                      messagesSnapshot.docs
+                        .length > 0
+                        ? messagesSnapshot.docs[
+                            messagesSnapshot
+                              .docs.length - 1
+                          ]
+                        : null,
+                  };
+                };
+
+              const fetchLegacyTail =
+                async (cursor) => {
+                  if (!cursor || !isRefreshActive()) {
+                    return null;
+                  }
+
+                  const tailSnapshot =
+                    await getDocs(
+                      query(
+                        legacyRefreshBaseQuery,
+                        startAfter(cursor),
+                        limit(1)
+                      )
+                    );
+
+                  if (!isRefreshActive()) {
+                    return null;
+                  }
+
+                  return {
+                    docs:
+                      tailSnapshot.docs.map(
+                        (messageDoc) => ({
+                          id: messageDoc.id,
+                          ...messageDoc.data(),
+                        })
+                      ),
+                  };
+                };
+
+              const legacyResult =
+                await paginateLegacyUnreadMessages(
+                  {
+                    fetchPage:
+                      fetchLegacyPage,
+                    fetchTail:
+                      fetchLegacyTail,
+                    shouldContinue:
+                      isRefreshActive,
+                    userId:
+                      currentUser.uid,
+                    boundaryAt:
+                      refreshStart.boundaryAt,
+                    boundaryIds:
+                      refreshStart.boundaryIds,
+                    pageSize:
+                      LEGACY_REFRESH_PAGE_SIZE,
+                  }
+                );
+
+              if (!legacyResult.complete) {
+                if (
+                  !legacyResult.cancelled &&
+                  refreshTokensRef.current.get(
+                    chat.id
+                  ) === refreshToken
+                ) {
+                  legacyRefreshKeyRef.current.delete(
+                    chat.id
+                  );
+                }
+
+                // Keep the existing count when pagination does not finish.
+                console.warn(
+                  legacyResult.cancelled
+                    ? "Inclura legacy unread refresh cancelled because the conversation changed or the page closed."
+                    : "Inclura legacy unread refresh skipped because pagination did not complete."
+                );
+                continue;
+              }
+
+              if (!isRefreshActive()) {
+                continue;
+              }
+
+              // Detect messages that arrived after this refresh started, even when their timestamp sorts before the pagination cursor.
+              const lateArrivalLimit =
+                LEGACY_REFRESH_PAGE_SIZE + 1;
+              const lateSnapshot =
+                await getDocs(
+                  query(
+                    collection(
+                      db,
+                      "chats",
+                      chat.id,
+                      "messages"
+                    ),
+                    where(
+                      "createdAt",
+                      ">=",
+                      startedAt
+                    ),
+                    orderBy("createdAt"),
+                    orderBy(documentId()),
+                    limit(lateArrivalLimit)
+                  )
+                );
+
+              if (!isRefreshActive()) {
+                continue;
+              }
+
+              const hasLateArrival =
+                hasUnseenMessageIdsOrTruncated(
+                  lateSnapshot.docs.map(
+                    (messageDoc) => ({
+                      id: messageDoc.id,
+                    })
+                  ),
+                  legacyResult.seenIds,
+                  lateArrivalLimit
+                );
+
+              if (hasLateArrival) {
+                // Start a new bounded refresh from the same read boundary.
+                reconcileTriggerRef.current.add(
+                  chat.id
+                );
+                legacyRefreshKeyRef.current.delete(
+                  chat.id
+                );
+                setReconcileTick(
+                  (tick) => tick + 1
+                );
+                continue;
+              }
+
+              if (!isRefreshActive()) {
+                continue;
+              }
+
+              const committed =
+                await runTransaction(
+                  db,
+                  async (transaction) => {
+                    const chatSnapshot =
+                      await transaction.get(
+                        chatRef
+                      );
+
+                    if (
+                      !chatSnapshot.exists() ||
+                      !isRefreshActive()
+                    ) {
+                      return false;
+                    }
+
+                    const chatData =
+                      chatSnapshot.data() || {};
+
+                    if (
+                      !isLegacyRefreshCurrent(
+                        chatData,
+                        {
+                          userId:
+                            currentUser.uid,
+                          expectedVersion:
+                            refreshStart.version,
+                          expectedBoundaryAt:
+                            refreshStart.boundaryAt,
+                          expectedBoundaryIds:
+                            refreshStart.boundaryIds,
+                        }
+                      )
+                    ) {
+                      return false;
+                    }
+
+                    const currentUnreadCount =
+                      Number(
+                        chatData.legacyUnreadCount?.[
+                          currentUser.uid
+                        ]
+                      ) || 0;
+
+                    const updates =
+                      buildLegacyRefreshCommitUpdates({
+                        userId: currentUser.uid,
+                        startedAt,
+                        unreadCount:
+                          legacyResult.unreadCount,
+                        currentUnreadCount,
+                      });
+
+                    if (!updates) {
+                      return false;
+                    }
+
+                    transaction.update(
+                      chatRef,
+                      updates
+                    );
+
+                    return true;
+                  }
+                );
+
+              if (!committed) {
+                console.warn(
+                  "Inclura legacy unread refresh skipped because a newer refresh, message, or read changed the conversation."
+                );
+              }
+            } catch (error) {
+              console.error(
+                "Inclura Legacy Unread Count Error:",
+                error
+              );
+
+              if (
+                refreshTokensRef.current.get(
+                  chat.id
+                ) === refreshToken
+              ) {
+                legacyRefreshKeyRef.current.delete(
+                  chat.id
+                );
+              }
+            } finally {
+              if (
+                refreshTokensRef.current.get(
+                  chat.id
+                ) === refreshToken
+              ) {
+                refreshTokensRef.current.delete(
+                  chat.id
+                );
+                activeRefreshChatsRef.current.delete(
+                  chat.id
+                );
+              }
+            }
+          }
+        })();
+      }
 
       /*
        * Keep the currently selected conversation
@@ -179,30 +745,146 @@ return () => unsubscribe();
 
 }, [
 currentUser,
+reconcileTick,
 ]);
+
+// Bounded reconciliation: detect new messages even when an older client does not update the chat preview.
+useEffect(() => {
+  if (!currentUser?.uid) {
+    return undefined;
+  }
+
+  let active = true;
+  const uid = currentUser.uid;
+
+  const interval = setInterval(async () => {
+    if (!active || reconcileRunningRef.current) {
+      return;
+    }
+
+    reconcileRunningRef.current = true;
+
+    try {
+      const chats = latestChatsRef.current;
+      let foundNewMessages = false;
+
+      for (const chat of chats) {
+        if (!active) {
+          break;
+        }
+
+        if (
+          !Array.isArray(chat.participants) ||
+          !chat.participants.includes(uid)
+        ) {
+          continue;
+        }
+
+        if (
+          activeRefreshChatsRef.current.has(
+            chat.id
+          ) ||
+          reconcileTriggerRef.current.has(
+            chat.id
+          )
+        ) {
+          continue;
+        }
+
+        const legacyReadAt =
+          chat.legacyReadAt?.[uid];
+        const completedAt =
+          chat.legacyRefreshCompletedAt?.[uid];
+
+        if (!legacyReadAt || !completedAt) {
+          continue;
+        }
+
+        try {
+          const detectionSnapshot =
+            await getDocs(
+              query(
+                collection(
+                  db,
+                  "chats",
+                  chat.id,
+                  "messages"
+                ),
+                where(
+                  "createdAt",
+                  ">=",
+                  completedAt
+                ),
+                orderBy("createdAt"),
+                orderBy(documentId()),
+                limit(1)
+              )
+            );
+
+          if (!active) {
+            break;
+          }
+
+          if (detectionSnapshot.size > 0) {
+            reconcileTriggerRef.current.add(
+              chat.id
+            );
+            foundNewMessages = true;
+          }
+        } catch (error) {
+          console.error(
+            "Inclura Legacy Reconciliation Query Error:",
+            error
+          );
+        }
+      }
+
+      if (active && foundNewMessages) {
+        setReconcileTick((tick) => tick + 1);
+      }
+    } finally {
+      reconcileRunningRef.current = false;
+    }
+  }, LEGACY_RECONCILE_INTERVAL_MS);
+
+  return () => {
+    active = false;
+    reconcileRunningRef.current = false;
+    clearInterval(interval);
+  };
+}, [currentUser?.uid]);
 
 // =====================================================
 // Load Messages For Selected Chat
 // =====================================================
 
 useEffect(() => {
+let active = true;
+
 if (
 !currentUser ||
 !selectedChat
 ) {
 setMessages([]);
 setLoadingMessages(false);
-return;
+return () => {
+  active = false;
+};
 }
 
+// Clear stale messages immediately when switching conversations.
+setMessages([]);
 setLoadingMessages(true);
+
+const selectedChatId =
+  selectedChat.id;
 
 const messagesQuery =
   query(
     collection(
       db,
       "chats",
-      selectedChat.id,
+      selectedChatId,
       "messages"
     )
   );
@@ -210,7 +892,11 @@ const messagesQuery =
 const unsubscribe =
   onSnapshot(
     messagesQuery,
-    (snapshot) => {
+    async (snapshot) => {
+      if (!active) {
+        return;
+      }
+
       const loadedMessages =
         snapshot.docs
           .map(
@@ -234,34 +920,8 @@ const unsubscribe =
                   currentUser.uid
                 );
 
-              if (
-                !isOwnMessage &&
-                !alreadyRead
-              ) {
-                updateDoc(
-                  doc(
-                    db,
-                    "chats",
-                    selectedChat.id,
-                    "messages",
-                    docSnap.id
-                  ),
-                  {
-                    status: "read",
-                    readBy:
-                      arrayUnion(
-                        currentUser.uid
-                      ),
-                  }
-                ).catch(
-                  (error) => {
-                    console.error(
-                      "Inclura Read Receipt Error:",
-                      error
-                    );
-                  }
-                );
-              }
+              // Read receipts are now handled by the per-recipient read transaction.
+              void alreadyRead;
 
               return {
                 id:
@@ -270,6 +930,10 @@ const unsubscribe =
               };
             }
           );
+
+      if (!active) {
+        return;
+      }
 
       loadedMessages.sort(
         (a, b) => {
@@ -287,13 +951,199 @@ const unsubscribe =
         }
       );
 
+      if (!active) {
+        return;
+      }
+
       setMessages(
         loadedMessages
       );
 
       setLoadingMessages(false);
+
+      if (
+        active &&
+        currentUser?.uid
+      ) {
+        if (
+          readPerformedRef.current.chatId !==
+          selectedChatId
+        ) {
+          readPerformedRef.current = {
+            chatId:
+              selectedChatId,
+            done:
+              false,
+          };
+        }
+
+        if (
+          !readPerformedRef.current.done
+        ) {
+          readPerformedRef.current.done = true;
+
+          const uid =
+            currentUser.uid;
+
+          const chatRef =
+            doc(
+              db,
+              "chats",
+              selectedChatId
+            );
+
+          const incomingMessages =
+            loadedMessages.filter(
+              (message) =>
+                message.senderId !== uid &&
+                typeof message.recipientSeq ===
+                  "number"
+            );
+
+          const boundary =
+            incomingMessages.length > 0
+              ? incomingMessages[
+                  incomingMessages.length - 1
+                ].recipientSeq
+              : 0;
+
+          const readMarker =
+            getLegacyReadMarker(loadedMessages);
+          const legacyBoundaryAt =
+            readMarker.boundaryAt;
+          const legacyBoundaryIds =
+            readMarker.boundaryIds;
+
+          try {
+            await runTransaction(
+              db,
+              async (transaction) => {
+                const chatSnapshot =
+                  await transaction.get(
+                    chatRef
+                  );
+
+                if (
+                  !chatSnapshot.exists()
+                ) {
+                  return;
+                }
+
+                const chatData =
+                  chatSnapshot.data() || {};
+
+                const currentReadSeq =
+                  Number(
+                    chatData.readSeq?.[uid]
+                  ) || 0;
+
+                const updates = {};
+
+                if (
+                  boundary >
+                  currentReadSeq
+                ) {
+                  updates[
+                    `readSeq.${uid}`
+                  ] = boundary;
+                }
+
+                // The conversation was opened and all currently loaded messages were read.
+                updates[
+                  `legacyUnreadCount.${uid}`
+                ] = 0;
+
+                // Invalidate any refresh that started before this read.
+                updates[
+                  `legacyRefreshVersion.${uid}`
+                ] = getNextLegacyRefreshVersion(
+                  chatData,
+                  uid
+                );
+
+                const existingBoundaryAt =
+                  chatData.legacyReadAt?.[uid] || null;
+                const existingCompletedAt =
+                  chatData.legacyRefreshCompletedAt?.[uid] ||
+                  null;
+
+                // Prevent older messages that were already read from being counted again.
+                // Use the newest loaded message and its document ID as the boundary.
+                if (legacyBoundaryAt) {
+                  updates[
+                    `legacyReadAt.${uid}`
+                  ] = legacyBoundaryAt;
+
+                  updates[
+                    `legacyReadIds.${uid}`
+                  ] = legacyBoundaryIds;
+                } else if (!existingBoundaryAt) {
+                  updates[
+                    `legacyReadAt.${uid}`
+                  ] = new Date(0);
+
+                  updates[
+                    `legacyReadIds.${uid}`
+                  ] = [];
+                }
+
+                // Do not move this marker to the commit time. A message that
+                // arrives during this read must stay visible to reconciliation.
+                if (!existingCompletedAt) {
+                  updates[
+                    `legacyRefreshCompletedAt.${uid}`
+                  ] =
+                    legacyBoundaryAt ||
+                    existingBoundaryAt ||
+                    new Date(0);
+                }
+
+                if (
+                  Object.keys(
+                    updates
+                  ).length > 0
+                ) {
+                  transaction.update(
+                    chatRef,
+                    updates
+                  );
+                }
+              }
+            );
+
+            // The read invalidated any refresh that started before it. Stop its
+            // page reads now instead of waiting for the next page check.
+            const readRefreshToken =
+              refreshTokensRef.current.get(
+                selectedChatId
+              );
+
+            if (readRefreshToken) {
+              readRefreshToken.cancelled = true;
+              refreshTokensRef.current.delete(
+                selectedChatId
+              );
+            }
+
+            activeRefreshChatsRef.current.delete(
+              selectedChatId
+            );
+          } catch (error) {
+            console.error(
+              "Inclura Read Receipt Error:",
+              error
+            );
+
+            readPerformedRef.current.done = false;
+          }
+        }
+      }
     },
     (error) => {
+      if (!active) {
+        return;
+      }
+
       console.error(
         "Inclura Messages Load Error:",
         error
@@ -304,7 +1154,10 @@ const unsubscribe =
     }
   );
 
-return () => unsubscribe();
+return () => {
+  active = false;
+  unsubscribe();
+};
 
 }, [
 currentUser,
@@ -539,7 +1392,7 @@ try {
     error
   );
 
-  alert(
+  showPageError(
     t(
       "messages.startConversationError",
       {
@@ -594,7 +1447,9 @@ useEffect(() => {
     } catch (error) {
       console.error("Marketplace seller conversation could not be opened:", error);
       if (active) {
-        alert("Unable to open this seller conversation. You can find the seller from New Message.");
+        showPageError(
+        "Unable to open this seller conversation. You can find the seller from New Message."
+      );
         navigate("/messages", { replace: true, state: null });
       }
     }
@@ -606,6 +1461,102 @@ useEffect(() => {
     active = false;
   };
 }, [currentUser?.uid, location.state?.recipientId]);
+
+// =====================================================
+// New Conversation Modal Keyboard/Focus Management
+// =====================================================
+
+useEffect(() => {
+  if (!showNewConversation) {
+    if (
+      newConversationTriggerRef.current
+    ) {
+      newConversationTriggerRef.current.focus();
+    }
+
+    return;
+  }
+
+  function handleKeyDown(event) {
+    if (event.key === "Escape") {
+      event.preventDefault();
+      setShowNewConversation(false);
+      return;
+    }
+
+    if (event.key !== "Tab") {
+      return;
+    }
+
+    const dialog =
+      newConversationDialogRef.current;
+
+    if (!dialog) {
+      return;
+    }
+
+    const focusableElements =
+      Array.from(
+        dialog.querySelectorAll(
+          "a[href], button:not([disabled]), textarea, input:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex='-1'])"
+        )
+      ).filter((element) => {
+        return (
+          element.offsetParent !== null ||
+          element.getClientRects().length > 0
+        );
+      });
+
+    if (focusableElements.length === 0) {
+      event.preventDefault();
+      dialog.focus();
+      return;
+    }
+
+    const firstElement =
+      focusableElements[0];
+
+    const lastElement =
+      focusableElements[
+        focusableElements.length - 1
+      ];
+
+    const activeElement =
+      document.activeElement;
+
+    if (event.shiftKey) {
+      if (
+        activeElement ===
+          firstElement ||
+        !dialog.contains(activeElement)
+      ) {
+        event.preventDefault();
+        lastElement.focus();
+      }
+    } else {
+      if (
+        activeElement ===
+          lastElement ||
+        !dialog.contains(activeElement)
+      ) {
+        event.preventDefault();
+        firstElement.focus();
+      }
+    }
+  }
+
+  document.addEventListener(
+    "keydown",
+    handleKeyDown
+  );
+
+  return () => {
+    document.removeEventListener(
+      "keydown",
+      handleKeyDown
+    );
+  };
+}, [showNewConversation]);
 
 // =====================================================
 // Find Display Name
@@ -630,39 +1581,65 @@ defaultValue:
 // Filter New Conversation Users
 // =====================================================
 
-const filteredUsers =
-users.filter(
-(user) => {
-const search =
-userSearch
-.trim()
-.toLowerCase();
+const filteredUsers = useMemo(
+  () =>
+    users.filter(
+      (user) => {
+        const search =
+          userSearch
+            .trim()
+            .toLowerCase();
 
-    if (!search) {
-      return true;
+        if (!search) {
+          return true;
+        }
+
+        const name =
+          String(
+            user.fullName || user.displayName || ""
+          ).toLowerCase();
+
+        const username =
+          String(
+            user.username ||
+            ""
+          ).toLowerCase();
+
+        const category = String(user.category || "").toLowerCase();
+        const accountType = String(user.accountType || "").toLowerCase();
+
+        return (
+          name.includes(search) ||
+          username.includes(search) ||
+          category.includes(search) ||
+          accountType.includes(search)
+        );
+      }
+    ),
+  [users, userSearch]
+);
+
+const userDisplayNames = useMemo(
+  () => {
+    const names = {};
+
+    for (const user of users) {
+      names[user.id] =
+        user.fullName ||
+        user.displayName ||
+        user.username ||
+        t(
+          "messages.userFallback",
+          {
+            defaultValue:
+              "Inclura User",
+          }
+        );
     }
 
-    const name =
-      String(
-        user.fullName || user.displayName || ""
-      ).toLowerCase();
-
-    const username =
-      String(
-        user.username ||
-        ""
-      ).toLowerCase();
-
-    const category = String(user.category || "").toLowerCase();
-    const accountType = String(user.accountType || "").toLowerCase();
-
-    return (
-      name.includes(search) ||
-      username.includes(search) ||
-      category.includes(search) ||
-      accountType.includes(search)
-    );
-  }
+    return names;
+  },
+  [users, t]
 );
 
 // =====================================================
@@ -681,6 +1658,46 @@ color: "white",
 overflow: "hidden",
 }}
 >
+
+  {pageError && (
+    <div
+      key={pageError.id}
+      role="alert"
+      aria-live="assertive"
+      style={{
+        margin: "12px 20px 0",
+        padding: "12px 16px",
+        borderRadius: "12px",
+        background: "#7f1d1d",
+        color: "#fecaca",
+        fontSize: "14px",
+        display: "flex",
+        alignItems: "center",
+        justifyContent: "space-between",
+        gap: "12px",
+        boxSizing: "border-box",
+      }}
+    >
+      <span>{pageError.message}</span>
+      <button
+        type="button"
+        onClick={() => setPageError(null)}
+        aria-label={t("messages.dismissError", { defaultValue: "Dismiss error" })}
+        style={{
+          border: "none",
+          background: "transparent",
+          color: "#fecaca",
+          cursor: "pointer",
+          fontSize: "18px",
+          lineHeight: 1,
+          minWidth: "44px",
+          minHeight: "44px",
+        }}
+      >
+        ×
+      </button>
+    </div>
+  )}
 
   {/* =================================================
       Messages Header
@@ -740,17 +1757,31 @@ overflow: "hidden",
     </div>
 
     <div style={{ display: "flex", alignItems: "center", gap: "8px", flexShrink: 0 }}>
-      <button type="button" onClick={() => navigate("/profile")} aria-label={t("messages.backToDashboard", { defaultValue: "Back to dashboard" })} style={{ border: "1px solid #334155", borderRadius: "12px", padding: "10px 12px", background: "#1e293b", color: "#ffffff", fontWeight: "700", cursor: "pointer", whiteSpace: "nowrap" }}>← Dashboard</button>
+      <button type="button" onClick={() => navigate("/profile")} aria-label={t("messages.backToDashboard", { defaultValue: "Back to dashboard" })} style={{ border: "1px solid #334155", borderRadius: "12px", padding: "12px 14px", minWidth: "44px", minHeight: "44px", boxSizing: "border-box", background: "#1e293b", color: "#ffffff", fontWeight: "700", cursor: "pointer", whiteSpace: "nowrap" }}>← Dashboard</button>
       <button
+      ref={newConversationTriggerRef}
       type="button"
       onClick={
         openNewConversation
       }
+      aria-label={t(
+        "messages.newMessage",
+        {
+          defaultValue:
+            "New Message",
+        }
+      )}
       style={{
         border: "none",
         borderRadius: "12px",
         padding:
-          "11px 16px",
+          "12px 18px",
+        minWidth:
+          "44px",
+        minHeight:
+          "44px",
+        boxSizing:
+          "border-box",
         background:
           "#38bdf8",
         color: "#020617",
@@ -818,6 +1849,8 @@ overflow: "hidden",
 
       {loadingChats ? (
         <div
+          role="status"
+          aria-live="polite"
           style={{
             padding: "32px 20px",
             color: "#94a3b8",
@@ -973,7 +2006,11 @@ overflow: "hidden",
                 borderRadius:
                   "14px",
                 padding:
-                  "13px 22px",
+                  "12px 18px",
+                minHeight:
+                  "44px",
+                boxSizing:
+                  "border-box",
                 background:
                   "#38bdf8",
                 color:
@@ -1002,6 +2039,8 @@ overflow: "hidden",
       {loadingMessages &&
         selectedChat && (
           <div
+            role="status"
+            aria-live="polite"
             style={{
               position:
                 "absolute",
@@ -1041,9 +2080,16 @@ overflow: "hidden",
 
   {showNewConversation && (
     <div
+      ref={newConversationDialogRef}
       role="dialog"
       aria-modal="true"
       aria-labelledby="new-conversation-title"
+      tabIndex={-1}
+      onClick={(event) => {
+        if (event.target === event.currentTarget) {
+          setShowNewConversation(false);
+        }
+      }}
       style={{
         position:
           "fixed",
@@ -1155,8 +2201,8 @@ overflow: "hidden",
               }
             )}
             style={{
-              width: "38px",
-              height: "38px",
+              width: "44px",
+              height: "44px",
               borderRadius:
                 "50%",
               border:
@@ -1253,6 +2299,8 @@ overflow: "hidden",
 
           {loadingUsers ? (
             <div
+              role="status"
+              aria-live="polite"
               style={{
                 padding:
                   "30px 20px",
@@ -1273,6 +2321,8 @@ overflow: "hidden",
           ) : filteredUsers.length ===
             0 ? (
             <div
+              role="status"
+              aria-live="polite"
               style={{
                 padding:
                   "30px 20px",
@@ -1316,7 +2366,11 @@ overflow: "hidden",
                     gap:
                       "13px",
                     padding:
-                      "13px",
+                      "14px 12px",
+                    minHeight:
+                      "44px",
+                    boxSizing:
+                      "border-box",
                     marginBottom:
                       "4px",
                     border:
@@ -1400,9 +2454,9 @@ overflow: "hidden",
                       }}
                     >
                       {
-                        getUserDisplayName(
-                          user
-                        )
+                        userDisplayNames[
+                          user.id
+                        ]
                       }
                     </div>
 
