@@ -294,12 +294,22 @@ service cloud.firestore {
                         || (request.resource.data.incomingSeq is map
                             && request.resource.data.incomingSeq.keys().hasOnly(resource.data.participants)
                             && request.resource.data.incomingSeq.diff(resource.data.get('incomingSeq', {})).affectedKeys().hasOnly([otherParticipantId()])))
+                    // Existing read-state maps cannot be deleted wholesale once created.
+                    && (!('readSeq' in resource.data) || ('readSeq' in request.resource.data))
+                    && (!('legacyUnreadCount' in resource.data) || ('legacyUnreadCount' in request.resource.data))
+                    && (!('legacyReadAt' in resource.data) || ('legacyReadAt' in request.resource.data))
+                    && (!('legacyReadIds' in resource.data) || ('legacyReadIds' in request.resource.data))
+                    && (!('legacyRefreshVersion' in resource.data) || ('legacyRefreshVersion' in request.resource.data))
+                    && (!('legacyRefreshStartedAt' in resource.data) || ('legacyRefreshStartedAt' in request.resource.data))
+                    && (!('legacyRefreshCompletedAt' in resource.data) || ('legacyRefreshCompletedAt' in request.resource.data))
+
                     && (!('readSeq' in request.resource.data)
                         || (request.resource.data.readSeq is map
                             && request.resource.data.readSeq.keys().hasOnly(resource.data.participants)
                             && request.resource.data.readSeq.diff(resource.data.get('readSeq', {})).affectedKeys().hasOnly([request.auth.uid])
                             && request.resource.data.readSeq.get(request.auth.uid, 0) is int
-                            && request.resource.data.readSeq.get(request.auth.uid, 0) >= resource.data.get('readSeq', {}).get(request.auth.uid, 0)))
+                            && request.resource.data.readSeq.get(request.auth.uid, 0) >= resource.data.get('readSeq', {}).get(request.auth.uid, 0)
+                            && request.resource.data.readSeq.get(request.auth.uid, 0) <= request.resource.data.get('incomingSeq', {}).get(request.auth.uid, 0)))
                     && (!('legacyUnreadCount' in request.resource.data)
                         || (request.resource.data.legacyUnreadCount is map
                             && request.resource.data.legacyUnreadCount.keys().hasOnly(resource.data.participants)

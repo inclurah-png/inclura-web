@@ -134,6 +134,39 @@ export function isLegacyRefreshCurrent(
   );
 }
 
+export function getMaxIncomingRecipientSeq(messages, userId) {
+  if (!Array.isArray(messages)) {
+    return 0;
+  }
+
+  let maxSeq = 0;
+
+  for (const message of messages) {
+    if (
+      !message ||
+      message.senderId === userId ||
+      typeof message.recipientSeq !== "number"
+    ) {
+      continue;
+    }
+
+    if (message.recipientSeq > maxSeq) {
+      maxSeq = message.recipientSeq;
+    }
+  }
+
+  return maxSeq;
+}
+
+export function shouldReusePendingSend(pending, chatId, messageText) {
+  return Boolean(
+    pending &&
+      pending.chatId === chatId &&
+      pending.text === messageText &&
+      pending.messageRef
+  );
+}
+
 export function getConversationUnreadCount(chat, userId) {
   if (!chat || !userId) {
     return 0;

@@ -16,6 +16,7 @@ import {
   setDoc,
   updateDoc,
   writeBatch,
+  deleteField,
 } from "firebase/firestore";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -338,4 +339,109 @@ test("a message with a mismatched or invalid recipientSeq is rejected", async ()
     updatedAt: serverTimestamp(),
   });
   await assertFails(invalidBatch.commit());
+});
+test("participants cannot delete an existing read-state map", async () => {
+  const chatId = "stage2b-no-delete-map";
+  await seedChat(chatId);
+
+  const bobDb = userDb("bob");
+  const chatRef = doc(bobDb, "chats", chatId);
+
+  for (const field of [
+    "readSeq",
+    "legacyUnreadCount",
+    "legacyReadAt",
+    "legacyReadIds",
+    "legacyRefreshVersion",
+    "legacyRefreshStartedAt",
+    "legacyRefreshCompletedAt",
+  ]) {
+    await assertFails(
+      updateDoc(chatRef, {
+        [field]: deleteField(),
+      })
+    );
+  }
+});
+
+test("older chats without read-state maps remain compatible", async () => {
+  const chatId = "stage2b-legacy-compatible";
+  await env.withSecurityRulesDisabled(async (context) => {
+    const db = context.firestore();
+    await setDoc(doc(db, "chats", chatId), {
+      participants: ["alice", "bob"],
+      participantNames: { alice: "Alice", bob: "Bob" },
+      participantProfiles: {
+        alice: { displayName: "Alice", photoURL: "" },
+        bob: { displayName: "Bob", photoURL: "" },
+      },
+      createdBy: "alice",
+      updatedAt: new Date(),
+      lastMessage: "",
+      lastSenderId: "",
+      incomingSeq: { alice: 0, bob: 0 },
+      lastMessageId: "",
+    });
+  });
+
+  const bobDb = userDb("bob");
+  await assertSucceeds(
+    updateDoc(doc(bobDb, "chats", chatId), {
+      "readSeq.bob": 0,
+      "legacyUnreadCount.bob": 0,
+    })
+  );
+
+  const snapshot = await getDoc(doc(bobDb, "chats", chatId));
+  assert.equal(snapshot.data().readSeq.bob, 0);
+});
+
+test("a participant readSeq cannot exceed their incomingSeq", async () => {
+  const chatId = "stage2b-readseq-bound";
+  await seedChat(chatId, {
+    incomingSeq: { alice: 0, bob: 2 },
+  });
+
+  const bobDb = userDb("bob");
+  const chatRef = doc(bobDb, "chats", chatId);
+
+  await assertFails(
+    updateDoc(chatRef, {
+      "readSeq.bob": 3,
+    })
+  );
+
+  await assertSucceeds(
+    updateDoc(chatRef, {
+      "readSeq.bob": 2,
+    })
+  );
+
+  const snapshot = await getDoc(chatRef);
+  assert.equal(snapshot.data().readSeq.bob, 2);
+});
+
+test("participants can still modify only their authorized read-state entries", async () => {
+  const chatId = "stage2b-authorized-entries";
+  await seedChat(chatId, {
+    incomingSeq: { alice: 0, bob: 4 },
+  });
+
+  const bobDb = userDb("bob");
+  await assertSucceeds(
+    updateDoc(doc(bobDb, "chats", chatId), {
+      "legacyRefreshVersion.bob": 1,
+      "legacyRefreshStartedAt.bob": new Date(),
+      "legacyRefreshCompletedAt.bob": new Date(),
+      "legacyReadAt.bob": new Date(),
+      "legacyReadIds.bob": ["m1"],
+    })
+  );
+
+  const aliceDb = userDb("alice");
+  await assertFails(
+    updateDoc(doc(aliceDb, "chats", chatId), {
+      "legacyRefreshVersion.bob": 2,
+    })
+  );
 });

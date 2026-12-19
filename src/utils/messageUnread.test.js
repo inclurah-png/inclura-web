@@ -3,6 +3,8 @@ import assert from "node:assert/strict";
 
 import {
   getConversationUnreadCount,
+  getMaxIncomingRecipientSeq,
+  shouldReusePendingSend,
   countLegacyUnreadMessages,
   countLegacyUnreadFromQueryResults,
   LEGACY_REFRESH_PAGE_SIZE,
@@ -253,4 +255,81 @@ test("historical messages before the boundary are not read by the bounded query"
     assert.equal(result.unreadCount, 0);
     assert.equal(result.documentsRead, 0);
   }
+});
+test("getMaxIncomingRecipientSeq uses the maximum recipient sequence", () => {
+  const messages = [
+    makeMessage("m1", { senderId: "b", recipientSeq: 3 }),
+    makeMessage("m2", { senderId: "b", recipientSeq: 1 }),
+    makeMessage("m3", { senderId: "a", recipientSeq: 9 }),
+    makeMessage("m4", { senderId: "b" }),
+  ];
+
+  assert.equal(getMaxIncomingRecipientSeq(messages, "a"), 3);
+});
+
+test("getMaxIncomingRecipientSeq handles messages sharing a timestamp", () => {
+  const sharedTime = ts(1000);
+  const messages = [
+    makeMessage("older", {
+      senderId: "b",
+      createdAt: sharedTime,
+      recipientSeq: 2,
+    }),
+    makeMessage("newer-seq", {
+      senderId: "b",
+      createdAt: sharedTime,
+      recipientSeq: 5,
+    }),
+    makeMessage("max", {
+      senderId: "b",
+      createdAt: sharedTime,
+      recipientSeq: 7,
+    }),
+  ];
+
+  assert.equal(getMaxIncomingRecipientSeq(messages, "a"), 7);
+});
+
+test("getMaxIncomingRecipientSeq returns 0 when there are no incoming messages", () => {
+  const messages = [
+    makeMessage("own", { senderId: "a", recipientSeq: 4 }),
+    makeMessage("no-seq", { senderId: "b" }),
+  ];
+
+  assert.equal(getMaxIncomingRecipientSeq(messages, "a"), 0);
+});
+
+test("shouldReusePendingSend reuses an ambiguous retry identity", () => {
+  const messageRef = { id: "pending-message" };
+  const pending = {
+    chatId: "chat-1",
+    text: "hello",
+    messageRef,
+  };
+
+  assert.equal(
+    shouldReusePendingSend(pending, "chat-1", "hello"),
+    true
+  );
+});
+
+test("shouldReusePendingSend does not reuse a different logical send", () => {
+  const pending = {
+    chatId: "chat-1",
+    text: "hello",
+    messageRef: { id: "pending-message" },
+  };
+
+  assert.equal(
+    shouldReusePendingSend(pending, "chat-1", "different"),
+    false
+  );
+  assert.equal(
+    shouldReusePendingSend(pending, "chat-2", "hello"),
+    false
+  );
+  assert.equal(
+    shouldReusePendingSend(null, "chat-1", "hello"),
+    false
+  );
 });

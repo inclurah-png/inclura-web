@@ -36,6 +36,10 @@ import {
   useAccessibility,
 } from "../context/AccessibilityProvider";
 
+import {
+  shouldReusePendingSend,
+} from "../utils/messageUnread";
+
 
 function ChatWindow({
   selectedChat,
@@ -183,6 +187,13 @@ function ChatWindow({
    * the selected chat changes while recording.
    */
   const recordingContextRef =
+    useRef(null);
+
+  /*
+   * Tracks an in-flight or ambiguously failed send so a retry reuses
+   * the original message identity instead of creating a duplicate.
+   */
+  const pendingSendRef =
     useRef(null);
 
 
@@ -1361,15 +1372,41 @@ function ChatWindow({
 
     try {
 
-      const messageRef =
-        doc(
-          collection(
-            db,
-            "chats",
+      // Reuse the original message identity for an ambiguous retry.
+      let messageRef = null;
+
+      if (
+        shouldReusePendingSend(
+          pendingSendRef.current,
+          selectedChat.id,
+          messageText
+        )
+      ) {
+
+        messageRef =
+          pendingSendRef.current.messageRef;
+
+      } else {
+
+        messageRef =
+          doc(
+            collection(
+              db,
+              "chats",
+              selectedChat.id,
+              "messages"
+            )
+          );
+
+        pendingSendRef.current = {
+          chatId:
             selectedChat.id,
-            "messages"
-          )
-        );
+          text:
+            messageText,
+          messageRef,
+        };
+
+      }
 
       await sendChatMessageTransaction(
         selectedChat.id,
@@ -1406,6 +1443,9 @@ function ChatWindow({
       }
 
       setText("");
+
+      // The send committed successfully; drop the pending identity.
+      pendingSendRef.current = null;
 
     } catch (error) {
 

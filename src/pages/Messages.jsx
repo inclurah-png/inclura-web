@@ -12,6 +12,7 @@ import {
   shouldRefreshLegacyChat,
   buildLegacyRefreshCommitUpdates,
   getLegacyReadMarker,
+  getMaxIncomingRecipientSeq,
   LEGACY_REFRESH_PAGE_SIZE,
 } from "../utils/messageUnread";
 
@@ -100,7 +101,13 @@ const readPerformedRef =
 useRef({
   chatId: null,
   done: false,
+  lastBoundary: 0,
 });
+
+const readInFlightRef =
+  useRef(false);
+const pendingReadRef =
+  useRef(null);
 
 const legacyRefreshKeyRef =
 useRef(new Map());
@@ -154,7 +161,10 @@ useEffect(() => {
     readPerformedRef.current = {
       chatId: null,
       done: false,
+      lastBoundary: 0,
     };
+    readInFlightRef.current = false;
+    pendingReadRef.current = null;
   };
 }, [currentUser?.uid]);
 
@@ -965,6 +975,9 @@ const unsubscribe =
         active &&
         currentUser?.uid
       ) {
+        const uid =
+          currentUser.uid;
+
         if (
           readPerformedRef.current.chatId !==
           selectedChatId
@@ -974,169 +987,230 @@ const unsubscribe =
               selectedChatId,
             done:
               false,
+            lastBoundary:
+              0,
           };
+          pendingReadRef.current =
+            null;
         }
 
-        if (
-          !readPerformedRef.current.done
-        ) {
-          readPerformedRef.current.done = true;
-
-          const uid =
-            currentUser.uid;
-
-          const chatRef =
-            doc(
-              db,
-              "chats",
-              selectedChatId
-            );
-
-          const incomingMessages =
-            loadedMessages.filter(
-              (message) =>
-                message.senderId !== uid &&
-                typeof message.recipientSeq ===
-                  "number"
-            );
-
-          const boundary =
-            incomingMessages.length > 0
-              ? incomingMessages[
-                  incomingMessages.length - 1
-                ].recipientSeq
-              : 0;
-
-          const readMarker =
-            getLegacyReadMarker(loadedMessages);
-          const legacyBoundaryAt =
-            readMarker.boundaryAt;
-          const legacyBoundaryIds =
-            readMarker.boundaryIds;
-
-          try {
-            await runTransaction(
-              db,
-              async (transaction) => {
-                const chatSnapshot =
-                  await transaction.get(
-                    chatRef
-                  );
-
-                if (
-                  !chatSnapshot.exists()
-                ) {
-                  return;
-                }
-
-                const chatData =
-                  chatSnapshot.data() || {};
-
-                const currentReadSeq =
-                  Number(
-                    chatData.readSeq?.[uid]
-                  ) || 0;
-
-                const updates = {};
-
-                if (
-                  boundary >
-                  currentReadSeq
-                ) {
-                  updates[
-                    `readSeq.${uid}`
-                  ] = boundary;
-                }
-
-                // The conversation was opened and all currently loaded messages were read.
-                updates[
-                  `legacyUnreadCount.${uid}`
-                ] = 0;
-
-                // Invalidate any refresh that started before this read.
-                updates[
-                  `legacyRefreshVersion.${uid}`
-                ] = getNextLegacyRefreshVersion(
-                  chatData,
-                  uid
-                );
-
-                const existingBoundaryAt =
-                  chatData.legacyReadAt?.[uid] || null;
-                const existingCompletedAt =
-                  chatData.legacyRefreshCompletedAt?.[uid] ||
-                  null;
-
-                // Prevent older messages that were already read from being counted again.
-                // Use the newest loaded message and its document ID as the boundary.
-                if (legacyBoundaryAt) {
-                  updates[
-                    `legacyReadAt.${uid}`
-                  ] = legacyBoundaryAt;
-
-                  updates[
-                    `legacyReadIds.${uid}`
-                  ] = legacyBoundaryIds;
-                } else if (!existingBoundaryAt) {
-                  updates[
-                    `legacyReadAt.${uid}`
-                  ] = new Date(0);
-
-                  updates[
-                    `legacyReadIds.${uid}`
-                  ] = [];
-                }
-
-                // Do not move this marker to the commit time. A message that
-                // arrives during this read must stay visible to reconciliation.
-                if (!existingCompletedAt) {
-                  updates[
-                    `legacyRefreshCompletedAt.${uid}`
-                  ] =
-                    legacyBoundaryAt ||
-                    existingBoundaryAt ||
-                    new Date(0);
-                }
-
-                if (
-                  Object.keys(
-                    updates
-                  ).length > 0
-                ) {
-                  transaction.update(
-                    chatRef,
-                    updates
-                  );
-                }
-              }
-            );
-
-            // The read invalidated any refresh that started before it. Stop its
-            // page reads now instead of waiting for the next page check.
-            const readRefreshToken =
-              refreshTokensRef.current.get(
-                selectedChatId
-              );
-
-            if (readRefreshToken) {
-              readRefreshToken.cancelled = true;
-              refreshTokensRef.current.delete(
-                selectedChatId
-              );
+        const runRead =
+          async (messagesToRead) => {
+            if (!active) {
+              return;
             }
 
-            activeRefreshChatsRef.current.delete(
-              selectedChatId
-            );
-          } catch (error) {
-            console.error(
-              "Inclura Read Receipt Error:",
-              error
-            );
+            if (
+              readInFlightRef.current
+            ) {
+              pendingReadRef.current =
+                messagesToRead;
+              return;
+            }
 
-            readPerformedRef.current.done = false;
-          }
-        }
+            readInFlightRef.current =
+              true;
+
+            const boundary =
+              getMaxIncomingRecipientSeq(
+                messagesToRead,
+                uid
+              );
+
+            // Nothing new to mark as read.
+            if (
+              boundary <=
+              readPerformedRef.current
+                .lastBoundary &&
+              readPerformedRef.current
+                .done
+            ) {
+              readInFlightRef.current =
+                false;
+              return;
+            }
+
+            readPerformedRef.current.done =
+              true;
+
+            const chatRef =
+              doc(
+                db,
+                "chats",
+                selectedChatId
+              );
+
+            const readMarker =
+              getLegacyReadMarker(
+                messagesToRead
+              );
+            const legacyBoundaryAt =
+              readMarker.boundaryAt;
+            const legacyBoundaryIds =
+              readMarker.boundaryIds;
+
+            try {
+              await runTransaction(
+                db,
+                async (transaction) => {
+                  const chatSnapshot =
+                    await transaction.get(
+                      chatRef
+                    );
+
+                  if (
+                    !chatSnapshot.exists()
+                  ) {
+                    return;
+                  }
+
+                  const chatData =
+                    chatSnapshot.data() ||
+                    {};
+
+                  const currentReadSeq =
+                    Number(
+                      chatData.readSeq?.[
+                        uid
+                      ]
+                    ) || 0;
+
+                  const updates = {};
+
+                  // Never move readSeq backwards, even under races.
+                  if (
+                    boundary >
+                    currentReadSeq
+                  ) {
+                    updates[
+                      `readSeq.${uid}`
+                    ] = boundary;
+                  }
+
+                  // The conversation was opened and all currently loaded messages were read.
+                  updates[
+                    `legacyUnreadCount.${uid}`
+                  ] = 0;
+
+                  // Invalidate any refresh that started before this read.
+                  updates[
+                    `legacyRefreshVersion.${uid}`
+                  ] = getNextLegacyRefreshVersion(
+                    chatData,
+                    uid
+                  );
+
+                  const existingBoundaryAt =
+                    chatData.legacyReadAt?.[
+                      uid
+                    ] || null;
+                  const existingCompletedAt =
+                    chatData
+                      .legacyRefreshCompletedAt?.[
+                      uid
+                    ] || null;
+
+                  // Prevent older messages that were already read from being counted again.
+                  // Use the newest loaded message and its document ID as the boundary.
+                  if (
+                    legacyBoundaryAt
+                  ) {
+                    updates[
+                      `legacyReadAt.${uid}`
+                    ] = legacyBoundaryAt;
+
+                    updates[
+                      `legacyReadIds.${uid}`
+                    ] = legacyBoundaryIds;
+                  } else if (
+                    !existingBoundaryAt
+                  ) {
+                    updates[
+                      `legacyReadAt.${uid}`
+                    ] = new Date(0);
+
+                    updates[
+                      `legacyReadIds.${uid}`
+                    ] = [];
+                  }
+
+                  // Do not move this marker to the commit time. A message that
+                  // arrives during this read must stay visible to reconciliation.
+                  if (
+                    !existingCompletedAt
+                  ) {
+                    updates[
+                      `legacyRefreshCompletedAt.${uid}`
+                    ] =
+                      legacyBoundaryAt ||
+                      existingBoundaryAt ||
+                      new Date(0);
+                  }
+
+                  if (
+                    Object.keys(
+                      updates
+                    ).length > 0
+                  ) {
+                    transaction.update(
+                      chatRef,
+                      updates
+                    );
+                  }
+                }
+              );
+
+              readPerformedRef.current.lastBoundary =
+                Math.max(
+                  readPerformedRef.current
+                    .lastBoundary,
+                  boundary
+                );
+
+              // The read invalidated any refresh that started before it. Stop its
+              // page reads now instead of waiting for the next page check.
+              const readRefreshToken =
+                refreshTokensRef.current.get(
+                  selectedChatId
+                );
+
+              if (readRefreshToken) {
+                readRefreshToken.cancelled =
+                  true;
+                refreshTokensRef.current.delete(
+                  selectedChatId
+                );
+              }
+
+              activeRefreshChatsRef.current.delete(
+                selectedChatId
+              );
+            } catch (error) {
+              console.error(
+                "Inclura Read Receipt Error:",
+                error
+              );
+
+              // Allow a later snapshot or retry to attempt the read again.
+              readPerformedRef.current.done =
+                false;
+            } finally {
+              readInFlightRef.current = false;
+
+              const pending =
+                pendingReadRef.current;
+
+              if (pending) {
+                pendingReadRef.current =
+                  null;
+                // Retry with the latest loaded messages.
+                void runRead(pending);
+              }
+            }
+          };
+
+        // Kick off a read for the current snapshot, or queue it if busy.
+        void runRead(loadedMessages);
       }
     },
     (error) => {
