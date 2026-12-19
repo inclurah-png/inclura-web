@@ -6,8 +6,12 @@ import ChatList from "../components/ChatList";
 import ChatWindow from "../components/ChatWindow";
 import {
   paginateLegacyUnreadMessages,
+  hasUnseenMessageIdsOrTruncated,
   isLegacyRefreshCurrent,
   getNextLegacyRefreshVersion,
+  shouldRefreshLegacyChat,
+  buildLegacyRefreshCommitUpdates,
+  getLegacyReadMarker,
   LEGACY_REFRESH_PAGE_SIZE,
 } from "../utils/messageUnread";
 
@@ -101,6 +105,16 @@ useRef({
 const legacyRefreshKeyRef =
 useRef(new Map());
 
+const refreshTokensRef = useRef(new Map());
+const activeRefreshChatsRef = useRef(new Set());
+const latestChatsRef = useRef([]);
+const reconcileTriggerRef = useRef(new Set());
+const reconcileRunningRef = useRef(false);
+const [reconcileTick, setReconcileTick] =
+useState(0);
+
+const LEGACY_RECONCILE_INTERVAL_MS = 30000;
+
 // =====================================================
 // Authentication
 // =====================================================
@@ -123,6 +137,26 @@ setCurrentUser(user);
 return () => unsubscribe();
 
 }, []);
+
+// Cancel obsolete refresh work when the user changes or the page closes.
+useEffect(() => {
+  return () => {
+    for (const token of refreshTokensRef.current.values()) {
+      token.cancelled = true;
+    }
+
+    refreshTokensRef.current.clear();
+    activeRefreshChatsRef.current.clear();
+    legacyRefreshKeyRef.current.clear();
+    reconcileTriggerRef.current.clear();
+    reconcileRunningRef.current = false;
+    latestChatsRef.current = [];
+    readPerformedRef.current = {
+      chatId: null,
+      done: false,
+    };
+  };
+}, [currentUser?.uid]);
 
 // =====================================================
 // Load User Chats
@@ -176,6 +210,7 @@ const unsubscribe =
       );
 
       setChats(loadedChats);
+      latestChatsRef.current = loadedChats;
 
       /*
        * Keep legacy unread badges accurate for messages sent by older clients.
@@ -186,35 +221,29 @@ const unsubscribe =
       if (currentUser?.uid) {
         void (async () => {
           for (const chat of loadedChats) {
-            if (
-              !Array.isArray(chat.participants) ||
-              !chat.participants.includes(currentUser.uid)
-            ) {
-              continue;
-            }
-
-            const otherParticipant =
-              chat.participants.find(
-                (participantId) =>
-                  participantId !==
-                  currentUser.uid
+            const isReconcileTriggered =
+              reconcileTriggerRef.current.has(
+                chat.id
               );
 
-            if (
-              !otherParticipant ||
-              chat.lastSenderId !==
-                otherParticipant
-            ) {
-              continue;
+            if (isReconcileTriggered) {
+              reconcileTriggerRef.current.delete(
+                chat.id
+              );
+              legacyRefreshKeyRef.current.delete(
+                chat.id
+              );
             }
 
-            const legacyReadAt =
-              chat.legacyReadAt?.[
-                currentUser.uid
-              ];
-
-            // Without a stored boundary, keep the current unread count and avoid a full-history read.
-            if (!legacyReadAt) {
+            // Reconciliation forces a refresh even when an older client failed
+            // to update the chat preview and lastSenderId is stale.
+            if (
+              !shouldRefreshLegacyChat(
+                chat,
+                currentUser.uid,
+                { force: isReconcileTriggered }
+              )
+            ) {
               continue;
             }
 
@@ -246,7 +275,35 @@ const unsubscribe =
                 chat.id
               );
 
+            const previousToken =
+              refreshTokensRef.current.get(
+                chat.id
+              );
+
+            if (previousToken) {
+              previousToken.cancelled = true;
+            }
+
+            const refreshToken = {
+              cancelled: false,
+            };
+
+            refreshTokensRef.current.set(
+              chat.id,
+              refreshToken
+            );
+            activeRefreshChatsRef.current.add(
+              chat.id
+            );
+
+            const isRefreshActive = () =>
+              !refreshToken.cancelled;
+
             try {
+              if (!isRefreshActive()) {
+                continue;
+              }
+
               const refreshStart =
                 await runTransaction(
                   db,
@@ -257,7 +314,8 @@ const unsubscribe =
                       );
 
                     if (
-                      !chatSnapshot.exists()
+                      !chatSnapshot.exists() ||
+                      !isRefreshActive()
                     ) {
                       return null;
                     }
@@ -287,6 +345,10 @@ const unsubscribe =
                           `legacyRefreshVersion.${currentUser.uid}`
                         ]:
                           nextVersion,
+                        [
+                          `legacyRefreshStartedAt.${currentUser.uid}`
+                        ]:
+                          serverTimestamp(),
                       }
                     );
 
@@ -312,6 +374,37 @@ const unsubscribe =
                 continue;
               }
 
+              const startedSnapshot =
+                await getDoc(chatRef);
+              const startedAt =
+                startedSnapshot.exists()
+                  ? startedSnapshot.data()
+                      ?.legacyRefreshStartedAt?.[
+                      currentUser.uid
+                    ]
+                  : null;
+
+              if (!isRefreshActive()) {
+                continue;
+              }
+
+              if (!startedAt) {
+                if (
+                  refreshTokensRef.current.get(
+                    chat.id
+                  ) === refreshToken
+                ) {
+                  legacyRefreshKeyRef.current.delete(
+                    chat.id
+                  );
+                }
+
+                console.warn(
+                  "Inclura legacy unread refresh skipped because its start time was unavailable."
+                );
+                continue;
+              }
+
               const legacyRefreshBaseQuery = query(
                 collection(
                   db,
@@ -333,6 +426,10 @@ const unsubscribe =
                   cursor,
                   pageSize
                 ) => {
+                  if (!isRefreshActive()) {
+                    return null;
+                  }
+
                   const pageQuery = cursor
                     ? query(
                         legacyRefreshBaseQuery,
@@ -348,6 +445,10 @@ const unsubscribe =
                     await getDocs(
                       pageQuery
                     );
+
+                  if (!isRefreshActive()) {
+                    return null;
+                  }
 
                   return {
                     docs:
@@ -370,10 +471,8 @@ const unsubscribe =
 
               const fetchLegacyTail =
                 async (cursor) => {
-                  if (!cursor) {
-                    return {
-                      docs: [],
-                    };
+                  if (!cursor || !isRefreshActive()) {
+                    return null;
                   }
 
                   const tailSnapshot =
@@ -384,6 +483,10 @@ const unsubscribe =
                         limit(1)
                       )
                     );
+
+                  if (!isRefreshActive()) {
+                    return null;
+                  }
 
                   return {
                     docs:
@@ -403,6 +506,8 @@ const unsubscribe =
                       fetchLegacyPage,
                     fetchTail:
                       fetchLegacyTail,
+                    shouldContinue:
+                      isRefreshActive,
                     userId:
                       currentUser.uid,
                     boundaryAt:
@@ -415,10 +520,83 @@ const unsubscribe =
                 );
 
               if (!legacyResult.complete) {
+                if (
+                  !legacyResult.cancelled &&
+                  refreshTokensRef.current.get(
+                    chat.id
+                  ) === refreshToken
+                ) {
+                  legacyRefreshKeyRef.current.delete(
+                    chat.id
+                  );
+                }
+
                 // Keep the existing count when pagination does not finish.
                 console.warn(
-                  "Inclura legacy unread refresh skipped because pagination did not complete."
+                  legacyResult.cancelled
+                    ? "Inclura legacy unread refresh cancelled because the conversation changed or the page closed."
+                    : "Inclura legacy unread refresh skipped because pagination did not complete."
                 );
+                continue;
+              }
+
+              if (!isRefreshActive()) {
+                continue;
+              }
+
+              // Detect messages that arrived after this refresh started, even when their timestamp sorts before the pagination cursor.
+              const lateArrivalLimit =
+                LEGACY_REFRESH_PAGE_SIZE + 1;
+              const lateSnapshot =
+                await getDocs(
+                  query(
+                    collection(
+                      db,
+                      "chats",
+                      chat.id,
+                      "messages"
+                    ),
+                    where(
+                      "createdAt",
+                      ">=",
+                      startedAt
+                    ),
+                    orderBy("createdAt"),
+                    orderBy(documentId()),
+                    limit(lateArrivalLimit)
+                  )
+                );
+
+              if (!isRefreshActive()) {
+                continue;
+              }
+
+              const hasLateArrival =
+                hasUnseenMessageIdsOrTruncated(
+                  lateSnapshot.docs.map(
+                    (messageDoc) => ({
+                      id: messageDoc.id,
+                    })
+                  ),
+                  legacyResult.seenIds,
+                  lateArrivalLimit
+                );
+
+              if (hasLateArrival) {
+                // Start a new bounded refresh from the same read boundary.
+                reconcileTriggerRef.current.add(
+                  chat.id
+                );
+                legacyRefreshKeyRef.current.delete(
+                  chat.id
+                );
+                setReconcileTick(
+                  (tick) => tick + 1
+                );
+                continue;
+              }
+
+              if (!isRefreshActive()) {
                 continue;
               }
 
@@ -432,7 +610,8 @@ const unsubscribe =
                       );
 
                     if (
-                      !chatSnapshot.exists()
+                      !chatSnapshot.exists() ||
+                      !isRefreshActive()
                     ) {
                       return false;
                     }
@@ -465,21 +644,22 @@ const unsubscribe =
                         ]
                       ) || 0;
 
-                    if (
-                      currentUnreadCount ===
-                      legacyResult.unreadCount
-                    ) {
-                      return true;
+                    const updates =
+                      buildLegacyRefreshCommitUpdates({
+                        userId: currentUser.uid,
+                        startedAt,
+                        unreadCount:
+                          legacyResult.unreadCount,
+                        currentUnreadCount,
+                      });
+
+                    if (!updates) {
+                      return false;
                     }
 
                     transaction.update(
                       chatRef,
-                      {
-                        [
-                          `legacyUnreadCount.${currentUser.uid}`
-                        ]:
-                          legacyResult.unreadCount,
-                      }
+                      updates
                     );
 
                     return true;
@@ -497,9 +677,28 @@ const unsubscribe =
                 error
               );
 
-              legacyRefreshKeyRef.current.delete(
-                chat.id
-              );
+              if (
+                refreshTokensRef.current.get(
+                  chat.id
+                ) === refreshToken
+              ) {
+                legacyRefreshKeyRef.current.delete(
+                  chat.id
+                );
+              }
+            } finally {
+              if (
+                refreshTokensRef.current.get(
+                  chat.id
+                ) === refreshToken
+              ) {
+                refreshTokensRef.current.delete(
+                  chat.id
+                );
+                activeRefreshChatsRef.current.delete(
+                  chat.id
+                );
+              }
             }
           }
         })();
@@ -546,7 +745,114 @@ return () => unsubscribe();
 
 }, [
 currentUser,
+reconcileTick,
 ]);
+
+// Bounded reconciliation: detect new messages even when an older client does not update the chat preview.
+useEffect(() => {
+  if (!currentUser?.uid) {
+    return undefined;
+  }
+
+  let active = true;
+  const uid = currentUser.uid;
+
+  const interval = setInterval(async () => {
+    if (!active || reconcileRunningRef.current) {
+      return;
+    }
+
+    reconcileRunningRef.current = true;
+
+    try {
+      const chats = latestChatsRef.current;
+      let foundNewMessages = false;
+
+      for (const chat of chats) {
+        if (!active) {
+          break;
+        }
+
+        if (
+          !Array.isArray(chat.participants) ||
+          !chat.participants.includes(uid)
+        ) {
+          continue;
+        }
+
+        if (
+          activeRefreshChatsRef.current.has(
+            chat.id
+          ) ||
+          reconcileTriggerRef.current.has(
+            chat.id
+          )
+        ) {
+          continue;
+        }
+
+        const legacyReadAt =
+          chat.legacyReadAt?.[uid];
+        const completedAt =
+          chat.legacyRefreshCompletedAt?.[uid];
+
+        if (!legacyReadAt || !completedAt) {
+          continue;
+        }
+
+        try {
+          const detectionSnapshot =
+            await getDocs(
+              query(
+                collection(
+                  db,
+                  "chats",
+                  chat.id,
+                  "messages"
+                ),
+                where(
+                  "createdAt",
+                  ">=",
+                  completedAt
+                ),
+                orderBy("createdAt"),
+                orderBy(documentId()),
+                limit(1)
+              )
+            );
+
+          if (!active) {
+            break;
+          }
+
+          if (detectionSnapshot.size > 0) {
+            reconcileTriggerRef.current.add(
+              chat.id
+            );
+            foundNewMessages = true;
+          }
+        } catch (error) {
+          console.error(
+            "Inclura Legacy Reconciliation Query Error:",
+            error
+          );
+        }
+      }
+
+      if (active && foundNewMessages) {
+        setReconcileTick((tick) => tick + 1);
+      }
+    } finally {
+      reconcileRunningRef.current = false;
+    }
+  }, LEGACY_RECONCILE_INTERVAL_MS);
+
+  return () => {
+    active = false;
+    reconcileRunningRef.current = false;
+    clearInterval(interval);
+  };
+}, [currentUser?.uid]);
 
 // =====================================================
 // Load Messages For Selected Chat
@@ -701,48 +1007,13 @@ const unsubscribe =
                 ].recipientSeq
               : 0;
 
-          const legacyMessages =
-            loadedMessages.filter(
-              (message) =>
-                message.senderId !== uid &&
-                message.recipientSeq ==
-                  null
-            );
+          const readMarker =
+            getLegacyReadMarker(loadedMessages);
+          const legacyBoundaryAt =
+            readMarker.boundaryAt;
+          const legacyBoundaryIds =
+            readMarker.boundaryIds;
 
-          let legacyBoundaryAt = null;
-          const legacyBoundaryIds = [];
-
-          for (const message of legacyMessages) {
-            const messageMillis =
-              message.createdAt?.toMillis
-                ? message.createdAt.toMillis()
-                : 0;
-
-            const boundaryMillis =
-              legacyBoundaryAt?.toMillis
-                ? legacyBoundaryAt.toMillis()
-                : 0;
-
-            if (
-              messageMillis >
-              boundaryMillis
-            ) {
-              legacyBoundaryAt =
-                message.createdAt;
-
-              legacyBoundaryIds.length = 0;
-              legacyBoundaryIds.push(
-                message.id
-              );
-            } else if (
-              messageMillis ===
-              boundaryMillis
-            ) {
-              legacyBoundaryIds.push(
-                message.id
-              );
-            }
-          }
           try {
             await runTransaction(
               db,
@@ -790,8 +1061,14 @@ const unsubscribe =
                   uid
                 );
 
+                const existingBoundaryAt =
+                  chatData.legacyReadAt?.[uid] || null;
+                const existingCompletedAt =
+                  chatData.legacyRefreshCompletedAt?.[uid] ||
+                  null;
+
                 // Prevent older messages that were already read from being counted again.
-                // Use the newest loaded legacy message and its document ID as the boundary.
+                // Use the newest loaded message and its document ID as the boundary.
                 if (legacyBoundaryAt) {
                   updates[
                     `legacyReadAt.${uid}`
@@ -800,6 +1077,25 @@ const unsubscribe =
                   updates[
                     `legacyReadIds.${uid}`
                   ] = legacyBoundaryIds;
+                } else if (!existingBoundaryAt) {
+                  updates[
+                    `legacyReadAt.${uid}`
+                  ] = new Date(0);
+
+                  updates[
+                    `legacyReadIds.${uid}`
+                  ] = [];
+                }
+
+                // Do not move this marker to the commit time. A message that
+                // arrives during this read must stay visible to reconciliation.
+                if (!existingCompletedAt) {
+                  updates[
+                    `legacyRefreshCompletedAt.${uid}`
+                  ] =
+                    legacyBoundaryAt ||
+                    existingBoundaryAt ||
+                    new Date(0);
                 }
 
                 if (
@@ -813,6 +1109,24 @@ const unsubscribe =
                   );
                 }
               }
+            );
+
+            // The read invalidated any refresh that started before it. Stop its
+            // page reads now instead of waiting for the next page check.
+            const readRefreshToken =
+              refreshTokensRef.current.get(
+                selectedChatId
+              );
+
+            if (readRefreshToken) {
+              readRefreshToken.cancelled = true;
+              refreshTokensRef.current.delete(
+                selectedChatId
+              );
+            }
+
+            activeRefreshChatsRef.current.delete(
+              selectedChatId
             );
           } catch (error) {
             console.error(

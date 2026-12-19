@@ -213,9 +213,132 @@ export function countLegacyUnreadFromQueryResults(
   };
 }
 
+export function hasUnseenMessageIds(documents, seenIds) {
+  if (!Array.isArray(documents) || !(seenIds instanceof Set)) {
+    return true;
+  }
+
+  return documents.some((message) => {
+    if (!message || message.id == null) {
+      return true;
+    }
+
+    return !seenIds.has(message.id);
+  });
+}
+
+// If the bounded query returned its full limit, more messages may exist.
+// Treat that as a possible late arrival so the caller retries safely.
+export function hasUnseenMessageIdsOrTruncated(
+  documents,
+  seenIds,
+  limit
+) {
+  if (!Array.isArray(documents) || !(seenIds instanceof Set)) {
+    return true;
+  }
+
+  if (Number.isFinite(limit) && documents.length >= limit) {
+    return true;
+  }
+
+  return hasUnseenMessageIds(documents, seenIds);
+}
+
+export function shouldRefreshLegacyChat(
+  chat,
+  userId,
+  { force = false } = {}
+) {
+  if (!chat || !userId) {
+    return false;
+  }
+
+  if (
+    !Array.isArray(chat.participants) ||
+    !chat.participants.includes(userId)
+  ) {
+    return false;
+  }
+
+  const otherParticipant = chat.participants.find(
+    (participantId) => participantId !== userId
+  );
+
+  if (!otherParticipant) {
+    return false;
+  }
+
+  if (!force && chat.lastSenderId !== otherParticipant) {
+    return false;
+  }
+
+  // Without a stored boundary, keep the current unread count and avoid a full-history read.
+  return Boolean(chat.legacyReadAt?.[userId]);
+}
+
+export function buildLegacyRefreshCommitUpdates({
+  userId,
+  startedAt,
+  unreadCount,
+  currentUnreadCount,
+}) {
+  if (
+    !userId ||
+    !startedAt ||
+    !Number.isInteger(unreadCount) ||
+    unreadCount < 0
+  ) {
+    return null;
+  }
+
+  const updates = {
+    // Use the refresh start time, not the commit time. A message that arrives
+    // after the late check but before commit must still be seen by reconciliation.
+    [`legacyRefreshCompletedAt.${userId}`]: startedAt,
+  };
+
+  if (currentUnreadCount !== unreadCount) {
+    updates[`legacyUnreadCount.${userId}`] = unreadCount;
+  }
+
+  return updates;
+}
+
+export function getLegacyReadMarker(messages) {
+  if (!Array.isArray(messages)) {
+    return { boundaryAt: null, boundaryIds: [] };
+  }
+
+  let boundaryAt = null;
+  const boundaryIds = [];
+
+  for (const message of messages) {
+    if (!message || message.id == null || !message.createdAt) {
+      continue;
+    }
+
+    const messageMillis = toMillis(message.createdAt);
+    const boundaryMillis = boundaryAt
+      ? toMillis(boundaryAt)
+      : 0;
+
+    if (!boundaryAt || messageMillis > boundaryMillis) {
+      boundaryAt = message.createdAt;
+      boundaryIds.length = 0;
+      boundaryIds.push(message.id);
+    } else if (messageMillis === boundaryMillis) {
+      boundaryIds.push(message.id);
+    }
+  }
+
+  return { boundaryAt, boundaryIds };
+}
+
 export async function paginateLegacyUnreadMessages({
   fetchPage,
   fetchTail = null,
+  shouldContinue = null,
   userId,
   boundaryAt,
   boundaryIds = [],
@@ -225,9 +348,32 @@ export async function paginateLegacyUnreadMessages({
   let unreadCount = 0;
   let documentsRead = 0;
   let pagesRead = 0;
+  const seenIds = new Set();
 
   while (true) {
+    if (shouldContinue && !shouldContinue()) {
+      return {
+        complete: false,
+        cancelled: true,
+        unreadCount: null,
+        documentsRead,
+        pagesRead,
+        seenIds,
+      };
+    }
+
     const page = await fetchPage(cursor, pageSize);
+
+    if (shouldContinue && !shouldContinue()) {
+      return {
+        complete: false,
+        cancelled: true,
+        unreadCount: null,
+        documentsRead,
+        pagesRead,
+        seenIds,
+      };
+    }
 
     if (!page || !Array.isArray(page.docs)) {
       return {
@@ -235,10 +381,16 @@ export async function paginateLegacyUnreadMessages({
         unreadCount: null,
         documentsRead,
         pagesRead,
+        seenIds,
       };
     }
 
     pagesRead += 1;
+    for (const doc of page.docs) {
+      if (doc && doc.id != null) {
+        seenIds.add(doc.id);
+      }
+    }
 
     const pageResult =
       countLegacyUnreadFromQueryResults(
@@ -256,6 +408,7 @@ export async function paginateLegacyUnreadMessages({
         unreadCount: null,
         documentsRead,
         pagesRead,
+        seenIds,
       };
     }
 
@@ -268,16 +421,29 @@ export async function paginateLegacyUnreadMessages({
         unreadCount,
         documentsRead,
         pagesRead,
+        seenIds,
       };
     }
 
     if (page.docs.length < pageSize) {
+      if (shouldContinue && !shouldContinue()) {
+        return {
+          complete: false,
+          cancelled: true,
+          unreadCount: null,
+          documentsRead,
+          pagesRead,
+          seenIds,
+        };
+      }
+
       if (!fetchTail) {
         return {
           complete: true,
           unreadCount,
           documentsRead,
           pagesRead,
+          seenIds,
         };
       }
 
@@ -289,6 +455,7 @@ export async function paginateLegacyUnreadMessages({
           unreadCount: null,
           documentsRead,
           pagesRead,
+          seenIds,
         };
       }
 
@@ -298,6 +465,7 @@ export async function paginateLegacyUnreadMessages({
           unreadCount,
           documentsRead,
           pagesRead,
+          seenIds,
         };
       }
 
@@ -307,6 +475,7 @@ export async function paginateLegacyUnreadMessages({
           unreadCount: null,
           documentsRead,
           pagesRead,
+          seenIds,
         };
       }
 
@@ -320,6 +489,7 @@ export async function paginateLegacyUnreadMessages({
         unreadCount,
         documentsRead,
         pagesRead,
+        seenIds,
       };
     }
 

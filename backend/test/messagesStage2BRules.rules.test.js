@@ -160,6 +160,8 @@ test("participants can advance their own read boundary and legacy read marker", 
       "legacyUnreadCount.bob": 0,
       "legacyReadAt.bob": new Date(),
       "legacyReadIds.bob": ["legacy-message-1"],
+      "legacyRefreshStartedAt.bob": new Date(),
+      "legacyRefreshCompletedAt.bob": new Date(),
     })
   );
 
@@ -167,6 +169,8 @@ test("participants can advance their own read boundary and legacy read marker", 
   const data = await getDoc(snapshot);
   assert.equal(data.data().readSeq.bob, 3);
   assert.equal(data.data().legacyUnreadCount.bob, 0);
+  assert.ok(data.data().legacyRefreshStartedAt.bob);
+  assert.ok(data.data().legacyRefreshCompletedAt.bob);
 });
 
 test("participants cannot change another participant's sequence or unread fields", async () => {
@@ -216,6 +220,18 @@ test("participants cannot change another participant's sequence or unread fields
       "legacyRefreshVersion.bob": 1,
     })
   );
+
+  await assertFails(
+    updateDoc(doc(aliceDb, "chats", chatId), {
+      "legacyRefreshStartedAt.bob": new Date(),
+    })
+  );
+
+  await assertFails(
+    updateDoc(doc(aliceDb, "chats", chatId), {
+      "legacyRefreshCompletedAt.bob": new Date(),
+    })
+  );
 });
 
 test("participants can increment only their own refresh version", async () => {
@@ -253,6 +269,30 @@ test("a sequence increment without a matching message creation is rejected", asy
       updatedAt: serverTimestamp(),
     })
   );
+});
+
+test("a send batch cannot also change the recipient's read fields", async () => {
+  const chatId = "stage2b-mixed-send-read";
+  await seedChat(chatId);
+
+  const aliceDb = userDb("alice");
+  const chatRef = doc(aliceDb, "chats", chatId);
+  const messageRef = doc(
+    collection(aliceDb, "chats", chatId, "messages")
+  );
+  const batch = writeBatch(aliceDb);
+  batch.set(messageRef, messagePayload("alice", 1));
+  batch.update(chatRef, {
+    incomingSeq: {
+      alice: 0,
+      bob: 1,
+    },
+    "readSeq.bob": 1,
+    lastMessageId: messageRef.id,
+    lastSenderId: "alice",
+    updatedAt: serverTimestamp(),
+  });
+  await assertFails(batch.commit());
 });
 
 test("a message with a mismatched or invalid recipientSeq is rejected", async () => {
