@@ -342,7 +342,13 @@ test("a message with a mismatched or invalid recipientSeq is rejected", async ()
 });
 test("participants cannot delete an existing read-state map", async () => {
   const chatId = "stage2b-no-delete-map";
-  await seedChat(chatId);
+  await seedChat(chatId, {
+    legacyReadAt: { alice: new Date(), bob: new Date() },
+    legacyReadIds: { alice: ["a"], bob: ["b"] },
+    legacyRefreshVersion: { alice: 1, bob: 1 },
+    legacyRefreshStartedAt: { alice: new Date(), bob: new Date() },
+    legacyRefreshCompletedAt: { alice: new Date(), bob: new Date() },
+  });
 
   const bobDb = userDb("bob");
   const chatRef = doc(bobDb, "chats", chatId);
