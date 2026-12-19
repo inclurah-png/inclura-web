@@ -12,6 +12,7 @@ import {
   serverTimestamp,
   doc,
   updateDoc,
+  runTransaction,
 } from "firebase/firestore";
 
 import {
@@ -96,6 +97,9 @@ function ChatWindow({
   const [showAttachmentMenu, setShowAttachmentMenu] =
     useState(false);
 
+  const [chatError, setChatError] =
+    useState(null);
+
   const [translatingMessages, setTranslatingMessages] =
     useState({});
 
@@ -132,6 +136,21 @@ function ChatWindow({
     useRef(null);
 
   const documentInputRef =
+    useRef(null);
+
+  const errorCounterRef =
+    useRef(0);
+
+  const emojiButtonRef =
+    useRef(null);
+
+  const attachmentButtonRef =
+    useRef(null);
+
+  const emojiPickerRef =
+    useRef(null);
+
+  const attachmentMenuRef =
     useRef(null);
 
   /*
@@ -308,6 +327,317 @@ function ChatWindow({
     "❌",
     "⚠️",
   ];
+
+
+  // ============================================================
+  // EMOJI PICKER ACCESSIBILITY
+  // ============================================================
+
+  useEffect(() => {
+
+    if (!showEmojiPicker) {
+
+      return undefined;
+
+    }
+
+    const focusFirst = () => {
+
+      const buttons =
+        emojiPickerRef.current?.querySelectorAll(
+          "button"
+        );
+
+      if (
+        buttons &&
+        buttons.length > 0
+      ) {
+
+        buttons[0].focus();
+
+      }
+
+    };
+
+    const raf =
+      requestAnimationFrame(
+        focusFirst
+      );
+
+    const handleKeys = (event) => {
+
+      if (
+        event.key === "Escape"
+      ) {
+
+        event.preventDefault();
+        setShowEmojiPicker(false);
+
+      }
+
+    };
+
+    window.addEventListener(
+      "keydown",
+      handleKeys
+    );
+
+    const handlePointer = (event) => {
+
+      if (
+        emojiPickerRef.current &&
+        !emojiPickerRef.current.contains(
+          event.target
+        ) &&
+        !emojiButtonRef.current?.contains(
+          event.target
+        )
+      ) {
+
+        setShowEmojiPicker(
+          false
+        );
+
+      }
+
+    };
+
+    document.addEventListener(
+      "mousedown",
+      handlePointer
+    );
+
+    document.addEventListener(
+      "touchstart",
+      handlePointer
+    );
+
+    return () => {
+
+      cancelAnimationFrame(
+        raf
+      );
+
+      window.removeEventListener(
+        "keydown",
+        handleKeys
+      );
+
+      document.removeEventListener(
+        "mousedown",
+        handlePointer
+      );
+
+      document.removeEventListener(
+        "touchstart",
+        handlePointer
+      );
+
+      emojiButtonRef.current?.focus();
+
+    };
+
+  }, [showEmojiPicker]);
+
+
+  // ============================================================
+  // ATTACHMENT MENU ACCESSIBILITY
+  // ============================================================
+
+  useEffect(() => {
+
+    if (!showAttachmentMenu) {
+
+      return undefined;
+
+    }
+
+    const focusFirst = () => {
+
+      const items =
+        attachmentMenuRef.current?.querySelectorAll(
+          '[role="menuitem"]'
+        );
+
+      if (
+        items &&
+        items.length > 0
+      ) {
+
+        const firstEnabled =
+          Array.from(
+            items
+          ).find(
+            (item) =>
+              !item.disabled
+          );
+
+        firstEnabled?.focus();
+
+      }
+
+    };
+
+    const raf =
+      requestAnimationFrame(
+        focusFirst
+      );
+
+    const handleKeys = (event) => {
+
+      if (
+        event.key === "Escape"
+      ) {
+
+        event.preventDefault();
+        setShowAttachmentMenu(false);
+        return;
+
+      }
+
+      if (
+        !attachmentMenuRef.current
+      ) {
+
+        return;
+
+      }
+
+      const items = Array.from(
+        attachmentMenuRef.current.querySelectorAll(
+          '[role="menuitem"]'
+        )
+      ).filter(
+        (item) =>
+          !item.disabled
+      );
+
+      if (
+        items.length === 0
+      ) {
+
+        return;
+
+      }
+
+      const currentIndex =
+        items.indexOf(
+          document.activeElement
+        );
+
+      if (
+        event.key === "ArrowDown"
+      ) {
+
+        event.preventDefault();
+
+        const nextIndex =
+          currentIndex < 0
+            ? 0
+            : (
+                currentIndex + 1
+              ) % items.length;
+
+        items[
+          nextIndex
+        ].focus();
+
+      } else if (
+        event.key === "ArrowUp"
+      ) {
+
+        event.preventDefault();
+
+        const nextIndex =
+          currentIndex <= 0
+            ? items.length - 1
+            : currentIndex - 1;
+
+        items[
+          nextIndex
+        ].focus();
+
+      } else if (
+        event.key === "Home"
+      ) {
+
+        event.preventDefault();
+        items[0].focus();
+
+      } else if (
+        event.key === "End"
+      ) {
+
+        event.preventDefault();
+        items[
+          items.length - 1
+        ].focus();
+
+      }
+
+    };
+
+    window.addEventListener(
+      "keydown",
+      handleKeys
+    );
+
+    const handlePointer = (event) => {
+
+      if (
+        attachmentMenuRef.current &&
+        !attachmentMenuRef.current.contains(
+          event.target
+        ) &&
+        !attachmentButtonRef.current?.contains(
+          event.target
+        )
+      ) {
+
+        setShowAttachmentMenu(
+          false
+        );
+
+      }
+
+    };
+
+    document.addEventListener(
+      "mousedown",
+      handlePointer
+    );
+
+    document.addEventListener(
+      "touchstart",
+      handlePointer
+    );
+
+    return () => {
+
+      cancelAnimationFrame(
+        raf
+      );
+
+      window.removeEventListener(
+        "keydown",
+        handleKeys
+      );
+
+      document.removeEventListener(
+        "mousedown",
+        handlePointer
+      );
+
+      document.removeEventListener(
+        "touchstart",
+        handlePointer
+      );
+
+      attachmentButtonRef.current?.focus();
+
+    };
+
+  }, [showAttachmentMenu]);
 
 
   // ============================================================
@@ -826,6 +1156,143 @@ function ChatWindow({
 
 
   // ============================================================
+  // SEND CHAT MESSAGE TRANSACTION
+  // ============================================================
+
+  async function sendChatMessageTransaction(
+    chatId,
+    messageRef,
+    messageData
+  ) {
+
+    if (
+      !chatId ||
+      !messageRef ||
+      !auth.currentUser
+    ) {
+
+      return;
+
+    }
+
+    const senderId =
+      auth.currentUser.uid;
+
+    const chatRef =
+      doc(
+        db,
+        "chats",
+        chatId
+      );
+
+    await runTransaction(
+      db,
+      async (transaction) => {
+
+        const chatSnapshot =
+          await transaction.get(
+            chatRef
+          );
+
+        if (
+          !chatSnapshot.exists()
+        ) {
+
+          throw new Error(
+            "Conversation not found."
+          );
+
+        }
+
+        const messageSnapshot =
+          await transaction.get(
+            messageRef
+          );
+
+        // A retry of the same logical send must not create a second message or increment the sequence again.
+        if (
+          messageSnapshot.exists()
+        ) {
+
+          return;
+
+        }
+
+        const chatData =
+          chatSnapshot.data() || {};
+
+        const participants =
+          Array.isArray(
+            chatData.participants
+          )
+            ? chatData.participants
+            : [];
+
+        const recipientId =
+          participants.find(
+            (participantId) =>
+              participantId !==
+              senderId
+          );
+
+        if (!recipientId) {
+
+          throw new Error(
+            "Conversation recipient not found."
+          );
+
+        }
+
+        const currentSequence =
+          Number(
+            chatData.incomingSeq?.[
+              recipientId
+            ]
+          ) || 0;
+
+        const nextSequence =
+          currentSequence + 1;
+
+        transaction.set(
+          messageRef,
+          {
+            ...messageData,
+            senderId,
+            createdAt:
+              serverTimestamp(),
+            status:
+              "sent",
+            readBy: [
+              senderId,
+            ],
+            recipientSeq:
+              nextSequence,
+          }
+        );
+
+        transaction.update(
+          chatRef,
+          {
+            incomingSeq: {
+              ...(chatData.incomingSeq || {}),
+              [recipientId]:
+                nextSequence,
+            },
+            lastMessageId:
+              messageRef.id,
+            lastSenderId:
+              senderId,
+            updatedAt:
+              serverTimestamp(),
+          }
+        );
+
+      }
+    );
+
+  }
+
+  // ============================================================
   // HANDLE TEXT INPUT
   // ============================================================
 
@@ -894,29 +1361,22 @@ function ChatWindow({
 
     try {
 
-      await addDoc(
-        collection(
-          db,
-          "chats",
-          selectedChat.id,
-          "messages"
-        ),
+      const messageRef =
+        doc(
+          collection(
+            db,
+            "chats",
+            selectedChat.id,
+            "messages"
+          )
+        );
+
+      await sendChatMessageTransaction(
+        selectedChat.id,
+        messageRef,
         {
           text:
             messageText,
-
-          senderId:
-            auth.currentUser.uid,
-
-          createdAt:
-            serverTimestamp(),
-
-          status:
-            "sent",
-
-          readBy: [
-            auth.currentUser.uid,
-          ],
 
           messageType:
             "text",
@@ -954,7 +1414,7 @@ function ChatWindow({
         error
       );
 
-      alert(
+      showChatError(
         error?.message ||
           t(
             "messageSendError",
@@ -1175,7 +1635,7 @@ function ChatWindow({
         error
       );
 
-      alert(
+      showChatError(
         error?.message ||
           t(
             "messageTranslationError",
@@ -1225,6 +1685,26 @@ function ChatWindow({
     setShowEmojiPicker(
       false
     );
+
+  }
+
+
+  // ============================================================
+  // SHOW ACCESSIBLE CHAT ERROR
+  // ============================================================
+
+  function showChatError(
+    message
+  ) {
+
+    errorCounterRef.current +=
+      1;
+
+    setChatError({
+      id:
+        errorCounterRef.current,
+      message,
+    });
 
   }
 
@@ -1326,17 +1806,20 @@ function ChatWindow({
         );
 
 
-      await addDoc(
-        collection(
-          db,
-          "chats",
-          selectedChat.id,
-          "messages"
-        ),
-        {
-          senderId:
-            auth.currentUser.uid,
+      const messageRef =
+        doc(
+          collection(
+            db,
+            "chats",
+            selectedChat.id,
+            "messages"
+          )
+        );
 
+      await sendChatMessageTransaction(
+        selectedChat.id,
+        messageRef,
+        {
           imageUrl,
 
           fileName:
@@ -1347,16 +1830,6 @@ function ChatWindow({
 
           fileSize:
             file.size,
-
-          createdAt:
-            serverTimestamp(),
-
-          status:
-            "sent",
-
-          readBy: [
-            auth.currentUser.uid,
-          ],
 
           messageType:
             "image",
@@ -1388,7 +1861,7 @@ function ChatWindow({
         error
       );
 
-      alert(
+      showChatError(
         error?.message ||
           t(
             "imageUploadError",
@@ -1462,17 +1935,20 @@ function ChatWindow({
         );
 
 
-      await addDoc(
-        collection(
-          db,
-          "chats",
-          selectedChat.id,
-          "messages"
-        ),
-        {
-          senderId:
-            auth.currentUser.uid,
+      const messageRef =
+        doc(
+          collection(
+            db,
+            "chats",
+            selectedChat.id,
+            "messages"
+          )
+        );
 
+      await sendChatMessageTransaction(
+        selectedChat.id,
+        messageRef,
+        {
           videoUrl,
 
           fileName:
@@ -1483,16 +1959,6 @@ function ChatWindow({
 
           fileSize:
             file.size,
-
-          createdAt:
-            serverTimestamp(),
-
-          status:
-            "sent",
-
-          readBy: [
-            auth.currentUser.uid,
-          ],
 
           messageType:
             "video",
@@ -1509,7 +1975,7 @@ function ChatWindow({
         error
       );
 
-      alert(
+      showChatError(
         error?.message ||
           t(
             "videoUploadError",
@@ -1567,7 +2033,7 @@ function ChatWindow({
       maximumFileSize
     ) {
 
-      alert(
+      showChatError(
         t(
           "fileTooLarge",
           {
@@ -1609,17 +2075,20 @@ function ChatWindow({
         );
 
 
-      await addDoc(
-        collection(
-          db,
-          "chats",
-          selectedChat.id,
-          "messages"
-        ),
-        {
-          senderId:
-            auth.currentUser.uid,
+      const messageRef =
+        doc(
+          collection(
+            db,
+            "chats",
+            selectedChat.id,
+            "messages"
+          )
+        );
 
+      await sendChatMessageTransaction(
+        selectedChat.id,
+        messageRef,
+        {
           fileUrl,
 
           fileName:
@@ -1631,16 +2100,6 @@ function ChatWindow({
 
           fileSize:
             file.size,
-
-          createdAt:
-            serverTimestamp(),
-
-          status:
-            "sent",
-
-          readBy: [
-            auth.currentUser.uid,
-          ],
 
           messageType:
             "file",
@@ -1657,7 +2116,7 @@ function ChatWindow({
         error
       );
 
-      alert(
+      showChatError(
         error?.message ||
           t(
             "fileUploadError",
@@ -1701,7 +2160,7 @@ function ChatWindow({
       !navigator.mediaDevices.getUserMedia
     ) {
 
-      alert(
+      showChatError(
         t(
           "audioRecordingUnsupported"
         )
@@ -1717,7 +2176,7 @@ function ChatWindow({
         "undefined"
     ) {
 
-      alert(
+      showChatError(
         t(
           "audioRecordingUnsupported"
         )
@@ -1860,13 +2319,19 @@ function ChatWindow({
               );
 
 
-            await addDoc(
-              collection(
-                db,
-                "chats",
-                recordingContext.chatId,
-                "messages"
-              ),
+            const messageRef =
+              doc(
+                collection(
+                  db,
+                  "chats",
+                  recordingContext.chatId,
+                  "messages"
+                )
+              );
+
+            await sendChatMessageTransaction(
+              recordingContext.chatId,
+              messageRef,
               {
                 senderId:
                   recordingContext.userId,
@@ -1881,16 +2346,6 @@ function ChatWindow({
 
                 fileSize:
                   audioBlob.size,
-
-                createdAt:
-                  serverTimestamp(),
-
-                status:
-                  "sent",
-
-                readBy: [
-                  recordingContext.userId,
-                ],
 
                 messageType:
                   "audio",
@@ -1909,7 +2364,7 @@ function ChatWindow({
               error
             );
 
-            alert(
+            showChatError(
               error?.message ||
                 t(
                   "voiceMessageError"
@@ -1989,7 +2444,7 @@ function ChatWindow({
       recordingContextRef.current =
         null;
 
-      alert(
+      showChatError(
         error?.message ||
           t(
             "microphonePermissionRequired"
@@ -2083,7 +2538,7 @@ function ChatWindow({
       !speechSupported
     ) {
 
-      alert(
+      showChatError(
         t(
           "speechRecognitionUnsupported"
         )
@@ -2446,7 +2901,7 @@ function ChatWindow({
             type="button"
             onClick={onBack}
             aria-label={t("messages.backToConversations", { defaultValue: "Back to conversations" })}
-            style={{ border: "1px solid #334155", borderRadius: "10px", padding: "8px 11px", background: "#1e293b", color: "#ffffff", cursor: "pointer", fontWeight: 700, flexShrink: 0 }}
+            style={{ border: "1px solid #334155", borderRadius: "10px", padding: "10px 14px", minWidth: "44px", minHeight: "44px", boxSizing: "border-box", background: "#1e293b", color: "#ffffff", cursor: "pointer", fontWeight: 700, flexShrink: 0 }}
           >
             ← <span>{t("messages.back", { defaultValue: "Back" })}</span>
           </button>
@@ -2965,8 +3420,34 @@ function ChatWindow({
 
                       <div
                         aria-label={
-                          msg.status ===
-                          "read"
+                          (
+                            msg.status === "read" ||
+                            (
+                              typeof msg.recipientSeq === "number" &&
+                              Number(
+                                selectedChat?.readSeq?.[
+                                  selectedChat?.participants?.find(
+                                    (participantId) =>
+                                      participantId !==
+                                      auth.currentUser?.uid
+                                  )
+                                ]
+                              ) >=
+                                msg.recipientSeq
+                            ) ||
+                            (
+                              Array.isArray(
+                                msg.readBy
+                              ) &&
+                              msg.readBy.includes(
+                                selectedChat?.participants?.find(
+                                  (participantId) =>
+                                    participantId !==
+                                    auth.currentUser?.uid
+                                )
+                              )
+                            )
+                          )
                             ? t(
                                 "messageRead"
                               )
@@ -2984,14 +3465,42 @@ function ChatWindow({
                         }}
                       >
 
-                        {msg.status ===
-                        "read"
-                          ? `✓✓ ${t(
-                              "read"
-                            )}`
-                          : `✓ ${t(
-                              "sent"
-                            )}`}
+                        {
+                          (
+                            msg.status === "read" ||
+                            (
+                              typeof msg.recipientSeq === "number" &&
+                              Number(
+                                selectedChat?.readSeq?.[
+                                  selectedChat?.participants?.find(
+                                    (participantId) =>
+                                      participantId !==
+                                      auth.currentUser?.uid
+                                  )
+                                ]
+                              ) >=
+                                msg.recipientSeq
+                            ) ||
+                            (
+                              Array.isArray(
+                                msg.readBy
+                              ) &&
+                              msg.readBy.includes(
+                                selectedChat?.participants?.find(
+                                  (participantId) =>
+                                    participantId !==
+                                    auth.currentUser?.uid
+                                )
+                              )
+                            )
+                          )
+                            ? `✓✓ ${t(
+                                "read"
+                              )}`
+                            : `✓ ${t(
+                                "sent"
+                              )}`
+                        }
 
                       </div>
 
@@ -3022,6 +3531,7 @@ function ChatWindow({
       {showEmojiPicker && (
 
         <div
+          ref={emojiPickerRef}
           role="dialog"
           aria-label={t(
             "emojiPicker"
@@ -3061,7 +3571,7 @@ function ChatWindow({
               display:
                 "grid",
               gridTemplateColumns:
-                "repeat(8, 1fr)",
+                "repeat(auto-fill, minmax(44px, 1fr))",
               gap:
                 "4px",
             }}
@@ -3097,12 +3607,24 @@ function ChatWindow({
                       "transparent",
                     borderRadius:
                       "8px",
+                    minWidth:
+                      "44px",
+                    minHeight:
+                      "44px",
                     padding:
-                      "7px 2px",
+                      "0",
                     cursor:
                       "pointer",
                     fontSize:
                       "21px",
+                    display:
+                      "flex",
+                    alignItems:
+                      "center",
+                    justifyContent:
+                      "center",
+                    boxSizing:
+                      "border-box",
                   }}
                 >
                   {emoji}
@@ -3125,6 +3647,7 @@ function ChatWindow({
       {showAttachmentMenu && (
 
         <div
+          ref={attachmentMenuRef}
           role="menu"
           aria-label={t(
             "attachmentOptions"
@@ -3173,7 +3696,11 @@ function ChatWindow({
               color:
                 "white",
               padding:
-                "12px",
+                "14px 12px",
+              minHeight:
+                "44px",
+              boxSizing:
+                "border-box",
               borderRadius:
                 "10px",
               textAlign:
@@ -3210,7 +3737,11 @@ function ChatWindow({
               color:
                 "white",
               padding:
-                "12px",
+                "14px 12px",
+              minHeight:
+                "44px",
+              boxSizing:
+                "border-box",
               borderRadius:
                 "10px",
               textAlign:
@@ -3247,7 +3778,11 @@ function ChatWindow({
               color:
                 "white",
               padding:
-                "12px",
+                "14px 12px",
+              minHeight:
+                "44px",
+              boxSizing:
+                "border-box",
               borderRadius:
                 "10px",
               textAlign:
@@ -3449,6 +3984,40 @@ function ChatWindow({
 
 
         {/* ======================================================
+            ACCESSIBLE ERROR FEEDBACK
+            ====================================================== */}
+
+        {chatError && (
+
+          <div
+            key={chatError.id}
+            role="alert"
+            aria-live="assertive"
+            aria-atomic="true"
+            style={{
+              marginBottom:
+                "10px",
+              padding:
+                "9px 12px",
+              borderRadius:
+                "10px",
+              background:
+                "#7f1d1d",
+              color:
+                "#fecaca",
+              fontSize:
+                "13px",
+              fontWeight:
+                "600",
+            }}
+          >
+            {chatError.message}
+          </div>
+
+        )}
+
+
+        {/* ======================================================
             MESSAGE TOOLS
             ====================================================== */}
 
@@ -3472,6 +4041,7 @@ function ChatWindow({
           {/* EMOJI */}
 
           <button
+            ref={emojiButtonRef}
             type="button"
             onClick={() => {
 
@@ -3509,7 +4079,13 @@ function ChatWindow({
               borderRadius:
                 "10px",
               padding:
-                "9px 11px",
+                "12px 14px",
+              minWidth:
+                "44px",
+              minHeight:
+                "44px",
+              boxSizing:
+                "border-box",
               cursor:
                 "pointer",
               fontSize:
@@ -3523,6 +4099,7 @@ function ChatWindow({
           {/* ATTACHMENT SOURCE */}
 
           <button
+            ref={attachmentButtonRef}
             type="button"
             onClick={() => {
 
@@ -3562,7 +4139,13 @@ function ChatWindow({
               borderRadius:
                 "10px",
               padding:
-                "9px 11px",
+                "12px 14px",
+              minWidth:
+                "44px",
+              minHeight:
+                "44px",
+              boxSizing:
+                "border-box",
               cursor:
                 "pointer",
               fontSize:
@@ -3611,7 +4194,13 @@ function ChatWindow({
               borderRadius:
                 "10px",
               padding:
-                "9px 11px",
+                "12px 14px",
+              minWidth:
+                "44px",
+              minHeight:
+                "44px",
+              boxSizing:
+                "border-box",
               cursor:
                 "pointer",
             }}
@@ -3653,7 +4242,13 @@ function ChatWindow({
               borderRadius:
                 "10px",
               padding:
-                "9px 11px",
+                "12px 14px",
+              minWidth:
+                "44px",
+              minHeight:
+                "44px",
+              boxSizing:
+                "border-box",
               cursor:
                 speechSupported
                   ? "pointer"
@@ -3705,7 +4300,13 @@ function ChatWindow({
               borderRadius:
                 "10px",
               padding:
-                "9px 11px",
+                "12px 14px",
+              minWidth:
+                "44px",
+              minHeight:
+                "44px",
+              boxSizing:
+                "border-box",
               cursor:
                 "pointer",
             }}
@@ -3740,7 +4341,13 @@ function ChatWindow({
               borderRadius:
                 "10px",
               padding:
-                "10px 16px",
+                "12px 18px",
+              minWidth:
+                "44px",
+              minHeight:
+                "44px",
+              boxSizing:
+                "border-box",
               cursor:
                 text.trim() &&
                 !isSending
