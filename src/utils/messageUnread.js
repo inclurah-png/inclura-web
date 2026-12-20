@@ -167,6 +167,299 @@ export function shouldReusePendingSend(pending, chatId, messageText) {
   );
 }
 
+export function buildMessageSendIdentity({
+  chatId,
+  messageType = "text",
+  text = "",
+  fileName = "",
+  fileType = "",
+  fileSize = 0,
+  lastModified = 0,
+} = {}) {
+  if (!chatId) {
+    return null;
+  }
+
+  const normalizedType = messageType || "text";
+
+  if (normalizedType === "text") {
+    const normalizedText = String(text ?? "");
+
+    return {
+      key: [chatId, "text", normalizedText].join("\u0000"),
+      chatId,
+      messageType: "text",
+      text: normalizedText,
+      attachment: null,
+    };
+  }
+
+  const attachment = {
+    fileName: String(fileName ?? ""),
+    fileType: String(fileType ?? ""),
+    fileSize: Number(fileSize) || 0,
+    lastModified: Number(lastModified) || 0,
+  };
+
+  return {
+    key: [
+      chatId,
+      normalizedType,
+      attachment.fileName,
+      attachment.fileType,
+      attachment.fileSize,
+      attachment.lastModified,
+    ].join("\u0000"),
+    chatId,
+    messageType: normalizedType,
+    text: "",
+    attachment,
+  };
+}
+
+export function shouldReusePendingSendIdentity(pending, identity) {
+  return Boolean(
+    pending &&
+      identity &&
+      pending.key &&
+      pending.key === identity.key &&
+      pending.messageRef
+  );
+}
+
+export async function applyChatMessageSendTransaction({
+  transaction,
+  chatRef,
+  messageRef,
+  messageData,
+  senderId,
+  createdAt,
+  updatedAt,
+}) {
+  if (!transaction || !chatRef || !messageRef || !senderId) {
+    throw new Error("Invalid message send transaction.");
+  }
+
+  const chatSnapshot = await transaction.get(chatRef);
+
+  if (!chatSnapshot.exists()) {
+    throw new Error("Conversation not found.");
+  }
+
+  const messageSnapshot = await transaction.get(messageRef);
+
+  // A retry of the same logical send must not create a second message or increment the sequence again.
+  if (messageSnapshot.exists()) {
+    return {
+      committed: false,
+      duplicate: true,
+    };
+  }
+
+  const chatData = chatSnapshot.data() || {};
+  const participants = Array.isArray(chatData.participants)
+    ? chatData.participants
+    : [];
+  const recipientId = participants.find(
+    (participantId) => participantId !== senderId
+  );
+
+  if (!recipientId) {
+    throw new Error("Conversation recipient not found.");
+  }
+
+  const currentSequence =
+    Number(chatData.incomingSeq?.[recipientId]) || 0;
+  const nextSequence = currentSequence + 1;
+
+  transaction.set(messageRef, {
+    ...messageData,
+    senderId,
+    createdAt,
+    status: "sent",
+    readBy: [senderId],
+    recipientSeq: nextSequence,
+  });
+
+  transaction.update(chatRef, {
+    incomingSeq: {
+      ...(chatData.incomingSeq || {}),
+      [recipientId]: nextSequence,
+    },
+    lastMessageId: messageRef.id,
+    lastSenderId: senderId,
+    updatedAt,
+  });
+
+  return {
+    committed: true,
+    duplicate: false,
+    recipientId,
+    recipientSeq: nextSequence,
+  };
+}
+
+export function createReadOperationCoordinator() {
+  const conversations = new Map();
+
+  function getOrCreateConversation(chatId) {
+    let state = conversations.get(chatId);
+
+    if (!state) {
+      state = {
+        inFlight: false,
+        pending: null,
+        done: false,
+        lastBoundary: 0,
+        attempt: 0,
+      };
+      conversations.set(chatId, state);
+    }
+
+    return state;
+  }
+
+  function isCurrentAttempt(chatId, state, attempt) {
+    return (
+      conversations.get(chatId) === state &&
+      state.attempt === attempt
+    );
+  }
+
+  async function startRequest(state, request) {
+    const attempt = state.attempt;
+    const { chatId, messages, boundary, performRead } = request;
+
+    state.inFlight = true;
+    state.done = true;
+
+    try {
+      await performRead(chatId, messages, boundary);
+
+      if (!isCurrentAttempt(chatId, state, attempt)) {
+        return;
+      }
+
+      state.lastBoundary = Math.max(state.lastBoundary, boundary);
+    } catch (error) {
+      if (!isCurrentAttempt(chatId, state, attempt)) {
+        return;
+      }
+
+      // Allow a later snapshot or retry to attempt the read again.
+      state.done = false;
+    } finally {
+      if (!isCurrentAttempt(chatId, state, attempt)) {
+        return;
+      }
+
+      state.inFlight = false;
+
+      const pending = state.pending;
+      state.pending = null;
+
+      if (
+        pending &&
+        (!state.done || pending.boundary > state.lastBoundary)
+      ) {
+        await startRequest(state, pending);
+      }
+    }
+  }
+
+  function requestRead({
+    chatId,
+    messages,
+    userId,
+    performRead,
+  }) {
+    if (!chatId || typeof performRead !== "function") {
+      return undefined;
+    }
+
+    const request = {
+      chatId,
+      messages,
+      boundary: getMaxIncomingRecipientSeq(messages, userId),
+      performRead,
+    };
+    const state = getOrCreateConversation(chatId);
+
+    if (state.inFlight) {
+      const existingPending = state.pending;
+
+      state.pending = existingPending
+        ? {
+            ...request,
+            boundary: Math.max(
+              existingPending.boundary,
+              request.boundary
+            ),
+          }
+        : request;
+
+      return undefined;
+    }
+
+    // Nothing new to mark as read.
+    if (state.done && request.boundary <= state.lastBoundary) {
+      return undefined;
+    }
+
+    return startRequest(state, request);
+  }
+
+  function cancelConversation(chatId) {
+    const state = conversations.get(chatId);
+
+    if (!state) {
+      return;
+    }
+
+    // Invalidate stale callbacks from this conversation without locking it.
+    state.attempt += 1;
+    state.inFlight = false;
+    state.pending = null;
+    state.done = false;
+    state.lastBoundary = 0;
+  }
+
+  function reset() {
+    for (const state of conversations.values()) {
+      state.attempt += 1;
+    }
+
+    conversations.clear();
+  }
+
+  function getState(chatId) {
+    const state = conversations.get(chatId);
+
+    if (!state) {
+      return {
+        inFlight: false,
+        pending: null,
+        done: false,
+        lastBoundary: 0,
+      };
+    }
+
+    return {
+      inFlight: state.inFlight,
+      pending: state.pending ? { ...state.pending } : null,
+      done: state.done,
+      lastBoundary: state.lastBoundary,
+    };
+  }
+
+  return {
+    requestRead,
+    cancelConversation,
+    reset,
+    getState,
+  };
+}
+
 export function getConversationUnreadCount(chat, userId) {
   if (!chat || !userId) {
     return 0;

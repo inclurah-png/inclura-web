@@ -5,6 +5,10 @@ import {
   getConversationUnreadCount,
   getMaxIncomingRecipientSeq,
   shouldReusePendingSend,
+  shouldReusePendingSendIdentity,
+  buildMessageSendIdentity,
+  applyChatMessageSendTransaction,
+  createReadOperationCoordinator,
   countLegacyUnreadMessages,
   countLegacyUnreadFromQueryResults,
   LEGACY_REFRESH_PAGE_SIZE,
@@ -333,3 +337,463 @@ test("shouldReusePendingSend does not reuse a different logical send", () => {
     false
   );
 });
+
+function createDeferred() {
+  let resolve;
+  let reject;
+
+  const promise = new Promise((resolvePromise, rejectPromise) => {
+    resolve = resolvePromise;
+    reject = rejectPromise;
+  });
+
+  return { promise, resolve, reject };
+}
+
+test("read coordinator isolates a read in flight when conversations switch", async () => {
+  const coordinator = createReadOperationCoordinator();
+  const firstRead = createDeferred();
+  const calls = [];
+
+  const firstPromise = coordinator.requestRead({
+    chatId: "chat-a",
+    messages: [makeMessage("a-1", { senderId: "b", recipientSeq: 2 })],
+    userId: "a",
+    performRead: (chatId, messages, boundary) => {
+      calls.push({ chatId, boundary });
+      return firstRead.promise;
+    },
+  });
+
+  assert.equal(coordinator.getState("chat-a").inFlight, true);
+
+  // Switching conversations cancels the old scope without locking it.
+  coordinator.cancelConversation("chat-a");
+  assert.equal(coordinator.getState("chat-a").inFlight, false);
+
+  await coordinator.requestRead({
+    chatId: "chat-b",
+    messages: [makeMessage("b-1", { senderId: "b", recipientSeq: 4 })],
+    userId: "a",
+    performRead: async (chatId, messages, boundary) => {
+      calls.push({ chatId, boundary });
+    },
+  });
+
+  assert.deepEqual(calls, [
+    { chatId: "chat-a", boundary: 2 },
+    { chatId: "chat-b", boundary: 4 },
+  ]);
+  assert.equal(coordinator.getState("chat-b").lastBoundary, 4);
+
+  // The stale chat-a callback must not change chat-b state.
+  firstRead.resolve();
+  await firstPromise;
+
+  assert.equal(coordinator.getState("chat-b").lastBoundary, 4);
+  assert.equal(coordinator.getState("chat-b").inFlight, false);
+  assert.equal(coordinator.getState("chat-a").lastBoundary, 0);
+});
+
+test("read coordinator preserves a pending read boundary while another conversation is in flight", async () => {
+  const coordinator = createReadOperationCoordinator();
+  const firstRead = createDeferred();
+  const secondRead = createDeferred();
+  const calls = [];
+
+  const firstPromise = coordinator.requestRead({
+    chatId: "chat-a",
+    messages: [makeMessage("a-1", { senderId: "b", recipientSeq: 2 })],
+    userId: "a",
+    performRead: () => firstRead.promise,
+  });
+
+  const secondPromise = coordinator.requestRead({
+    chatId: "chat-b",
+    messages: [makeMessage("b-1", { senderId: "b", recipientSeq: 3 })],
+    userId: "a",
+    performRead: (chatId, messages, boundary) => {
+      calls.push({ chatId, boundary });
+      return secondRead.promise;
+    },
+  });
+
+  // A pending read for the same second conversation keeps its newer boundary.
+  coordinator.requestRead({
+    chatId: "chat-b",
+    messages: [
+      makeMessage("b-1", { senderId: "b", recipientSeq: 3 }),
+      makeMessage("b-2", { senderId: "b", recipientSeq: 7 }),
+    ],
+    userId: "a",
+    performRead: async (chatId, messages, boundary) => {
+      calls.push({ chatId, boundary });
+    },
+  });
+
+  assert.equal(coordinator.getState("chat-b").pending.boundary, 7);
+
+  firstRead.resolve();
+  await firstPromise;
+
+  // Finishing chat-a must not consume chat-b's pending read.
+  assert.equal(coordinator.getState("chat-b").inFlight, true);
+  assert.equal(coordinator.getState("chat-b").pending.boundary, 7);
+
+  secondRead.resolve();
+  await secondPromise;
+
+  assert.deepEqual(calls, [
+    { chatId: "chat-b", boundary: 3 },
+    { chatId: "chat-b", boundary: 7 },
+  ]);
+  assert.equal(coordinator.getState("chat-b").lastBoundary, 7);
+});
+
+test("read coordinator retries a successful read after a failed transaction", async () => {
+  const coordinator = createReadOperationCoordinator();
+  const messages = [makeMessage("m-1", { senderId: "b", recipientSeq: 3 })];
+  let attempts = 0;
+
+  const performRead = async () => {
+    attempts += 1;
+
+    if (attempts === 1) {
+      throw new Error("transaction failed");
+    }
+  };
+
+  await coordinator.requestRead({
+    chatId: "chat-a",
+    messages,
+    userId: "a",
+    performRead,
+  });
+
+  let state = coordinator.getState("chat-a");
+  assert.equal(state.inFlight, false);
+  assert.equal(state.done, false);
+  assert.equal(state.lastBoundary, 0);
+
+  await coordinator.requestRead({
+    chatId: "chat-a",
+    messages,
+    userId: "a",
+    performRead,
+  });
+
+  state = coordinator.getState("chat-a");
+  assert.equal(attempts, 2);
+  assert.equal(state.inFlight, false);
+  assert.equal(state.done, true);
+  assert.equal(state.lastBoundary, 3);
+
+  // A completed read with the same boundary is not sent again.
+  await coordinator.requestRead({
+    chatId: "chat-a",
+    messages,
+    userId: "a",
+    performRead,
+  });
+  assert.equal(attempts, 2);
+});
+
+test("read coordinator marks new incoming messages read while the conversation stays open", async () => {
+  const coordinator = createReadOperationCoordinator();
+  const firstRead = createDeferred();
+  const calls = [];
+  const initialMessages = [
+    makeMessage("m-1", { senderId: "b", recipientSeq: 2 }),
+  ];
+
+  const firstPromise = coordinator.requestRead({
+    chatId: "chat-a",
+    messages: initialMessages,
+    userId: "a",
+    performRead: (chatId, messages, boundary) => {
+      calls.push(boundary);
+      return firstRead.promise;
+    },
+  });
+
+  const newerMessages = [
+    ...initialMessages,
+    makeMessage("m-2", { senderId: "b", recipientSeq: 5 }),
+  ];
+
+  coordinator.requestRead({
+    chatId: "chat-a",
+    messages: newerMessages,
+    userId: "a",
+    performRead: async (chatId, messages, boundary) => {
+      calls.push(boundary);
+    },
+  });
+
+  firstRead.resolve();
+  await firstPromise;
+
+  assert.deepEqual(calls, [2, 5]);
+  assert.equal(coordinator.getState("chat-a").lastBoundary, 5);
+
+  await coordinator.requestRead({
+    chatId: "chat-a",
+    messages: [
+      ...newerMessages,
+      makeMessage("m-3", { senderId: "b", recipientSeq: 8 }),
+    ],
+    userId: "a",
+    performRead: async (chatId, messages, boundary) => {
+      calls.push(boundary);
+    },
+  });
+
+  assert.deepEqual(calls, [2, 5, 8]);
+  assert.equal(coordinator.getState("chat-a").lastBoundary, 8);
+});
+
+test("older asynchronous read completion does not overwrite newer read state", async () => {
+  const coordinator = createReadOperationCoordinator();
+  const oldRead = createDeferred();
+
+  const oldPromise = coordinator.requestRead({
+    chatId: "chat-a",
+    messages: [makeMessage("m-1", { senderId: "b", recipientSeq: 2 })],
+    userId: "a",
+    performRead: () => oldRead.promise,
+  });
+
+  coordinator.cancelConversation("chat-a");
+
+  await coordinator.requestRead({
+    chatId: "chat-a",
+    messages: [makeMessage("m-2", { senderId: "b", recipientSeq: 6 })],
+    userId: "a",
+    performRead: async () => {},
+  });
+
+  assert.equal(coordinator.getState("chat-a").lastBoundary, 6);
+
+  oldRead.resolve();
+  await oldPromise;
+
+  const state = coordinator.getState("chat-a");
+  assert.equal(state.lastBoundary, 6);
+  assert.equal(state.done, true);
+  assert.equal(state.inFlight, false);
+});
+
+function createFakeFirestoreTransaction() {
+  const chats = new Map();
+  const messages = new Map();
+
+  const getSnapshot = (store, ref) => {
+    const value = store.get(ref.id);
+
+    return {
+      exists: () => value !== undefined,
+      data: () => (value ? { ...value } : undefined),
+    };
+  };
+
+  const transaction = {
+    async get(ref) {
+      return getSnapshot(
+        ref.type === "chat" ? chats : messages,
+        ref
+      );
+    },
+    set(ref, data) {
+      messages.set(ref.id, { ...data });
+    },
+    update(ref, updates) {
+      chats.set(ref.id, {
+        ...(chats.get(ref.id) || {}),
+        ...updates,
+      });
+    },
+  };
+
+  return { chats, messages, transaction };
+}
+
+test("pending send identity reuses only the same logical message or attachment", () => {
+  const messageRef = { id: "pending-message" };
+  const cases = [
+    { messageType: "text", text: "hello" },
+    {
+      messageType: "image",
+      fileName: "photo.png",
+      fileType: "image/png",
+      fileSize: 1200,
+      lastModified: 111,
+    },
+    {
+      messageType: "video",
+      fileName: "clip.mp4",
+      fileType: "video/mp4",
+      fileSize: 6400,
+      lastModified: 222,
+    },
+    {
+      messageType: "file",
+      fileName: "report.pdf",
+      fileType: "application/pdf",
+      fileSize: 3400,
+      lastModified: 333,
+    },
+    {
+      messageType: "audio",
+      fileName: "Voice message",
+      fileType: "audio/webm",
+      fileSize: 2200,
+      lastModified: 444,
+    },
+  ];
+
+  for (const testCase of cases) {
+    const identity = buildMessageSendIdentity({
+      chatId: "chat-1",
+      ...testCase,
+    });
+    const pending = { ...identity, messageRef };
+
+    assert.equal(
+      shouldReusePendingSendIdentity(
+        pending,
+        buildMessageSendIdentity({ chatId: "chat-1", ...testCase })
+      ),
+      true,
+      `same ${testCase.messageType} send should reuse identity`
+    );
+
+    assert.equal(
+      shouldReusePendingSendIdentity(
+        pending,
+        buildMessageSendIdentity({ chatId: "chat-2", ...testCase })
+      ),
+      false,
+      `different chat should not reuse ${testCase.messageType} identity`
+    );
+
+    const changedCase =
+      testCase.messageType === "text"
+        ? { ...testCase, text: "different" }
+        : { ...testCase, fileName: "different-name" };
+
+    assert.equal(
+      shouldReusePendingSendIdentity(
+        pending,
+        buildMessageSendIdentity({ chatId: "chat-1", ...changedCase })
+      ),
+      false,
+      `different ${testCase.messageType} content should not reuse identity`
+    );
+  }
+});
+
+const retryMessageCases = [
+  {
+    messageType: "text",
+    messageData: { text: "hello", messageType: "text" },
+  },
+  {
+    messageType: "image",
+    messageData: {
+      imageUrl: "https://example.test/photo.png",
+      fileName: "photo.png",
+      fileType: "image/png",
+      fileSize: 1200,
+      messageType: "image",
+    },
+  },
+  {
+    messageType: "video",
+    messageData: {
+      videoUrl: "https://example.test/clip.mp4",
+      fileName: "clip.mp4",
+      fileType: "video/mp4",
+      fileSize: 6400,
+      messageType: "video",
+    },
+  },
+  {
+    messageType: "file",
+    messageData: {
+      fileUrl: "https://example.test/report.pdf",
+      fileName: "report.pdf",
+      fileType: "application/pdf",
+      fileSize: 3400,
+      messageType: "file",
+    },
+  },
+  {
+    messageType: "audio",
+    messageData: {
+      audioUrl: "https://example.test/voice.webm",
+      fileName: "Voice message",
+      fileType: "audio/webm",
+      fileSize: 2200,
+      messageType: "audio",
+    },
+  },
+];
+
+for (const { messageType, messageData } of retryMessageCases) {
+  test(`retrying the ${messageType} send does not duplicate the message or incoming sequence`, async () => {
+    const fake = createFakeFirestoreTransaction();
+    const chatRef = { type: "chat", id: "chat-1" };
+    const messageRef = { type: "message", id: `message-${messageType}` };
+
+    fake.chats.set("chat-1", {
+      participants: ["sender", "recipient"],
+      incomingSeq: { recipient: 4 },
+    });
+
+    const options = {
+      transaction: fake.transaction,
+      chatRef,
+      messageRef,
+      messageData,
+      senderId: "sender",
+      createdAt: "created-at",
+      updatedAt: "updated-at",
+    };
+
+    const sendOnce = async () => {
+      const result =
+        await applyChatMessageSendTransaction(options);
+
+      if (result.committed) {
+        // The commit succeeded, but the client did not receive confirmation.
+        throw new Error("client did not receive confirmation");
+      }
+
+      return result;
+    };
+
+    await assert.rejects(
+      sendOnce,
+      /client did not receive confirmation/
+    );
+
+    const retryResult = await sendOnce();
+
+    assert.equal(retryResult.duplicate, true);
+    assert.equal(retryResult.committed, false);
+    assert.equal(fake.messages.size, 1);
+    assert.equal(
+      fake.chats.get("chat-1").incomingSeq.recipient,
+      5
+    );
+
+    const storedMessage = fake.messages.get(messageRef.id);
+    assert.equal(storedMessage.messageType, messageType);
+    assert.equal(storedMessage.recipientSeq, 5);
+    assert.equal(storedMessage.senderId, "sender");
+
+    for (const [key, value] of Object.entries(messageData)) {
+      assert.equal(storedMessage[key], value);
+    }
+  });
+}

@@ -37,7 +37,9 @@ import {
 } from "../context/AccessibilityProvider";
 
 import {
-  shouldReusePendingSend,
+  applyChatMessageSendTransaction,
+  buildMessageSendIdentity,
+  shouldReusePendingSendIdentity,
 } from "../utils/messageUnread";
 
 
@@ -1167,6 +1169,60 @@ function ChatWindow({
 
 
   // ============================================================
+  // PENDING SEND IDENTITY
+  // ============================================================
+
+  function getPendingMessageRef(
+    identity
+  ) {
+
+    if (
+      shouldReusePendingSendIdentity(
+        pendingSendRef.current,
+        identity
+      )
+    ) {
+
+      return pendingSendRef.current.messageRef;
+
+    }
+
+    const messageRef =
+      doc(
+        collection(
+          db,
+          "chats",
+          identity.chatId,
+          "messages"
+        )
+      );
+
+    pendingSendRef.current = {
+      ...identity,
+      messageRef,
+    };
+
+    return messageRef;
+
+  }
+
+  function clearPendingMessageRef(
+    messageRef
+  ) {
+
+    if (
+      pendingSendRef.current?.messageRef ===
+      messageRef
+    ) {
+
+      pendingSendRef.current = null;
+
+    }
+
+  }
+
+
+  // ============================================================
   // SEND CHAT MESSAGE TRANSACTION
   // ============================================================
 
@@ -1200,103 +1256,17 @@ function ChatWindow({
       db,
       async (transaction) => {
 
-        const chatSnapshot =
-          await transaction.get(
-            chatRef
-          );
-
-        if (
-          !chatSnapshot.exists()
-        ) {
-
-          throw new Error(
-            "Conversation not found."
-          );
-
-        }
-
-        const messageSnapshot =
-          await transaction.get(
-            messageRef
-          );
-
-        // A retry of the same logical send must not create a second message or increment the sequence again.
-        if (
-          messageSnapshot.exists()
-        ) {
-
-          return;
-
-        }
-
-        const chatData =
-          chatSnapshot.data() || {};
-
-        const participants =
-          Array.isArray(
-            chatData.participants
-          )
-            ? chatData.participants
-            : [];
-
-        const recipientId =
-          participants.find(
-            (participantId) =>
-              participantId !==
-              senderId
-          );
-
-        if (!recipientId) {
-
-          throw new Error(
-            "Conversation recipient not found."
-          );
-
-        }
-
-        const currentSequence =
-          Number(
-            chatData.incomingSeq?.[
-              recipientId
-            ]
-          ) || 0;
-
-        const nextSequence =
-          currentSequence + 1;
-
-        transaction.set(
-          messageRef,
-          {
-            ...messageData,
-            senderId,
-            createdAt:
-              serverTimestamp(),
-            status:
-              "sent",
-            readBy: [
-              senderId,
-            ],
-            recipientSeq:
-              nextSequence,
-          }
-        );
-
-        transaction.update(
+        await applyChatMessageSendTransaction({
+          transaction,
           chatRef,
-          {
-            incomingSeq: {
-              ...(chatData.incomingSeq || {}),
-              [recipientId]:
-                nextSequence,
-            },
-            lastMessageId:
-              messageRef.id,
-            lastSenderId:
-              senderId,
-            updatedAt:
-              serverTimestamp(),
-          }
-        );
+          messageRef,
+          messageData,
+          senderId,
+          createdAt:
+            serverTimestamp(),
+          updatedAt:
+            serverTimestamp(),
+        });
 
       }
     );
@@ -1373,40 +1343,20 @@ function ChatWindow({
     try {
 
       // Reuse the original message identity for an ambiguous retry.
-      let messageRef = null;
-
-      if (
-        shouldReusePendingSend(
-          pendingSendRef.current,
-          selectedChat.id,
-          messageText
-        )
-      ) {
-
-        messageRef =
-          pendingSendRef.current.messageRef;
-
-      } else {
-
-        messageRef =
-          doc(
-            collection(
-              db,
-              "chats",
-              selectedChat.id,
-              "messages"
-            )
-          );
-
-        pendingSendRef.current = {
+      const sendIdentity =
+        buildMessageSendIdentity({
           chatId:
             selectedChat.id,
+          messageType:
+            "text",
           text:
             messageText,
-          messageRef,
-        };
+        });
 
-      }
+      const messageRef =
+        getPendingMessageRef(
+          sendIdentity
+        );
 
       await sendChatMessageTransaction(
         selectedChat.id,
@@ -1445,7 +1395,9 @@ function ChatWindow({
       setText("");
 
       // The send committed successfully; drop the pending identity.
-      pendingSendRef.current = null;
+      clearPendingMessageRef(
+        messageRef
+      );
 
     } catch (error) {
 
@@ -1846,14 +1798,25 @@ function ChatWindow({
         );
 
 
-      const messageRef =
-        doc(
-          collection(
-            db,
-            "chats",
+      const sendIdentity =
+        buildMessageSendIdentity({
+          chatId:
             selectedChat.id,
-            "messages"
-          )
+          messageType:
+            "image",
+          fileName:
+            file.name,
+          fileType:
+            file.type,
+          fileSize:
+            file.size,
+          lastModified:
+            file.lastModified,
+        });
+
+      const messageRef =
+        getPendingMessageRef(
+          sendIdentity
         );
 
       await sendChatMessageTransaction(
@@ -1890,6 +1853,10 @@ function ChatWindow({
       await updateConversationPreview(
         selectedChat.id,
         "📄 File"
+      );
+
+      clearPendingMessageRef(
+        messageRef
       );
 
       event.target.value = "";
@@ -1975,14 +1942,25 @@ function ChatWindow({
         );
 
 
-      const messageRef =
-        doc(
-          collection(
-            db,
-            "chats",
+      const sendIdentity =
+        buildMessageSendIdentity({
+          chatId:
             selectedChat.id,
-            "messages"
-          )
+          messageType:
+            "video",
+          fileName:
+            file.name,
+          fileType:
+            file.type,
+          fileSize:
+            file.size,
+          lastModified:
+            file.lastModified,
+        });
+
+      const messageRef =
+        getPendingMessageRef(
+          sendIdentity
         );
 
       await sendChatMessageTransaction(
@@ -2003,6 +1981,10 @@ function ChatWindow({
           messageType:
             "video",
         }
+      );
+
+      clearPendingMessageRef(
+        messageRef
       );
 
 
@@ -2115,14 +2097,25 @@ function ChatWindow({
         );
 
 
-      const messageRef =
-        doc(
-          collection(
-            db,
-            "chats",
+      const sendIdentity =
+        buildMessageSendIdentity({
+          chatId:
             selectedChat.id,
-            "messages"
-          )
+          messageType:
+            "file",
+          fileName:
+            file.name,
+          fileType:
+            file.type || "",
+          fileSize:
+            file.size,
+          lastModified:
+            file.lastModified,
+        });
+
+      const messageRef =
+        getPendingMessageRef(
+          sendIdentity
         );
 
       await sendChatMessageTransaction(
@@ -2144,6 +2137,10 @@ function ChatWindow({
           messageType:
             "file",
         }
+      );
+
+      clearPendingMessageRef(
+        messageRef
       );
 
 
@@ -2258,6 +2255,9 @@ function ChatWindow({
 
         userId:
           recordingUserId,
+
+        startedAt:
+          Date.now(),
       };
 
 
@@ -2359,14 +2359,25 @@ function ChatWindow({
               );
 
 
-            const messageRef =
-              doc(
-                collection(
-                  db,
-                  "chats",
+            const sendIdentity =
+              buildMessageSendIdentity({
+                chatId:
                   recordingContext.chatId,
-                  "messages"
-                )
+                messageType:
+                  "audio",
+                fileName:
+                  "Voice message",
+                fileType:
+                  audioBlob.type,
+                fileSize:
+                  audioBlob.size,
+                lastModified:
+                  recordingContext.startedAt,
+              });
+
+            const messageRef =
+              getPendingMessageRef(
+                sendIdentity
               );
 
             await sendChatMessageTransaction(
@@ -2395,6 +2406,10 @@ function ChatWindow({
             await updateConversationPreview(
               recordingContext.chatId,
               "🎤 Voice message"
+            );
+
+            clearPendingMessageRef(
+              messageRef
             );
 
           } catch (error) {
