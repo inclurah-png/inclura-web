@@ -451,3 +451,75 @@ test("participants can still modify only their authorized read-state entries", a
     })
   );
 });
+
+test("a sender can send again after the receiver advances their own read state", async () => {
+  const chatId = "stage2b-send-after-read";
+  await seedChat(chatId);
+
+  const aliceDb = userDb("alice");
+  const bobDb = userDb("bob");
+
+  const firstMessageRef = doc(
+    collection(aliceDb, "chats", chatId, "messages"),
+    "message-1"
+  );
+  const firstBatch = writeBatch(aliceDb);
+  firstBatch.set(firstMessageRef, messagePayload("alice", 1, "first"));
+  firstBatch.update(doc(aliceDb, "chats", chatId), {
+    incomingSeq: { alice: 0, bob: 1 },
+    lastMessageId: firstMessageRef.id,
+    lastSenderId: "alice",
+    updatedAt: serverTimestamp(),
+  });
+  await assertSucceeds(firstBatch.commit());
+
+  // Bob opens the conversation and records his read state.
+  await assertSucceeds(
+    updateDoc(doc(bobDb, "chats", chatId), {
+      "readSeq.bob": 1,
+      "legacyUnreadCount.bob": 0,
+      "legacyReadAt.bob": new Date(),
+      "legacyReadIds.bob": ["message-1"],
+      "legacyRefreshVersion.bob": 1,
+      "legacyRefreshStartedAt.bob": new Date(),
+      "legacyRefreshCompletedAt.bob": new Date(),
+    })
+  );
+
+  // Alice sends a second message while Bob's read-state maps exist.
+  const secondMessageRef = doc(
+    collection(aliceDb, "chats", chatId, "messages"),
+    "message-2"
+  );
+  const secondBatch = writeBatch(aliceDb);
+  secondBatch.set(secondMessageRef, messagePayload("alice", 2, "second"));
+  secondBatch.update(doc(aliceDb, "chats", chatId), {
+    incomingSeq: { alice: 0, bob: 2 },
+    lastMessageId: secondMessageRef.id,
+    lastSenderId: "alice",
+    updatedAt: serverTimestamp(),
+  });
+  await assertSucceeds(secondBatch.commit());
+
+  const snapshot = await getDoc(doc(bobDb, "chats", chatId));
+  assert.equal(snapshot.data().incomingSeq.bob, 2);
+  assert.equal(snapshot.data().readSeq.bob, 1);
+});
+
+test("a participant can still update shared chat fields when only the other participant has read-state timestamps", async () => {
+  const chatId = "stage2b-other-timestamps";
+  await seedChat(chatId, {
+    legacyReadAt: { bob: new Date() },
+    legacyRefreshStartedAt: { bob: new Date() },
+    legacyRefreshCompletedAt: { bob: new Date() },
+  });
+
+  const aliceDb = userDb("alice");
+  await assertSucceeds(
+    updateDoc(doc(aliceDb, "chats", chatId), {
+      lastMessage: "updated preview",
+      lastSenderId: "alice",
+      updatedAt: serverTimestamp(),
+    })
+  );
+});

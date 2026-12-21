@@ -905,3 +905,55 @@ for (const { messageType, messageData } of retryMessageCases) {
     }
   });
 }
+
+test("sender and receiver unread badge appears for each new send and clears after read", async () => {
+  const fake = createFakeFirestoreTransaction();
+  const chatRef = { type: "chat", id: "chat-1" };
+  const chat = {
+    participants: ["sender", "recipient"],
+    incomingSeq: {},
+    readSeq: {},
+    legacyUnreadCount: {},
+  };
+
+  fake.chats.set("chat-1", chat);
+
+  const send = async (id, text) => {
+    const messageRef = { type: "message", id };
+    await applyChatMessageSendTransaction({
+      transaction: fake.transaction,
+      chatRef,
+      messageRef,
+      messageData: { text, messageType: "text" },
+      senderId: "sender",
+      createdAt: "created-at",
+      updatedAt: "updated-at",
+    });
+  };
+
+  // Receiver stays on the conversation list while the sender sends.
+  await send("message-1", "first");
+
+  let currentChat = fake.chats.get("chat-1");
+  assert.equal(currentChat.incomingSeq.recipient, 1);
+  assert.equal(getConversationUnreadCount(currentChat, "recipient"), 1);
+  assert.equal(getConversationUnreadCount(currentChat, "sender"), 0);
+
+  // Receiver opens the conversation and reads it.
+  currentChat = {
+    ...currentChat,
+    readSeq: { recipient: 1 },
+    legacyUnreadCount: { recipient: 0 },
+    legacyReadAt: { recipient: "read-at" },
+  };
+  fake.chats.set("chat-1", currentChat);
+  assert.equal(getConversationUnreadCount(currentChat, "recipient"), 0);
+
+  // Receiver returns to the list and the sender sends again.
+  await send("message-2", "second");
+
+  currentChat = fake.chats.get("chat-1");
+  assert.equal(currentChat.incomingSeq.recipient, 2);
+  assert.equal(getConversationUnreadCount(currentChat, "recipient"), 1);
+  assert.equal(getConversationUnreadCount(currentChat, "sender"), 0);
+});
