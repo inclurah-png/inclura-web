@@ -523,3 +523,50 @@ test("a participant can still update shared chat fields when only the other part
     })
   );
 });
+
+test("a brand-new conversation accepts its first message transaction and sets the receiver sequence", async () => {
+  const chatId = "alice_bob";
+  const aliceDb = userDb("alice");
+  const chatRef = doc(aliceDb, "chats", chatId);
+
+  // Use the exact chat create payload from the Messages page.
+  await assertSucceeds(
+    setDoc(chatRef, {
+      participants: ["alice", "bob"],
+      participantNames: { alice: "Alice", bob: "Bob" },
+      participantProfiles: {
+        alice: { displayName: "Alice", photoURL: "" },
+        bob: { displayName: "Bob", photoURL: "" },
+      },
+      createdBy: "alice",
+      updatedAt: serverTimestamp(),
+      lastMessage: "",
+      lastSenderId: "",
+    })
+  );
+
+  const messageRef = doc(
+    collection(aliceDb, "chats", chatId, "messages"),
+    "first-message"
+  );
+  const batch = writeBatch(aliceDb);
+  batch.set(messageRef, messagePayload("alice", 1, "first"));
+  batch.update(chatRef, {
+    incomingSeq: { bob: 1 },
+    lastMessageId: messageRef.id,
+    lastSenderId: "alice",
+    updatedAt: serverTimestamp(),
+  });
+  await assertSucceeds(batch.commit());
+
+  const bobDb = userDb("bob");
+  const chatSnapshot = await getDoc(doc(bobDb, "chats", chatId));
+  assert.equal(chatSnapshot.data().incomingSeq.bob, 1);
+  assert.equal(chatSnapshot.data().lastMessageId, "first-message");
+
+  const messageSnapshot = await getDoc(
+    doc(bobDb, "chats", chatId, "messages", "first-message")
+  );
+  assert.equal(messageSnapshot.data().recipientSeq, 1);
+  assert.equal(messageSnapshot.data().text, "first");
+});
