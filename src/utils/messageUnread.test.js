@@ -7,6 +7,7 @@ import {
   shouldReusePendingSend,
   shouldReusePendingSendIdentity,
   buildMessageSendIdentity,
+  getAttachmentContentFingerprint,
   applyChatMessageSendTransaction,
   createReadOperationCoordinator,
   countLegacyUnreadMessages,
@@ -627,6 +628,7 @@ test("pending send identity reuses only the same logical message or attachment",
       fileType: "image/png",
       fileSize: 1200,
       lastModified: 111,
+      contentFingerprint: "content-photo",
     },
     {
       messageType: "video",
@@ -634,6 +636,7 @@ test("pending send identity reuses only the same logical message or attachment",
       fileType: "video/mp4",
       fileSize: 6400,
       lastModified: 222,
+      contentFingerprint: "content-clip",
     },
     {
       messageType: "file",
@@ -641,6 +644,7 @@ test("pending send identity reuses only the same logical message or attachment",
       fileType: "application/pdf",
       fileSize: 3400,
       lastModified: 333,
+      contentFingerprint: "content-report",
     },
     {
       messageType: "audio",
@@ -648,6 +652,7 @@ test("pending send identity reuses only the same logical message or attachment",
       fileType: "audio/webm",
       fileSize: 2200,
       lastModified: 444,
+      contentFingerprint: "content-voice",
     },
   ];
 
@@ -688,6 +693,109 @@ test("pending send identity reuses only the same logical message or attachment",
       ),
       false,
       `different ${testCase.messageType} content should not reuse identity`
+    );
+  }
+});
+
+test("attachment content fingerprint is stable for the same bytes and differs for new bytes", async () => {
+  const encoder = new TextEncoder();
+  const makeAttachment = (content) => ({
+    arrayBuffer: async () => encoder.encode(content).buffer,
+  });
+  const firstAttachment = makeAttachment("attachment-A");
+  const secondAttachment = makeAttachment("attachment-B");
+
+  const firstFingerprint =
+    await getAttachmentContentFingerprint(firstAttachment);
+  const retryFingerprint =
+    await getAttachmentContentFingerprint(firstAttachment);
+  const secondFingerprint =
+    await getAttachmentContentFingerprint(secondAttachment);
+
+  assert.match(firstFingerprint, /^[a-f0-9]{64}$/);
+  assert.equal(retryFingerprint, firstFingerprint);
+  assert.notEqual(secondFingerprint, firstFingerprint);
+});
+
+test("attachments with matching metadata but different contents do not reuse pending identity", async () => {
+  const encoder = new TextEncoder();
+  const makeAttachment = (content) => ({
+    arrayBuffer: async () => encoder.encode(content).buffer,
+  });
+  const firstAttachment = makeAttachment("attachment-A");
+  const secondAttachment = makeAttachment("attachment-B");
+  const firstFingerprint =
+    await getAttachmentContentFingerprint(firstAttachment);
+  const secondFingerprint =
+    await getAttachmentContentFingerprint(secondAttachment);
+  const retryFingerprint =
+    await getAttachmentContentFingerprint(firstAttachment);
+  const matchingFileSize =
+    encoder.encode("attachment-A").byteLength;
+  const messageRef = { id: "pending-message" };
+  const cases = [
+    {
+      messageType: "image",
+      fileName: "photo.png",
+      fileType: "image/png",
+      fileSize: matchingFileSize,
+      lastModified: 111,
+    },
+    {
+      messageType: "video",
+      fileName: "clip.mp4",
+      fileType: "video/mp4",
+      fileSize: matchingFileSize,
+      lastModified: 222,
+    },
+    {
+      messageType: "file",
+      fileName: "report.pdf",
+      fileType: "application/pdf",
+      fileSize: matchingFileSize,
+      lastModified: 333,
+    },
+    {
+      messageType: "audio",
+      fileName: "Voice message",
+      fileType: "audio/webm",
+      fileSize: matchingFileSize,
+      lastModified: 444,
+    },
+  ];
+
+  for (const testCase of cases) {
+    const firstIdentity = buildMessageSendIdentity({
+      chatId: "chat-1",
+      ...testCase,
+      contentFingerprint: firstFingerprint,
+    });
+    const pending = { ...firstIdentity, messageRef };
+
+    assert.equal(
+      shouldReusePendingSendIdentity(
+        pending,
+        buildMessageSendIdentity({
+          chatId: "chat-1",
+          ...testCase,
+          contentFingerprint: secondFingerprint,
+        })
+      ),
+      false,
+      `different ${testCase.messageType} bytes must not reuse identity`
+    );
+
+    assert.equal(
+      shouldReusePendingSendIdentity(
+        pending,
+        buildMessageSendIdentity({
+          chatId: "chat-1",
+          ...testCase,
+          contentFingerprint: retryFingerprint,
+        })
+      ),
+      true,
+      `same ${testCase.messageType} bytes must reuse identity`
     );
   }
 });

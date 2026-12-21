@@ -39,6 +39,7 @@ import {
 import {
   applyChatMessageSendTransaction,
   buildMessageSendIdentity,
+  getAttachmentContentFingerprint,
   shouldReusePendingSendIdentity,
 } from "../utils/messageUnread";
 
@@ -1798,6 +1799,11 @@ function ChatWindow({
         );
 
 
+      const contentFingerprint =
+        await getAttachmentContentFingerprint(
+          file
+        );
+
       const sendIdentity =
         buildMessageSendIdentity({
           chatId:
@@ -1812,6 +1818,7 @@ function ChatWindow({
             file.size,
           lastModified:
             file.lastModified,
+          contentFingerprint,
         });
 
       const messageRef =
@@ -1843,16 +1850,6 @@ function ChatWindow({
       await updateConversationPreview(
         selectedChat.id,
         "🖼️ Image"
-      );
-
-      await updateConversationPreview(
-        selectedChat.id,
-        "🎥 Video"
-      );
-
-      await updateConversationPreview(
-        selectedChat.id,
-        "📄 File"
       );
 
       clearPendingMessageRef(
@@ -1942,6 +1939,11 @@ function ChatWindow({
         );
 
 
+      const contentFingerprint =
+        await getAttachmentContentFingerprint(
+          file
+        );
+
       const sendIdentity =
         buildMessageSendIdentity({
           chatId:
@@ -1956,6 +1958,7 @@ function ChatWindow({
             file.size,
           lastModified:
             file.lastModified,
+          contentFingerprint,
         });
 
       const messageRef =
@@ -1981,6 +1984,11 @@ function ChatWindow({
           messageType:
             "video",
         }
+      );
+
+      await updateConversationPreview(
+        selectedChat.id,
+        "🎥 Video"
       );
 
       clearPendingMessageRef(
@@ -2097,6 +2105,11 @@ function ChatWindow({
         );
 
 
+      const contentFingerprint =
+        await getAttachmentContentFingerprint(
+          file
+        );
+
       const sendIdentity =
         buildMessageSendIdentity({
           chatId:
@@ -2111,6 +2124,7 @@ function ChatWindow({
             file.size,
           lastModified:
             file.lastModified,
+          contentFingerprint,
         });
 
       const messageRef =
@@ -2137,6 +2151,11 @@ function ChatWindow({
           messageType:
             "file",
         }
+      );
+
+      await updateConversationPreview(
+        selectedChat.id,
+        "📄 File"
       );
 
       clearPendingMessageRef(
@@ -2359,6 +2378,11 @@ function ChatWindow({
               );
 
 
+            const contentFingerprint =
+              await getAttachmentContentFingerprint(
+                audioBlob
+              );
+
             const sendIdentity =
               buildMessageSendIdentity({
                 chatId:
@@ -2373,6 +2397,7 @@ function ChatWindow({
                   audioBlob.size,
                 lastModified:
                   recordingContext.startedAt,
+                contentFingerprint,
               });
 
             const messageRef =

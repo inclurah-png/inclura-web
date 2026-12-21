@@ -167,6 +167,33 @@ export function shouldReusePendingSend(pending, chatId, messageText) {
   );
 }
 
+export async function getAttachmentContentFingerprint(attachment) {
+  const subtle = globalThis.crypto?.subtle;
+
+  if (!subtle || typeof subtle.digest !== "function") {
+    throw new Error("Attachment content hashing is not supported.");
+  }
+
+  let content;
+
+  if (typeof attachment?.arrayBuffer === "function") {
+    content = await attachment.arrayBuffer();
+  } else if (attachment instanceof ArrayBuffer) {
+    content = attachment;
+  } else {
+    throw new Error("Attachment content is required for send identity.");
+  }
+
+  const digest = await subtle.digest("SHA-256", content);
+  let fingerprint = "";
+
+  for (const byte of new Uint8Array(digest)) {
+    fingerprint += byte.toString(16).padStart(2, "0");
+  }
+
+  return fingerprint;
+}
+
 export function buildMessageSendIdentity({
   chatId,
   messageType = "text",
@@ -175,6 +202,7 @@ export function buildMessageSendIdentity({
   fileType = "",
   fileSize = 0,
   lastModified = 0,
+  contentFingerprint = "",
 } = {}) {
   if (!chatId) {
     return null;
@@ -195,16 +223,22 @@ export function buildMessageSendIdentity({
   }
 
   const attachment = {
+    contentFingerprint: String(contentFingerprint ?? ""),
     fileName: String(fileName ?? ""),
     fileType: String(fileType ?? ""),
     fileSize: Number(fileSize) || 0,
     lastModified: Number(lastModified) || 0,
   };
 
+  if (!attachment.contentFingerprint) {
+    throw new Error("Attachment content fingerprint is required.");
+  }
+
   return {
     key: [
       chatId,
       normalizedType,
+      attachment.contentFingerprint,
       attachment.fileName,
       attachment.fileType,
       attachment.fileSize,
