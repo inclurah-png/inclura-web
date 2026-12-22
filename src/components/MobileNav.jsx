@@ -1,91 +1,97 @@
-import React, { useState } from "react";
-import { Icon } from "./Icon";
-import { LanguageSelector } from "./LanguageSelector";
-import DashboardSidebar from "./DashboardSidebar";
+import { useNavigate, useLocation } from "react-router-dom";
+import { useTranslation } from "react-i18next";
+import { Home, Clapperboard, Plus, MessageCircle, UserRound } from "lucide-react";
 
-export default function MobileNav({ unreadMessageCount }) {
-  const [sidebarOpen, setSidebarOpen] = useState(false);
-  const visibleUnreadMessageCount = Math.max(0, Number(unreadMessageCount) || 0);
+function MobileNav({ unreadMessageCount = 0 }) {
+  const navigate = useNavigate();
+  const location = useLocation();
+  const { t } = useTranslation();
+
+  const items = [
+    { id: "dashboard", label: t("dashboard"), path: "/profile", Icon: Home, color: "#38bdf8" },
+    { id: "reels", label: t("reels"), path: "/reels-system", Icon: Clapperboard, color: "#f472b6" },
+    { id: "create-reel", label: t("createReelNav"), path: "/create-reel", Icon: Plus, color: "#4ade80" },
+    { id: "messages", label: t("messages"), path: "/messages", Icon: MessageCircle, color: "#a78bfa" },
+    { id: "profile", label: t("profile"), path: "/profile", Icon: UserRound, color: "#fbbf24" },
+  ];
 
   return (
-    <>
-      <button
-        className="inclura-mobile-menu-button"
-        onClick={() => setSidebarOpen((open) => !open)}
-        aria-label={sidebarOpen ? "closeNavigationMenu" : "openNavigationMenu"}
-        aria-expanded={sidebarOpen}
-        aria-controls="inclura-mobile-navigation"
-        style={{
-          display: "none",
-          position: "fixed",
-          top: "16px",
-          left: "16px",
-          zIndex: 1001,
-          border: "none",
-          borderRadius: "10px",
-          background: "#0f766e",
-          color: "#fff",
-          padding: "10px 12px",
-          fontSize: "22px",
-          cursor: "pointer",
-        }}
-      >
-        <Icon name={sidebarOpen ? "close" : "menu"} size={22} />
-      </button>
+    <nav
+      aria-label={t("mobileNavigation")}
+      className="inclura-mobile-bottom-nav"
+      style={{
+        position: "fixed",
+        bottom: 0,
+        left: 0,
+        width: "100%",
+        boxSizing: "border-box",
+        background: "#020617",
+        borderTop: "1px solid #1e293b",
+        display: "flex",
+        justifyContent: "space-around",
+        padding: "8px 4px calc(8px + env(safe-area-inset-bottom))",
+        zIndex: 999,
+      }}
+    >
+      {items.map(({ id, label, path, Icon, color }) => {
+        const active = path === "/"
+          ? location.pathname === "/"
+          : location.pathname === path || location.pathname.startsWith(path + "/");
 
-      <div
-        className="inclura-dashboard-shell"
-        style={{
-          display: "flex",
-          alignItems: "flex-start",
-          gap: "16px",
-          padding: "16px",
-          background: "#020617",
-          minHeight: "100vh",
-          position: "relative",
-          boxSizing: "border-box",
-        }}
-      >
-        <div
-          id="inclura-mobile-navigation"
-          className={sidebarOpen ? "inclura-mobile-sidebar open inclura-dashboard-sidebar-slot" : "inclura-mobile-sidebar inclura-dashboard-sidebar-slot"}
-        >
-          <DashboardSidebar
-            mobileOpen={sidebarOpen}
-            unreadMessageCount={visibleUnreadMessageCount}
-          />
-        </div>
-
-        <div
-          className="inclura-dashboard-main"
-          style={{
-            flex: "1 1 0%",
-            width: "auto",
-            maxWidth: "none",
-            minWidth: 0,
-            position: "relative",
-            zIndex: 2,
-          }}
-        >
-          <div
+        return (
+          <button
+            key={id}
+            type="button"
+            aria-label={id === "messages" && unreadMessageCount > 0 ? `${label} — ${t("messagesUnreadCount", { count: unreadMessageCount })}` : label}
+            aria-current={active ? "page" : undefined}
+            title={id === "messages" && unreadMessageCount > 0 ? `${label} — ${t("messagesUnreadCount", { count: unreadMessageCount })}` : label}
+            onClick={() => navigate(path)}
             style={{
-              display: "flex",
-              justifyContent: "space-between",
-              alignItems: "center",
-              marginBottom: "20px",
               position: "relative",
-              zIndex: 3,
+              minWidth: 48,
+              minHeight: 48,
+              display: "grid",
+              placeItems: "center",
+              gap: 2,
+              padding: "5px 10px",
+              background: "transparent",
+              border: "none",
+              borderRadius: 10,
+              color: active ? "#d4af37" : color,
+              cursor: "pointer",
             }}
           >
-            <LanguageSelector onLanguageChange={savePreferredLanguage} />
-          </div>
-
-          <div className="inclura-dashboard-content" style={{ position: "relative", zIndex: 3, width: "100%", minWidth: 0 }}>
-            {children}
-          </div>
-        </div>
-      </div>
-      <MobileNav unreadMessageCount={visibleUnreadMessageCount} />
-    </>
+            <Icon size={22} aria-hidden="true" />
+            <span style={{ fontSize: 10, lineHeight: 1.2, color: active ? "#d4af37" : "#cbd5e1" }}>{label}</span>
+            {id === "messages" && unreadMessageCount > 0 && (
+              <span
+                aria-hidden="true"
+                style={{
+                  position: "absolute",
+                  top: "2px",
+                  right: "4px",
+                  background: "#ef4444",
+                  color: "#ffffff",
+                  borderRadius: "999px",
+                  minWidth: "20px",
+                  height: "20px",
+                  display: "inline-flex",
+                  alignItems: "center",
+                  justifyContent: "center",
+                  padding: "0 4px",
+                  boxSizing: "border-box",
+                  fontSize: "11px",
+                  fontWeight: 700,
+                }}
+              >
+                {unreadMessageCount}
+              </span>
+            )}
+          </button>
+        );
+      })}
+    </nav>
   );
 }
+
+export default MobileNav;
