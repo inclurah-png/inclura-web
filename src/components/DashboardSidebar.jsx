@@ -11,7 +11,7 @@ import { signOut } from "firebase/auth";
 import Logo from "./Logo";
 import Icon from "./Icon";
 
-function DashboardSidebar({ mobileOpen = false }) {
+function DashboardSidebar({ mobileOpen = false, unreadMessageCount = 0 }) {
   const navigate = useNavigate();
   const { t } = useTranslation();
   const { user } = useAuth();
@@ -139,12 +139,36 @@ const isAdmin = role === "admin";
 
       <button
         type="button"
-        aria-label={t("messages")}
-        title={t("messages")}
+        aria-label={unreadMessageCount > 0 ? `${t("messages")} — ${t("messagesUnreadCount", { count: unreadMessageCount })}` : t("messages")}
+        title={unreadMessageCount > 0 ? `${t("messages")} — ${t("messagesUnreadCount", { count: unreadMessageCount })}` : t("messages")}
         onClick={() => navigate("/messages")}
-        style={{ ...itemStyle, width: "100%", border: "none", textAlign: "left", font: "inherit" }}
+        style={{ ...itemStyle, width: "100%", border: "none", textAlign: "left", font: "inherit", position: "relative" }}
       >
         <><Icon name="message" /> {t("messages")}</>
+        {unreadMessageCount > 0 && (
+          <span
+            aria-hidden="true"
+            style={{
+              position: "absolute",
+              top: "4px",
+              right: "8px",
+              background: "#ef4444",
+              color: "#ffffff",
+              borderRadius: "999px",
+              minWidth: "22px",
+              height: "22px",
+              display: "inline-flex",
+              alignItems: "center",
+              justifyContent: "center",
+              padding: "0 5px",
+              boxSizing: "border-box",
+              fontSize: "12px",
+              fontWeight: 700,
+            }}
+          >
+            {unreadMessageCount}
+          </span>
+        )}
       </button>
 
       <button
