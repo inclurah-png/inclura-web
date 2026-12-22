@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 
 import {
   getConversationUnreadCount,
+  getTotalUnreadCount,
   getMaxIncomingRecipientSeq,
   shouldReusePendingSend,
   shouldReusePendingSendIdentity,
@@ -99,6 +100,26 @@ test("never returns a negative unread count", () => {
 test("ignores missing fields", () => {
   assert.equal(getConversationUnreadCount({}, "b"), 0);
   assert.equal(getConversationUnreadCount(null, "b"), 0);
+});
+
+test("totals each recipient's unread count across conversations", () => {
+  const chats = [
+    {
+      incomingSeq: { alice: 4, bob: 3 },
+      readSeq: { alice: 4, bob: 1 },
+      legacyUnreadCount: { alice: 0, bob: 0 },
+    },
+    {
+      incomingSeq: { alice: 2, bob: 5 },
+      readSeq: { alice: 2, bob: 5 },
+      legacyUnreadCount: { alice: 0, bob: 2 },
+    },
+  ];
+
+  assert.equal(getTotalUnreadCount(chats, "bob"), 4);
+  assert.equal(getTotalUnreadCount(chats, "alice"), 0);
+  assert.equal(getTotalUnreadCount(chats, null), 0);
+  assert.equal(getTotalUnreadCount(null, "bob"), 0);
 });
 
 test("counts legacy messages after the boundary using readBy and status", () => {
