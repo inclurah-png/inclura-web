@@ -1,2 +1,9 @@
 node_modules
 venv/
+.env
+.env.*
+!.env.example
+dist/
+*.bundle
+firebase-debug.log
+firestore-debug.log
