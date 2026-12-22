@@ -506,6 +506,18 @@ export function getConversationUnreadCount(chat, userId) {
   return Math.max(0, legacy + incoming - read);
 }
 
+export function getTotalUnreadCount(chats, userId) {
+  if (!Array.isArray(chats) || !userId) {
+    return 0;
+  }
+
+  return chats.reduce(
+    (total, chat) =>
+      total + getConversationUnreadCount(chat, userId),
+    0
+  );
+}
+
 export function countLegacyUnreadMessages(messages, userId, options = {}) {
   if (!Array.isArray(messages) || !userId) {
     return 0;
