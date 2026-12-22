@@ -17,7 +17,12 @@ import {
   updateDoc,
   writeBatch,
   deleteField,
+  runTransaction,
 } from "firebase/firestore";
+import {
+  applyChatMessageSendTransaction,
+  getConversationUnreadCount,
+} from "../../src/utils/messageUnread.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const rules = readFileSync(resolve(here, "../../firestore.rules"), "utf8");
@@ -522,6 +527,59 @@ test("a participant can still update shared chat fields when only the other part
       updatedAt: serverTimestamp(),
     })
   );
+});
+
+test("the application send transaction increments only the recipient unread count without duplicating on retry", async () => {
+  const chatId = "stage2b-app-send-transaction";
+  await seedChat(chatId);
+
+  const aliceDb = userDb("alice");
+  const chatRef = doc(aliceDb, "chats", chatId);
+  const messageRef = doc(
+    collection(aliceDb, "chats", chatId, "messages"),
+    "app-message-1"
+  );
+
+  const send = () =>
+    runTransaction(aliceDb, (transaction) =>
+      applyChatMessageSendTransaction({
+        transaction,
+        chatRef,
+        messageRef,
+        messageData: {
+          text: "hello from the app transaction",
+          messageType: "text",
+        },
+        senderId: "alice",
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      })
+    );
+
+  const firstResult = await send();
+  assert.equal(firstResult.committed, true);
+  assert.equal(firstResult.recipientSeq, 1);
+
+  const bobDb = userDb("bob");
+  const chatSnapshot = await getDoc(doc(bobDb, "chats", chatId));
+  const chatData = chatSnapshot.data();
+  assert.equal(chatData.incomingSeq.bob, 1);
+  assert.equal(chatData.incomingSeq.alice, 0);
+  assert.equal(getConversationUnreadCount(chatData, "bob"), 1);
+  assert.equal(getConversationUnreadCount(chatData, "alice"), 0);
+
+  const messageSnapshot = await getDoc(
+    doc(bobDb, "chats", chatId, "messages", "app-message-1")
+  );
+  assert.equal(messageSnapshot.data().recipientSeq, 1);
+
+  const retryResult = await send();
+  assert.equal(retryResult.committed, false);
+  assert.equal(retryResult.duplicate, true);
+
+  const retriedChat = await getDoc(doc(bobDb, "chats", chatId));
+  assert.equal(retriedChat.data().incomingSeq.bob, 1);
+  assert.equal(getConversationUnreadCount(retriedChat.data(), "bob"), 1);
 });
 
 test("a brand-new conversation accepts its first message transaction and sets the receiver sequence", async () => {
