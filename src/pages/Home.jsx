@@ -241,7 +241,7 @@ function Home() {
           <Link to="/terms" style={{ color: "#5eead4", minHeight: "44px", display: "inline-flex", alignItems: "center" }}>Terms and Conditions</Link>
           <Link to="/contact" style={{ color: "#5eead4", minHeight: "44px", display: "inline-flex", alignItems: "center" }}>Contact Inclura</Link>
         </nav>
-        © 2026 Inclura. {t("footerText")}
+        © 2026 Inclura.
       </footer>
     </div>
   );
