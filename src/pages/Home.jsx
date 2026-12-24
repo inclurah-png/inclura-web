@@ -145,7 +145,7 @@ function Home() {
                 color: "white",
               }}
             >
-              Try camera preview and passkeys
+              {t("tryCameraPasskeys")}
             </Link>
 
             <Link
@@ -165,7 +165,7 @@ function Home() {
         {/* FEATURES */}
 
         <section
-          aria-label={t("features", { defaultValue: "Features" })}
+          aria-label={t("features")}
           style={{
             padding: "20px 24px 80px",
             maxWidth: "1200px",
@@ -235,11 +235,11 @@ function Home() {
         }}
       >
         <nav aria-label="Legal and business information" style={{ display: "flex", justifyContent: "center", flexWrap: "wrap", gap: "8px 20px", marginBottom: "16px" }}>
-          <Link to="/about" style={{ color: "#5eead4", minHeight: "44px", display: "inline-flex", alignItems: "center" }}>About Inclura</Link>
-          <Link to="/refund-policy" style={{ color: "#5eead4", minHeight: "44px", display: "inline-flex", alignItems: "center" }}>Refund Policy</Link>
-          <Link to="/privacy-policy" style={{ color: "#5eead4", minHeight: "44px", display: "inline-flex", alignItems: "center" }}>Privacy Policy</Link>
-          <Link to="/terms" style={{ color: "#5eead4", minHeight: "44px", display: "inline-flex", alignItems: "center" }}>Terms and Conditions</Link>
-          <Link to="/contact" style={{ color: "#5eead4", minHeight: "44px", display: "inline-flex", alignItems: "center" }}>Contact Inclura</Link>
+          <Link to="/about" style={{ color: "#5eead4", minHeight: "44px", display: "inline-flex", alignItems: "center" }}>{t("public.aboutInclura")}</Link>
+          <Link to="/refund-policy" style={{ color: "#5eead4", minHeight: "44px", display: "inline-flex", alignItems: "center" }}>{t("public.refundPolicy")}</Link>
+          <Link to="/privacy-policy" style={{ color: "#5eead4", minHeight: "44px", display: "inline-flex", alignItems: "center" }}>{t("public.privacyPolicy")}</Link>
+          <Link to="/terms" style={{ color: "#5eead4", minHeight: "44px", display: "inline-flex", alignItems: "center" }}>{t("public.termsAndConditions")}</Link>
+          <Link to="/contact" style={{ color: "#5eead4", minHeight: "44px", display: "inline-flex", alignItems: "center" }}>{t("public.contactInclura")}</Link>
         </nav>
         © 2026 Inclura.
       </footer>
