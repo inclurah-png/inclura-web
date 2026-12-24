@@ -4,25 +4,9 @@ import { useTranslation } from "react-i18next";
 import LanguageSelector from "./LanguageSelector";
 import { SUPPORTED_LANGUAGES } from "../config/languages";
 
-const englishNotice = "The legal text on this page is currently in English. A verified translation is not yet available.";
-const notices = {
-  en: englishNotice,
-  fr: "Le texte juridique de cette page est actuellement en anglais. Une traduction vérifiée n’est pas encore disponible.",
-  yo: "Ọ̀rọ̀ òfin ojú-ewé yìí wà ní èdè Gẹ̀ẹ́sì lọ́wọ́lọ́wọ́. Ìtumọ̀ tí a ti fìdí rẹ̀ múlẹ̀ kò tíì sí.",
-  ig: "Ederede iwu na ibe a dị ugbu a n'asụsụ Bekee. Nsụgharị a kwadoro adịghị ugbu a.",
-  ha: "Rubutun doka a shafin nan yana cikin Turanci a yanzu. Har yanzu babu ingantacciyar fassara.",
-  sw: "Maandishi ya kisheria kwenye ukurasa huu kwa sasa yako kwa Kiingereza. Tafsiri iliyothibitishwa bado haipatikani.",
-  pt: "O texto jurídico desta página está atualmente em inglês. Ainda não há uma tradução verificada disponível.",
-  es: "El texto legal de esta página está actualmente en inglés. Todavía no hay una traducción verificada disponible.",
-  ar: "النص القانوني في هذه الصفحة متاح حاليًا باللغة الإنجليزية. لم تتوفر ترجمة موثقة بعد.",
-  zh: "本页面的法律文本目前为英文。经过核实的译文尚未提供。",
-  pcm: "Di legal text for dis page dey for English now. Dem never ready verified translation yet.",
-  am: "በዚህ ገጽ ላይ ያለው የሕግ ጽሑፍ አሁን በእንግሊዝኛ ነው። የተረጋገጠ ትርጉም ገና አልቀረበም።",
-  zu: "Umbhalo wezomthetho kuleli khasi okwamanje ungowesiNgisi. Ukuhumusha okuqinisekisiwe akukatholakali."
-};
 
 export default function PublicInfoPageShell({ children }) {
-  const { i18n } = useTranslation();
+  const { i18n, t } = useTranslation();
   const language = (i18n.resolvedLanguage || i18n.language || "en").split("-")[0];
   const direction = SUPPORTED_LANGUAGES.find((item) => item.code === language)?.direction || "ltr";
 
@@ -63,11 +47,11 @@ export default function PublicInfoPageShell({ children }) {
         onFocus={(event) => { event.currentTarget.style.insetInlineStart = "8px"; }}
         onBlur={(event) => { event.currentTarget.style.insetInlineStart = "-10000px"; }}
       >
-        Skip to page content
+        {t("public.skipToContent")}
       </a>
       <div style={{ maxWidth: "900px", margin: "0 auto" }}>
         <header
-          aria-label="Page controls"
+          aria-label={t("public.pageControls")}
           style={{
             display: "flex",
             alignItems: "center",
@@ -78,7 +62,7 @@ export default function PublicInfoPageShell({ children }) {
           }}
         >
           <Link to="/" style={{ color: "#5eead4", minHeight: "44px", display: "inline-flex", alignItems: "center" }}>
-            Inclura home
+            {t("public.incluraHome")}
           </Link>
           <LanguageSelector />
         </header>
@@ -94,7 +78,7 @@ export default function PublicInfoPageShell({ children }) {
             color: "#f8fafc",
           }}
         >
-          {notices[language] || englishNotice}
+          {t("public.translationNotice")}
         </aside>
         <article
           id="public-info-article"
