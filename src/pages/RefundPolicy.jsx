@@ -1,11 +1,12 @@
 import { Link } from "react-router-dom";
+import PublicInfoPageShell from "../components/PublicInfoPageShell";
 
 const shell = { minHeight: "100vh", background: "#020617", color: "#f8fafc", padding: "32px 20px", fontFamily: "Arial, sans-serif" };
 const panel = { maxWidth: "900px", margin: "0 auto", background: "#0f172a", border: "1px solid #334155", borderRadius: "18px", padding: "clamp(20px, 4vw, 36px)", lineHeight: 1.75, color: "#cbd5e1" };
 const heading = { color: "#fff", marginTop: "26px" };
 
 export default function RefundPolicy() {
-  return <main style={shell}><article style={panel}>
+  return <PublicInfoPageShell>
     <p><Link to="/" style={{ color: "#5eead4" }}>Inclura home</Link></p>
     <h1 style={{ color: "#fff" }}>Refund Policy</h1>
     <p><strong>Effective date: 24 December 2026</strong></p>
@@ -29,5 +30,5 @@ export default function RefundPolicy() {
     <h2 style={heading}>9. Consumer rights and contact</h2>
     <p>This policy does not restrict statutory consumer rights or access to any regulator, payment provider or other lawful dispute-resolution route. Questions may be sent to <a href="mailto:inclurah@gmail.com" style={{ color: "#5eead4" }}>inclurah@gmail.com</a>.</p>
     <p><Link to="/terms" style={{ color: "#5eead4" }}>Terms and Conditions</Link> · <Link to="/privacy-policy" style={{ color: "#5eead4" }}>Privacy Policy</Link> · <Link to="/contact" style={{ color: "#5eead4" }}>Contact Inclura</Link></p>
-  </article></main>;
+  </PublicInfoPageShell>;
 }
