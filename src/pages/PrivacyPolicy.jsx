@@ -1,4 +1,5 @@
 import { Link } from "react-router-dom";
+import PublicInfoPageShell from "../components/PublicInfoPageShell";
 
 const shell = { minHeight: "100vh", background: "#020617", color: "#f8fafc", padding: "32px 20px", fontFamily: "Arial, sans-serif" };
 const panel = { maxWidth: "900px", margin: "0 auto", background: "#0f172a", border: "1px solid #334155", borderRadius: "18px", padding: "clamp(20px, 4vw, 36px)", lineHeight: 1.75, color: "#cbd5e1" };
@@ -6,7 +7,7 @@ const heading = { color: "#fff", marginTop: "26px" };
 const contact = <a href="mailto:inclurah@gmail.com" style={{ color: "#5eead4" }}>inclurah@gmail.com</a>;
 
 export default function PrivacyPolicy() {
-  return <main style={shell}><article style={panel}>
+  return <PublicInfoPageShell>
     <p><Link to="/" style={{ color: "#5eead4" }}>Inclura home</Link></p>
     <h1 style={{ color: "#fff" }}>Privacy Policy</h1>
     <p><strong>Effective date: 24 December 2026</strong></p>
@@ -40,5 +41,5 @@ export default function PrivacyPolicy() {
     <h2 style={heading}>14. Changes and contact</h2>
     <p>We may update this policy when our services or legal obligations change. The current version will be published on this page with its effective date. Questions and privacy requests can be sent to {contact}.</p>
     <p><Link to="/terms" style={{ color: "#5eead4" }}>Terms and Conditions</Link> · <Link to="/refund-policy" style={{ color: "#5eead4" }}>Refund Policy</Link> · <Link to="/contact" style={{ color: "#5eead4" }}>Contact Inclura</Link></p>
-  </article></main>;
+  </PublicInfoPageShell>;
 }
