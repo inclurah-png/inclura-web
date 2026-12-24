@@ -1,10 +1,11 @@
 import { Link } from "react-router-dom";
+import PublicInfoPageShell from "../components/PublicInfoPageShell";
 
 const shell = { minHeight: "100vh", background: "#020617", color: "#f8fafc", padding: "32px 20px", fontFamily: "Arial, sans-serif" };
 const panel = { maxWidth: "900px", margin: "0 auto", background: "#0f172a", border: "1px solid #334155", borderRadius: "18px", padding: "clamp(20px, 4vw, 36px)", lineHeight: 1.8, color: "#cbd5e1" };
 
 export default function ContactInclura() {
-  return <main style={shell}><article style={panel}>
+  return <PublicInfoPageShell>
     <p><Link to="/" style={{ color: "#5eead4" }}>Inclura home</Link></p>
     <h1 style={{ color: "#fff" }}>Contact Inclura</h1>
     <p>For business enquiries, account assistance, privacy requests, advertising support and complaints, contact Inclura using the details below.</p>
@@ -19,5 +20,5 @@ export default function ContactInclura() {
     <p><Link to="/refund-policy" style={{ color: "#5eead4" }}>Refund Policy</Link></p>
     <p><Link to="/privacy-policy" style={{ color: "#5eead4" }}>Privacy Policy</Link></p>
     <p><Link to="/terms" style={{ color: "#5eead4" }}>Terms and Conditions</Link></p>
-  </article></main>;
+  </PublicInfoPageShell>;
 }
