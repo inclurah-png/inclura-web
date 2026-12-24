@@ -29,7 +29,8 @@
     "vite": "6.4.6"
   },
   "overrides": {
-    "axios": "1.21.1",
-    "@grpc/grpc-js": "1.14.7"
+    "axios": "1.22.0",
+    "@grpc/grpc-js": "1.14.7",
+    "parse5": "8.1.1"
   }
 }

@@ -226,16 +226,21 @@ function Home() {
       </main>
 
       {/* FOOTER */}
-
       <footer
         style={{
-          borderTop:
-            "1px solid rgba(255,255,255,0.08)",
-          padding: "30px",
+          borderTop: "1px solid rgba(255,255,255,0.08)",
+          padding: "24px",
           textAlign: "center",
           color: "#94a3b8",
         }}
       >
+        <nav aria-label="Legal and business information" style={{ display: "flex", justifyContent: "center", flexWrap: "wrap", gap: "8px 20px", marginBottom: "16px" }}>
+          <Link to="/about" style={{ color: "#5eead4", minHeight: "44px", display: "inline-flex", alignItems: "center" }}>About Inclura</Link>
+          <Link to="/refund-policy" style={{ color: "#5eead4", minHeight: "44px", display: "inline-flex", alignItems: "center" }}>Refund Policy</Link>
+          <Link to="/privacy-policy" style={{ color: "#5eead4", minHeight: "44px", display: "inline-flex", alignItems: "center" }}>Privacy Policy</Link>
+          <Link to="/terms" style={{ color: "#5eead4", minHeight: "44px", display: "inline-flex", alignItems: "center" }}>Terms and Conditions</Link>
+          <Link to="/contact" style={{ color: "#5eead4", minHeight: "44px", display: "inline-flex", alignItems: "center" }}>Contact Inclura</Link>
+        </nav>
         © 2026 Inclura. {t("footerText")}
       </footer>
     </div>

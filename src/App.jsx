@@ -25,6 +25,10 @@ import AccessibilityButton from "./components/AccessibilityButton";
 
 const Home = lazy(() => import("./pages/Home"));
 const AboutInclura = lazy(() => import("./pages/AboutInclura"));
+const RefundPolicy = lazy(() => import("./pages/RefundPolicy"));
+const PrivacyPolicy = lazy(() => import("./pages/PrivacyPolicy"));
+const TermsAndConditions = lazy(() => import("./pages/TermsAndConditions"));
+const ContactInclura = lazy(() => import("./pages/ContactInclura"));
 const CommunityAlerts = lazy(() => import("./pages/CommunityAlerts"));
 const Login = lazy(() => import("./pages/Login"));
 const Signup = lazy(() => import("./pages/Signup"));
@@ -288,6 +292,10 @@ function App() {
         path="/about"
         element={<AboutInclura />}
       />
+      <Route path="/refund-policy" element={<RefundPolicy />} />
+      <Route path="/privacy-policy" element={<PrivacyPolicy />} />
+      <Route path="/terms" element={<TermsAndConditions />} />
+      <Route path="/contact" element={<ContactInclura />} />
 
       <Route
         path="/login"
