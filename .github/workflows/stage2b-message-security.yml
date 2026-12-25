@@ -1,0 +1,52 @@
+name: Stage 2B messaging Firestore security rules
+
+on:
+  pull_request:
+    paths:
+      - "firestore.rules"
+      - "firebase.json"
+      - "firestore.indexes.json"
+      - "src/pages/Messages.jsx"
+      - "src/components/ChatWindow.jsx"
+      - "src/components/ChatList.jsx"
+      - "src/utils/messageUnread.js"
+      - "src/utils/messageUnread.test.js"
+      - "src/utils/legacyRefreshConcurrency.test.js"
+      - "backend/test/messagesStage2BRules.rules.test.js"
+      - ".github/workflows/stage2b-message-security.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  firestore-message-rules:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Install frontend dependencies and Firestore rules test helper
+        run: |
+          npm ci
+          npm install --no-save --package-lock=false @firebase/rules-unit-testing@6.0.0
+
+      - name: Run Stage 2B local message tests
+        run: |
+          node --test src/utils/messageUnread.test.js src/utils/legacyRefreshConcurrency.test.js
+
+      - name: Set up Java for Firestore emulator
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 25
+
+      - name: Run Stage 2B message security-rule tests
+        run: |
+          npx --yes firebase-tools@16.0.1 emulators:exec --only firestore --project demo-inclura-stage2b-messages "node --test backend/test/messagesStage2BRules.rules.test.js"

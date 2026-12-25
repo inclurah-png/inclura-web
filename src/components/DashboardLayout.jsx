@@ -7,11 +7,17 @@ import Icon from "./Icon";
 import { db } from "../firebase";
 import { doc, updateDoc } from "firebase/firestore";
 import { useAuth } from "../context/AuthContext";
+import useUnreadMessageCount from "../hooks/useUnreadMessageCount";
 
 function DashboardLayout({ children }) {
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const { user } = useAuth();
   const { t } = useTranslation();
+  const {
+    unreadMessageCount,
+    error: unreadError,
+  } = useUnreadMessageCount(user?.uid || null);
+  const visibleUnreadMessageCount = unreadError ? 0 : unreadMessageCount;
 
   async function savePreferredLanguage(languageCode) {
     if (!user) return;
@@ -92,7 +98,10 @@ function DashboardLayout({ children }) {
           id="inclura-mobile-navigation"
           className={sidebarOpen ? "inclura-mobile-sidebar open inclura-dashboard-sidebar-slot" : "inclura-mobile-sidebar inclura-dashboard-sidebar-slot"}
         >
-          <DashboardSidebar mobileOpen={sidebarOpen} />
+          <DashboardSidebar
+            mobileOpen={sidebarOpen}
+            unreadMessageCount={visibleUnreadMessageCount}
+          />
         </div>
 
         <div
@@ -124,7 +133,7 @@ function DashboardLayout({ children }) {
           </div>
         </div>
       </div>
-      <MobileNav />
+      <MobileNav unreadMessageCount={visibleUnreadMessageCount} />
     </>
   );
 }

@@ -1,5 +1,6 @@
 import React from "react";
 import { useTranslation } from "react-i18next";
+import { getConversationUnreadCount } from "../utils/messageUnread";
 
 function ChatList({ chats = [], selectedChat, setSelectedChat, currentUserId }) {
   const { t } = useTranslation();
@@ -13,6 +14,7 @@ function ChatList({ chats = [], selectedChat, setSelectedChat, currentUserId }) 
     return chat.participantProfiles?.[otherUserId] || {};
   };
   const getInitials = (name) => String(name || "I").trim().split(/\s+/).slice(0, 2).map((part) => part[0]?.toUpperCase() || "").join("");
+  const getUnreadCount = (chat, userId) => getConversationUnreadCount(chat, userId);
 
   return (
     <div style={{ width: "100%", boxSizing: "border-box", borderRight: "1px solid #1e293b", overflowY: "auto" }} role="navigation" aria-label={t("messagesYourConversations")}>
@@ -37,7 +39,7 @@ function ChatList({ chats = [], selectedChat, setSelectedChat, currentUserId }) 
         {chats.length === 0 ? (
           <div role="status" style={{ padding: "20px", color: "#94a3b8", textAlign: "center" }}>{t("messagesEmptyState")}</div>
         ) : chats.map((chat) => {
-          const isSelected = selectedChat?.id === chat.id, unreadCount = Number(chat.unreadCount) || 0, name = getChatName(chat), profile = getChatProfile(chat);
+          const isSelected = selectedChat?.id === chat.id, unreadCount = getUnreadCount(chat, currentUserId), name = getChatName(chat), profile = getChatProfile(chat);
           return (
             <button type="button" key={chat.id} onClick={() => setSelectedChat(chat)} aria-current={isSelected ? "true" : undefined} aria-label={unreadCount > 0 ? t("messagesUnreadCount", { count: unreadCount }) + ": " + name : name} style={{ display: "flex", alignItems: "center", gap: "12px", width: "100%", border: 0, borderBottom: "1px solid #172033", font: "inherit", color: "inherit", textAlign: "left", padding: "14px 16px", cursor: "pointer", background: isSelected ? "#1e293b" : "transparent" }}>
               {profile.photoURL ? <img src={profile.photoURL} alt="" loading="lazy" style={{ width: "42px", height: "42px", borderRadius: "50%", objectFit: "cover", flexShrink: 0 }} /> : <span aria-hidden="true" style={{ width: "42px", height: "42px", borderRadius: "50%", display: "grid", placeItems: "center", background: "#1e3a5f", color: "#bae6fd", fontWeight: 800, flexShrink: 0 }}>{getInitials(name)}</span>}

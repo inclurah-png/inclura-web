@@ -2,7 +2,7 @@ import { useNavigate, useLocation } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { Home, Clapperboard, Plus, MessageCircle, UserRound } from "lucide-react";
 
-function MobileNav() {
+function MobileNav({ unreadMessageCount = 0 }) {
   const navigate = useNavigate();
   const location = useLocation();
   const { t } = useTranslation();
@@ -42,11 +42,12 @@ function MobileNav() {
           <button
             key={id}
             type="button"
-            aria-label={label}
+            aria-label={id === "messages" && unreadMessageCount > 0 ? `${label} — ${t("messagesUnreadCount", { count: unreadMessageCount })}` : label}
             aria-current={active ? "page" : undefined}
-            title={label}
+            title={id === "messages" && unreadMessageCount > 0 ? `${label} — ${t("messagesUnreadCount", { count: unreadMessageCount })}` : label}
             onClick={() => navigate(path)}
             style={{
+              position: "relative",
               minWidth: 48,
               minHeight: 48,
               display: "grid",
@@ -62,6 +63,30 @@ function MobileNav() {
           >
             <Icon size={22} aria-hidden="true" />
             <span style={{ fontSize: 10, lineHeight: 1.2, color: active ? "#d4af37" : "#cbd5e1" }}>{label}</span>
+            {id === "messages" && unreadMessageCount > 0 && (
+              <span
+                aria-hidden="true"
+                style={{
+                  position: "absolute",
+                  top: "2px",
+                  right: "4px",
+                  background: "#ef4444",
+                  color: "#ffffff",
+                  borderRadius: "999px",
+                  minWidth: "20px",
+                  height: "20px",
+                  display: "inline-flex",
+                  alignItems: "center",
+                  justifyContent: "center",
+                  padding: "0 4px",
+                  boxSizing: "border-box",
+                  fontSize: "11px",
+                  fontWeight: 700,
+                }}
+              >
+                {unreadMessageCount}
+              </span>
+            )}
           </button>
         );
       })}
