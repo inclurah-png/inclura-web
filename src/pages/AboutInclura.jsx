@@ -1,30 +1,24 @@
 import { Link } from "react-router-dom";
-import Logo from "../components/Logo";
+import { useTranslation } from "react-i18next";
+import PublicInfoPageShell from "../components/PublicInfoPageShell";
 
 function AboutInclura() {
+  const { t } = useTranslation();
   return (
-    <main style={{ minHeight: "100vh", background: "#020617", color: "white", padding: "32px 24px", fontFamily: "Arial, sans-serif" }}>
-      <div style={{ maxWidth: "900px", margin: "0 auto" }}>
-        <Logo />
-        <section style={{ marginTop: "48px", background: "#0f172a", border: "1px solid #334155", borderRadius: "20px", padding: "28px" }}>
-          <h1>About Inclura</h1>
-          <p style={{ color: "#cbd5e1", lineHeight: 1.8 }}>
-            Inclura brings accessibility, opportunity, communication, safety, verified identity,
-            and community services together in one connected environment.
-          </p>
-          <div style={{ display: "grid", gap: "12px", marginTop: "24px" }}>
-            <p>♿ Accessibility and inclusive participation</p>
-            <p>💼 Opportunities, jobs, care and mentorship</p>
-            <p>🛒 Marketplace and digital services</p>
-            <p>🚨 Safety and SOS support with IFSE integration</p>
-            <p>💬 Community communication, stories and messaging</p>
-          </div>
-          <Link to="/signup" style={{ color: "#38bdf8", fontWeight: 700 }}>
-            Create an Inclura account →
-          </Link>
-        </section>
+    <PublicInfoPageShell>
+      <h1 style={{ color: "#fff" }}>{t("public.aboutInclura")}</h1>
+      <p>{t("public.about.intro")}</p>
+      <div style={{ display: "grid", gap: "12px", marginTop: "24px" }}>
+        <p>♿ {t("public.about.accessibility")}</p>
+        <p>💼 {t("public.about.opportunities")}</p>
+        <p>🛒 {t("public.about.marketplace")}</p>
+        <p>🚨 {t("public.about.safety")}</p>
+        <p>💬 {t("public.about.community")}</p>
       </div>
-    </main>
+      <Link to="/signup" style={{ color: "#5eead4", fontWeight: 700, minHeight: "44px", display: "inline-flex", alignItems: "center" }}>
+        {t("public.about.createAccount")}
+      </Link>
+    </PublicInfoPageShell>
   );
 }
 
